@@ -57,13 +57,25 @@ jobs:
           flutter pub get
           flutter build apk --release --flavor izzy --target lib/main_izzy.dart --split-per-abi
 
-      - name: Verify signature and size
+      - name: Verify signature, version and size
         run: |
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
           test -s "$APK"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          VCODE=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
+          echo "versionCode: $VCODE"
+          if [ -z "$VCODE" ] || [ "$VCODE" -le 188 ]; then
+            echo "::error::versionCode $VCODE is not above the installed build (188); Android would refuse the update"
+            exit 1
+          fi
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs "$APK"
+          CERT=$("$APKSIGNER" verify --print-certs "$APK" | sed -n "s/.*SHA-256 digest: //p" | head -1)
+          if [ "$CERT" != "9b6b04f6d2516a3b0baee04c174a1711914b4cf0b5d0fe0becf0549d02cd3c93" ]; then
+            echo "::error::signing certificate $CERT does not match the installed build"
+            exit 1
+          fi
           ls -l "$APK"
           echo "SIZE_BYTES=$(stat -c %s "$APK")" >> "$GITHUB_ENV"
           echo "MD5=$(md5sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_ENV"
