@@ -101,6 +101,56 @@ class EditorChannel {
       throw EditorException(e.code, e.message ?? 'compression failed');
     }
   }
+
+  /// Trims [uri] between [startMs] and [endMs] and returns the saved copy.
+  ///
+  /// The streams are copied, not re-encoded, so the result is lossless and quick.
+  static Future<TrimResult> trim({
+    required String uri,
+    required String name,
+    required int startMs,
+    required int endMs,
+  }) async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>('trim', {
+        'uri': uri,
+        'name': name,
+        'startMs': startMs,
+        'endMs': endMs,
+      });
+      if (result == null) {
+        throw const EditorException('trim-failed', 'no result');
+      }
+      final outUri = result['uri'] as String?;
+      if (outUri == null) {
+        throw const EditorException('trim-failed', 'no output uri');
+      }
+      return TrimResult(
+        uri: outUri,
+        bytes: (result['bytes'] as num?)?.toInt() ?? 0,
+        startMs: (result['startMs'] as num?)?.toInt() ?? startMs,
+        endMs: (result['endMs'] as num?)?.toInt() ?? endMs,
+      );
+    } on PlatformException catch (e) {
+      throw EditorException(e.code, e.message ?? 'trim failed');
+    }
+  }
+}
+
+class TrimResult {
+  final String uri;
+  final int bytes;
+  final int startMs;
+  final int endMs;
+
+  const TrimResult({
+    required this.uri,
+    required this.bytes,
+    required this.startMs,
+    required this.endMs,
+  });
+
+  int get durationMs => endMs - startMs;
 }
 
 class CompressResult {

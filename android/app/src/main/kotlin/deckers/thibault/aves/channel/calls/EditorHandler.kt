@@ -4,6 +4,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -39,6 +43,7 @@ class EditorHandler(
         when (call.method) {
             "compress" -> ioScope.launch { safeSuspend(call, result, ::compress) }
             "upscale" -> ioScope.launch { safeSuspend(call, result, ::upscale) }
+            "trim" -> ioScope.launch { safeSuspend(call, result, ::trimVideo) }
             else -> result.notImplemented()
         }
     }
@@ -242,6 +247,141 @@ class EditorHandler(
             bitmap.recycle()
         }
         return scaled
+    }
+
+    /**
+     * Trims a video between two timestamps and saves the result to the gallery.
+     *
+     * Streams are copied, not re-encoded: the trim is lossless and finishes in
+     * seconds on a 4 GB phone. Samples are written with their presentation time
+     * shifted to zero so the output starts where the user asked.
+     */
+    private suspend fun trimVideo(call: MethodCall, result: MethodChannel.Result) {
+        val uriString = call.argument<String>("uri")
+        if (uriString == null) {
+            result.error("trim-args", "missing uri", null)
+            return
+        }
+        val startMs = call.argument<Number>("startMs")?.toLong()
+        val endMs = call.argument<Number>("endMs")?.toLong()
+        if (startMs == null || endMs == null || endMs <= startMs) {
+            result.error("trim-args", "invalid range", null)
+            return
+        }
+        val name = call.argument<String>("name") ?: "trimmed"
+
+        val uri = uriString.toUri()
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        var temp: File? = null
+        try {
+            extractor.setDataSource(context, uri, null)
+            val trackCount = extractor.trackCount
+            if (trackCount == 0) {
+                result.error("trim-source", "no tracks", null)
+                return
+            }
+
+            val tempFile = File.createTempFile("trim-", ".mp4", context.cacheDir)
+            temp = tempFile
+            val localMuxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = localMuxer
+
+            // Add every track once, then remember the muxer index for each extractor index.
+            val trackIndex = HashMap<Int, Int>()
+            val formats = HashMap<Int, MediaFormat>()
+            for (i in 0 until trackCount) {
+                val format = extractor.getTrackFormat(i)
+                formats[i] = format
+                trackIndex[i] = localMuxer.addTrack(format)
+            }
+            localMuxer.start()
+
+            extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+
+            val maxBuffer = formats.values.maxOf { format ->
+                if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 1 shl 20
+            }
+            val buffer = java.nio.ByteBuffer.allocateDirect(maxBuffer.coerceAtLeast(1 shl 20))
+            val info = MediaCodec.BufferInfo()
+            var written = 0
+
+            while (true) {
+                val sampleTimeUs = extractor.sampleTime
+                if (sampleTimeUs < 0 || sampleTimeUs > endMs * 1000) break
+                val track = extractor.sampleTrackIndex
+                val size = extractor.readSampleData(buffer, 0)
+                if (size > 0 && track >= 0 && trackIndex.containsKey(track)) {
+                    info.offset = 0
+                    info.size = size
+                    info.presentationTimeUs = sampleTimeUs - startMs * 1000
+                    info.flags = extractor.sampleFlags
+                    localMuxer.writeSampleData(trackIndex[track]!!, buffer, info)
+                    written++
+                }
+                if (!extractor.advance()) break
+            }
+
+            localMuxer.stop()
+            localMuxer.release()
+            muxer = null
+
+            if (written == 0) {
+                result.error("trim-empty", "no samples in range", null)
+                return
+            }
+
+            val saved = saveVideoToGallery("${name}_trim.mp4", tempFile)
+            if (saved == null) {
+                result.error("trim-save", "could not save", null)
+                return
+            }
+            result.success(
+                mapOf(
+                    "uri" to saved.toString(),
+                    "bytes" to tempFile.length(),
+                    "startMs" to startMs,
+                    "endMs" to endMs,
+                )
+            )
+        } catch (e: Exception) {
+            result.error("trim-failed", e.message ?: e.toString(), null)
+        } finally {
+            try { extractor.release() } catch (_: Exception) {}
+            try { muxer?.release() } catch (_: Exception) {}
+            temp?.delete()
+        }
+    }
+
+    /** Copies a finished video into the gallery, so it shows up in Aves at once. */
+    private fun saveVideoToGallery(name: String, source: File): Uri? {
+        val relativePath = "${Environment.DIRECTORY_PICTURES}/Aves"
+        val mimeType = "video/mp4"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = context.contentResolver.insert(collection, values) ?: return null
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { it.copyTo(out) }
+            }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+            return uri
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Aves")
+            if (!dir.exists() && !dir.mkdirs()) return null
+            val file = File(dir, name)
+            source.inputStream().use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
+            return Uri.fromFile(file)
+        }
     }
 
     private fun saveToGallery(name: String, bytes: ByteArray, mimeType: String = "image/jpeg"): Uri? {

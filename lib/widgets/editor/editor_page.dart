@@ -40,7 +40,59 @@ class _EditorPageState extends State<EditorPage> {
   double? _upscaleProgress;
   CompressResult? _lastResult;
   UpscaleResult? _lastUpscale;
+  TrimResult? _lastTrim;
+  RangeValues? _trimRange;
   String? _error;
+
+  int get _durationMs => widget.entry.durationMillis ?? 0;
+
+  /// The range the user is trimming to. Defaults to dropping a second at each
+  /// end when the clip is long enough to afford it.
+  RangeValues get _effectiveRange {
+    final existing = _trimRange;
+    if (existing != null) return existing;
+    final total = _durationMs.toDouble();
+    if (total > 4000) return RangeValues(1000, total - 1000);
+    return RangeValues(0, total);
+  }
+
+  String _formatDuration(int millis) {
+    final total = (millis / 1000).round();
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _trim() async {
+    final range = _effectiveRange;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await EditorChannel.trim(
+        uri: widget.entry.uri,
+        name: _baseName,
+        startMs: range.start.round(),
+        endMs: range.end.round(),
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _lastTrim = result);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved ${_formatSize(result.bytes)} to Pictures/Aves')),
+      );
+    } on EditorException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
 
   String _formatSize(int bytes) {
     if (bytes < 1024 * 1024) {
@@ -364,6 +416,53 @@ class _EditorPageState extends State<EditorPage> {
             ),
           ),
           const SizedBox(height: RefraSpacing.large),
+          if (entry.isVideo)
+            RefraSection(
+              title: 'Trim',
+              children: [
+                if (_durationMs <= 0)
+                  const ListTile(
+                    title: Text('Duration unknown'),
+                    subtitle: Text('This video reports no length, so it cannot be trimmed here.'),
+                  )
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(RefraSpacing.medium, RefraSpacing.medium, RefraSpacing.medium, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Keep ${_formatDuration(_effectiveRange.start.round())} – ${_formatDuration(_effectiveRange.end.round())} of ${_formatDuration(_durationMs)}',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        RangeSlider(
+                          values: _effectiveRange,
+                          max: _durationMs.toDouble(),
+                          labels: RangeLabels(
+                            _formatDuration(_effectiveRange.start.round()),
+                            _formatDuration(_effectiveRange.end.round()),
+                          ),
+                          onChanged: _busy
+                              ? null
+                              : (values) {
+                                  if (values.end - values.start < 500) return;
+                                  setState(() => _trimRange = values);
+                                },
+                        ),
+                      ],
+                    ),
+                  ),
+                  _toolTile(
+                    icon: Icons.content_cut,
+                    label: 'Save trimmed copy',
+                    note: _busy ? 'Trimming…' : 'Lossless copy to Pictures/Aves',
+                    onTap: _busy ? null : _trim,
+                    progress: _busy ? 0 : null,
+                  ),
+                ],
+              ],
+            )
+          else ...[
           RefraSection(
             title: 'Compress',
             children: [
@@ -396,6 +495,7 @@ class _EditorPageState extends State<EditorPage> {
               ),
             ],
           ),
+          ],
           if (_error != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
@@ -410,6 +510,14 @@ class _EditorPageState extends State<EditorPage> {
             ),
             const SizedBox(height: RefraSpacing.small),
           ],
+          if (_lastTrim != null)
+            _resultCard(
+              title: 'Trimmed copy saved',
+              detail:
+                  '${_formatDuration(_lastTrim!.durationMs)} · ${_formatSize(_lastTrim!.bytes)} · from ${_formatDuration(_lastTrim!.startMs)} to ${_formatDuration(_lastTrim!.endMs)}',
+              path: 'Pictures/Aves',
+              positive: true,
+            ),
           if (_lastUpscale != null)
             _resultCard(
               title: 'Upscaled copy saved',

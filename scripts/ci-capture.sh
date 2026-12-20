@@ -225,3 +225,16 @@ adb shell input tap $((W * 250 / 1000)) $((H * 250 / 1000))
 sleep 7
 shot 10-album
 shot 10-filter-chips
+
+# Video editor, last so its navigation cannot disturb the flows above.
+# The first tile is the sample video; a video's Edit lives in the overflow menu.
+adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+sleep 5
+adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
+sleep 8
+shot 13-video-viewer
+adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+sleep 3
+tap_by_needle "edit" 1 || true
+sleep 8
+shot 14-video-editor
