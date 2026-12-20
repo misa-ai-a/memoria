@@ -61,7 +61,7 @@ public class PlacesActivity extends BaseActivity {
         mlp.setMargins(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), 0);
         root.addView(mapArea, mlp);
 
-        credit = Ui.text(this, "© OpenStreetMap", 10, 0x99EAF2FF, false);
+        credit = Ui.text(this, "© OpenStreetMap", 10, Ui.DIM, false);   // a token, because the map area is light in light mode
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.gravity = Gravity.BOTTOM | Gravity.END;

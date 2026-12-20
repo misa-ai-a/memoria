@@ -246,6 +246,7 @@ public class CollageActivity extends BaseActivity {
         for (int i = 0; i < templateRow.getChildCount(); i++) {
             View item = templateRow.getChildAt(i);
             Object[] tag = (Object[]) item.getTag();
+            ((TemplateThumb) tag[0]).setPhotoCount(n);
             TextView label = (TextView) tag[1];
             int cells = CollageView.cellCount(i);
             boolean ok = cells == 0 || cells == n;
@@ -377,10 +378,11 @@ public class CollageActivity extends BaseActivity {
         fitHint.setVisibility(View.VISIBLE);
     }
 
-    /** One arrangement, drawn as the cells it will make. */
+    /** One arrangement, drawn as the cells it will make - for the photos he actually brought. */
     private class TemplateThumb extends android.view.View {
         private final int template;
         private boolean on;
+        private int photoCount = 4;
         private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Paint rim = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF r = new android.graphics.RectF();
@@ -398,6 +400,12 @@ public class CollageActivity extends BaseActivity {
             invalidate();
         }
 
+        void setPhotoCount(int n) {
+            if (n < 1 || n == photoCount) return;
+            photoCount = n;
+            invalidate();
+        }
+
         @Override
         protected void onDraw(android.graphics.Canvas cv) {
             int w = getWidth(), h = getHeight();
@@ -405,12 +413,20 @@ public class CollageActivity extends BaseActivity {
             float rad = Ui.dp(getContext(), 6);
             cv.drawRoundRect(new android.graphics.RectF(0, 0, w, h), rad, rad,
                     on ? accentBg() : neutralBg());
-            float gap = Ui.dp(getContext(), 2.6f);
-            float[][] cells = cellsFor(template);
             float innerW = w - pad * 2, innerH = h - pad * 2;
-            for (float[] c : cells) {
-                r.set(pad + c[0] * innerW, pad + c[1] * innerH, pad + c[2] * innerW - gap, pad + c[3] * innerH - gap);
-                cv.drawRoundRect(r, gap, gap, fill);
+            // the app's own spacing rule, applied at the thumb's size, so the gaps shrink with the
+            // picture instead of being a number chosen for looks
+            float spacing = 6f * getResources().getDisplayMetrics().density * (innerW / 1080f);
+            float cellRad = Math.min(Ui.dp(getContext(), 2.6f), Math.min(innerW, innerH) / 10f);
+            // a drawn shape shows its own cells; an adaptive one shows the cells it makes for his
+            // photo count. This is the same cellRect the collage draws with, so the thumb cannot
+            // promise a shape the canvas will not deliver.
+            int count = CollageView.isFixed(template) ? CollageView.cellCount(template) : photoCount;
+            if (count < 1) count = 1;
+            for (int i = 0; i < count; i++) {
+                CollageView.cellRect(template, count, i, innerW, innerH, spacing, r);
+                r.offset(pad, pad);
+                cv.drawRoundRect(r, cellRad, cellRad, fill);
             }
             if (on) cv.drawRoundRect(new android.graphics.RectF(0, 0, w, h), rad, rad, accentRim());
         }
@@ -435,27 +451,6 @@ public class CollageActivity extends BaseActivity {
             return p;
         }
 
-        /** The same shapes the collage will use, and a fair sample for the four adaptive layouts. */
-        private float[][] cellsFor(int t) {
-            switch (t) {
-                case CollageView.LAYOUT_GRID:
-                    return new float[][]{{0, 0, .5f, .5f}, {.5f, 0, 1, .5f}, {0, .5f, .5f, 1}, {.5f, .5f, 1, 1}};
-                case CollageView.LAYOUT_SPLIT_V:
-                    return new float[][]{{0, 0, .5f, 1}, {.5f, 0, 1, 1}};
-                case CollageView.LAYOUT_SPLIT_H:
-                    return new float[][]{{0, 0, 1, .5f}, {0, .5f, 1, 1}};
-                case CollageView.LAYOUT_STRIP:
-                    return new float[][]{{0, 0, 1f / 3f, 1}, {1f / 3f, 0, 2f / 3f, 1}, {2f / 3f, 0, 1, 1}};
-                case CollageView.TEMPLATE_BIG_LEFT:
-                    return new float[][]{{0, 0, .62f, 1}, {.62f, 0, 1, .5f}, {.62f, .5f, 1, 1}};
-                case CollageView.TEMPLATE_WIDE_TOP:
-                    return new float[][]{{0, 0, 1, .55f}, {0, .55f, .34f, 1}, {.34f, .55f, .67f, 1}, {.67f, .55f, 1, 1}};
-                case CollageView.TEMPLATE_TWO_OVER_ONE:
-                    return new float[][]{{0, 0, .5f, .55f}, {.5f, 0, 1, .55f}, {0, .55f, 1, 1}};
-                default:
-                    return new float[][]{{0, 0, .5f, .5f}, {.5f, 0, 1, .5f}, {0, .5f, .34f, 1}, {.34f, .5f, .67f, 1}, {.67f, .5f, 1, 1}};
-            }
-        }
     }
 
     private View chipSection(String label, final String[] names, final int[] values, final int kind, int selected) {
@@ -477,7 +472,7 @@ public class CollageActivity extends BaseActivity {
                     for (int j = 0; j < row.getChildCount(); j++) {
                         TextView t = (TextView) row.getChildAt(j);
                         t.setBackground(j == idx ? Ui.pill(CollageActivity.this) : Ui.pillGhost(CollageActivity.this));
-                        t.setTextColor(j == idx ? 0xFFFFFFFF : Ui.DIM);
+                        t.setTextColor(j == idx ? Ui.onAccent() : Ui.DIM);
                     }
                     if (kind == 0) preview.setLayout(values[idx]);
                     else if (kind == 3) {

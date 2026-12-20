@@ -163,6 +163,41 @@ public class Ui {
         return g;
     }
 
+    /** WCAG relative luminance, so a contrast question is answered by arithmetic and not by eye. */
+    public static float luminance(int c) {
+        float[] v = new float[3];
+        for (int i = 0; i < 3; i++) {
+            float x = ((c >> (16 - i * 8)) & 0xFF) / 255f;
+            v[i] = x <= 0.03928f ? x / 12.92f : (float) Math.pow((x + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
+    }
+
+    /** The contrast ratio between two opaque colours, 1.0 to 21.0. */
+    public static float contrast(int a, int b) {
+        float la = luminance(a), lb = luminance(b);
+        if (la < lb) { float t = la; la = lb; lb = t; }
+        return (la + 0.05f) / (lb + 0.05f);
+    }
+
+    /**
+     * Text and glyphs that sit on the accent pill. The accent is a different lightness in every
+     * theme - a deep violet in one, a pale sky blue in another - so white cannot be assumed. This
+     * picks whichever of white and near-black reads better across both ends of the gradient.
+     */
+    public static int onAccent() {
+        float white = Math.min(contrast(0xFFFFFFFF, ACCENT), contrast(0xFFFFFFFF, ACCENT2));
+        if (white >= 3f) return 0xFFFFFFFF;                 // white already reads on both ends
+        float dark = Math.min(contrast(0xFF0B0B10, ACCENT), contrast(0xFF0B0B10, ACCENT2));
+        return dark >= 3f ? 0xFF0B0B10 : 0xFFFFFFFF;        // a pale accent takes dark text instead
+    }
+
+    /** The same colour at a lower alpha, for a second line that must still be legible. */
+    public static int alpha(int c, float f) {
+        int a = Math.max(0, Math.min(255, (int) (((c >>> 24) & 0xFF) * f)));
+        return (a << 24) | (c & 0x00FFFFFF);
+    }
+
     public static int blend(int a, int b, float t) {
         int aa = (a >>> 24) & 0xFF, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
         int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
@@ -222,7 +257,7 @@ public class Ui {
     }
 
     public static TextView pillButton(Context c, String label, boolean filled) {
-        TextView t = text(c, label, 15, filled ? 0xFFFFFFFF : TEXT, true);
+        TextView t = text(c, label, 15, filled ? onAccent() : TEXT, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 22), dp(c, 15), dp(c, 22), dp(c, 15));
         t.setBackground(filled ? pill(c) : pillGhost(c));
@@ -277,7 +312,7 @@ public class Ui {
     public static TextView chip(Context c, String label, boolean active) {
         // an unselected chip has to stay readable on a light surface: DIM is too pale there, so the
         // label keeps the theme's text colour at 78% instead of dropping to the dim tone
-        int rest = active ? 0xFFFFFFFF : muted();
+        int rest = active ? onAccent() : muted();
         TextView t = text(c, label, 12, rest, active);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);

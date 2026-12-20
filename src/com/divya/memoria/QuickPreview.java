@@ -65,7 +65,7 @@ public class QuickPreview {
         }
 
         FrameLayout close = new FrameLayout(a);
-        close.setBackground(Ui.round(0x66000000, 999, a));
+        close.setBackground(Ui.round(0x99000000, 999, a));
         close.setClickable(true);
         FrameLayout.LayoutParams cip = new FrameLayout.LayoutParams(Ui.dp(a, 18), Ui.dp(a, 18));
         cip.gravity = Gravity.CENTER;

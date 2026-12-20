@@ -159,7 +159,7 @@ public class ViewerActivity extends BaseActivity implements ZoomImageView.Listen
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10));
         top.setBackground(Ui.roundStroke(Ui.SURFACE_SOLID, 18, Ui.STROKE, this));
-        ImageView back = Ui.icon(this, R.drawable.ic_back, 0xFFFFFFFF, Ui.ICON_ACTION);
+        ImageView back = Ui.icon(this, R.drawable.ic_back, Ui.TEXT, Ui.ICON_ACTION);
         back.setMinimumWidth(Ui.dp(this, Ui.ICON_TARGET));
         back.setMinimumHeight(Ui.dp(this, Ui.ICON_TARGET));
         back.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
@@ -167,10 +167,10 @@ public class ViewerActivity extends BaseActivity implements ZoomImageView.Listen
             public void onClick(View v) { finish(); }
         });
         top.addView(back);
-        title = Ui.text(this, "", 14, 0xFFFFFFFF, true);
+        title = Ui.text(this, "", 14, Ui.TEXT, true);
         title.setPadding(Ui.dp(this, 6), 0, 0, 0);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        favBtn = Ui.icon(this, R.drawable.ic_fav, 0xFFFFFFFF, Ui.ICON_ACTION);
+        favBtn = Ui.icon(this, R.drawable.ic_fav, Ui.TEXT, Ui.ICON_ACTION);
         favBtn.setMinimumWidth(Ui.dp(this, Ui.ICON_TARGET));
         favBtn.setMinimumHeight(Ui.dp(this, Ui.ICON_TARGET));
         favBtn.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
@@ -182,7 +182,7 @@ public class ViewerActivity extends BaseActivity implements ZoomImageView.Listen
             }
         });
         top.addView(favBtn);
-        ImageView play = Ui.icon(this, R.drawable.ic_play, 0xFFFFFFFF, Ui.ICON_ACTION);
+        ImageView play = Ui.icon(this, R.drawable.ic_play, Ui.TEXT, Ui.ICON_ACTION);
         play.setMinimumWidth(Ui.dp(this, Ui.ICON_TARGET));
         play.setMinimumHeight(Ui.dp(this, Ui.ICON_TARGET));
         play.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
@@ -240,8 +240,8 @@ public class ViewerActivity extends BaseActivity implements ZoomImageView.Listen
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        ImageView iv = Ui.icon(this, res, 0xFFFFFFFF, Ui.ICON_ACTION);
-        TextView t = Ui.text(this, label, 9, 0xFFE8E4F5, false);
+        ImageView iv = Ui.icon(this, res, Ui.TEXT, Ui.ICON_ACTION);
+        TextView t = Ui.text(this, label, 9, Ui.muted(), false);
         t.setSingleLine(true);
         t.setMaxLines(1);
         t.setEllipsize(null);
@@ -321,7 +321,7 @@ public class ViewerActivity extends BaseActivity implements ZoomImageView.Listen
 
     private void updateFav() {
         boolean fav = MediaRepo.FAVS.contains(current().key());
-        favBtn.setColorFilter(fav ? 0xFFFF5C8A : 0xFFFFFFFF);
+        favBtn.setColorFilter(fav ? Ui.danger() : Ui.TEXT);
     }
 
     public void onSwipe(int direction) {

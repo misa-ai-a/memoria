@@ -337,7 +337,7 @@ public class CompressActivity extends BaseActivity {
     }
 
     private TextView compactChip(String label, boolean active) {
-        TextView t = Ui.text(this, label, 11, active ? 0xFFFFFFFF : Ui.DIM, active);
+        TextView t = Ui.text(this, label, 11, active ? Ui.onAccent() : Ui.DIM, active);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
         t.setPadding(Ui.dp(this, 11), Ui.dp(this, 6), Ui.dp(this, 11), Ui.dp(this, 6));
@@ -817,7 +817,7 @@ public class CompressActivity extends BaseActivity {
 
         stopBtn = Ui.pillButton(this, "Stop", false);
         stopBtn.setBackground(Ui.roundStroke(Ui.SURFACE2, 999, 0x66FF6B6B, this));
-        stopBtn.setTextColor(0xFFFF8A8A);
+        stopBtn.setTextColor(Ui.danger());
         stopBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { stopJob(); }
         });

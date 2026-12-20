@@ -47,7 +47,7 @@ public class CellView extends FrameLayout {
 
         heart = Ui.icon(c, R.drawable.ic_fav, 0xFFFF4D8D, 11);
         heart.setPadding(Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3));
-        heart.setBackground(Ui.circle(0x66000000));
+        heart.setBackground(Ui.circle(0x99000000));   // the same scrim as the duration chip, so it reads over a pale photo
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(Ui.dp(c, 20), Ui.dp(c, 20));
         hlp.gravity = Gravity.TOP | Gravity.START;
         hlp.setMargins(Ui.dp(c, 6), Ui.dp(c, 6), 0, 0);

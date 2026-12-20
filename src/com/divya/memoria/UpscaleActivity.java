@@ -251,10 +251,10 @@ public class UpscaleActivity extends BaseActivity {
         box.setGravity(Gravity.CENTER);
         box.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
         box.setBackground(active ? Ui.pill(this) : Ui.pillGhost(this));
-        TextView n = Ui.text(this, name, 12, active ? 0xFFFFFFFF : Ui.TEXT, true);
+        TextView n = Ui.text(this, name, 12, active ? Ui.onAccent() : Ui.TEXT, true);
         n.setGravity(Gravity.CENTER);
         n.setSingleLine(true);
-        TextView s = Ui.text(this, size, 9.5f, active ? 0xCCFFFFFF : Ui.DIM, false);
+        TextView s = Ui.text(this, size, 9.5f, active ? Ui.alpha(Ui.onAccent(), 0.85f) : Ui.DIM, false);
         s.setGravity(Gravity.CENTER);
         s.setSingleLine(true);
         s.setPadding(0, Ui.dp(this, 3), 0, 0);

@@ -359,7 +359,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         rebuildChips();
         root.addView(chipsScroll);
 
-        diag = Ui.text(this, "", 9.5f, 0x88FFFFFF, false);
+        diag = Ui.text(this, "", 9.5f, Ui.DIM, false);
         diag.setSingleLine(true);
         diag.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
         diag.setBackgroundColor(0x00000000);
@@ -2179,7 +2179,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(0xFFFFFFFF);
+        b.setTextColor(Ui.onAccent());
         b.setTextSize(15);
         b.setBackground(Ui.round(Ui.ACCENT, 14, this));
         b.setOnClickListener(l);

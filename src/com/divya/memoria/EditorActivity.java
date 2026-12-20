@@ -300,7 +300,7 @@ public class EditorActivity extends BaseActivity {
             TextView t = tabViews[i];
             boolean on = i == activeTab;
             t.setTextSize(13f);
-            t.setTextColor(on ? 0xFFFFFFFF : Ui.TEXT);
+            t.setTextColor(on ? Ui.onAccent() : Ui.TEXT);
             t.setTypeface(null, android.graphics.Typeface.BOLD);
             t.setBackground(on ? Ui.pill(this) : Ui.pillGhost(this));
         }
