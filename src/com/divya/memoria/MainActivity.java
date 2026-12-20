@@ -90,6 +90,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     /** True while the grid is being used as the collage photo picker, not as the gallery. */
     private boolean collagePick = false;
     private TextView collageConfirm, collageCancel;
+    private View selClose;
     private final List<View> selIcons = new ArrayList<View>();
     /** True once the first gallery scan has come back, so no screen claims a count before it can. */
     private volatile boolean loaded = false;
@@ -1171,8 +1172,16 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 Thumbs.load(this, m, iv);
                 LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, Ui.dp(this, 76), 1f);
                 ip.setMargins(0, 0, Ui.dp(this, 8), 0);
+                // a recent photo behaves like any other cell: tap opens it, hold starts choosing
                 iv.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) { photoActions(m); }
+                    public void onClick(View v) {
+                        Intent view = new Intent(MainActivity.this, ViewerActivity.class);
+                        view.putExtra("uri", m.uri.toString());
+                        startActivity(view);
+                    }
+                });
+                iv.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) { selectOne(m); return true; }
                 });
                 strip.addView(iv, ip);
             }
@@ -1204,38 +1213,6 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         String name = m.name == null ? "newest photo" : m.name;
         if (name.length() > 16) name = name.substring(0, 15) + "\u2026";
         return name + " \u00B7 " + tail;
-    }
-
-    /** What you can do with the photo you tapped, on that photo. */
-    private void photoActions(final MediaItem m) {
-        final String[] actions = {"Make a collage with it", "Write on it", "Use as wallpaper",
-                "Make it bigger", "Shrink it"};
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(m.name == null ? "This photo" : m.name)
-                .setItems(actions, new android.content.DialogInterface.OnClickListener() {
-                    public void onClick(android.content.DialogInterface d, int which) {
-                        if (which == 0) {
-                            startCollagePick(m);
-                        } else if (which == 1) {
-                            Intent edit = new Intent(MainActivity.this, EditorActivity.class);
-                            edit.putExtra("uri", m.uri.toString());
-                            startActivity(edit);
-                        } else if (which == 2) {
-                            WallpaperActivity.TARGET = m.uri;
-                            startActivity(new Intent(MainActivity.this, WallpaperActivity.class));
-                        } else if (which == 3) {
-                            UpscaleActivity.ITEMS = new ArrayList<MediaItem>();
-                            UpscaleActivity.ITEMS.add(m);
-                            startActivity(new Intent(MainActivity.this, UpscaleActivity.class));
-                        } else {
-                            CompressActivity.ITEMS = new ArrayList<MediaItem>();
-                            CompressActivity.ITEMS.add(m);
-                            startActivity(new Intent(MainActivity.this, CompressActivity.class));
-                        }
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     private View bigCard(String title, String sub, int iconRes, View.OnClickListener l) {
@@ -1551,6 +1528,19 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(Ui.SURFACE_SOLID);
         bar.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        // an X where every gallery puts one; back does the same, and so does Exit selection
+        selClose = Ui.icon(this, R.drawable.ic_close, Ui.TEXT, 20);
+        selClose.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        selClose.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (collagePick) exitCollagePick(); else exitSelection();
+            }
+        });
+        LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(
+                Ui.dp(this, Ui.ICON_TARGET), Ui.dp(this, Ui.ICON_TARGET));
+        xlp.setMargins(0, 0, Ui.dp(this, 6), 0);
+        bar.addView(selClose, xlp);
+
         selCount = Ui.text(this, "0 selected", 14, Ui.TEXT, true);
         bar.addView(selCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // three real actions plus an overflow, each with a proper tap target
@@ -1615,55 +1605,102 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private void selectionMore() {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        String[] names = {"Select all", "Favourite", "Make a collage", "Compress", "Move to vault", "Exit selection"};
-        View.OnClickListener[] actions = new View.OnClickListener[]{
-                new View.OnClickListener() {
-                    public void onClick(View v) {
-                        for (MediaItem m : shownItems()) selected.add(m.key());
-                        selectionMode = true;
-                        updateSelectionUi();
-                        adapter.refresh();
-                        sheetDismiss.run();
-                    }
-                },
-                new View.OnClickListener() {
-                    public void onClick(View v) { sheetDismiss.run(); favSelected(); }
-                },
-                new View.OnClickListener() {
-                    public void onClick(View v) {
-                        List<MediaItem> sel = selectedItems();
-                        if (sel.isEmpty()) return;
-                        CollageActivity.ITEMS = sel;
-                        sheetDismiss.run();
-                        startActivity(new Intent(MainActivity.this, CollageActivity.class));
-                    }
-                },
-                new View.OnClickListener() {
-                    public void onClick(View v) {
-                        List<MediaItem> sel = selectedItems();
-                        if (sel.isEmpty()) return;
-                        CompressActivity.ITEMS = sel;
-                        sheetDismiss.run();
-                        startActivity(new Intent(MainActivity.this, CompressActivity.class));
-                    }
-                },
-                new View.OnClickListener() {
-                    public void onClick(View v) { sheetDismiss.run(); moveToVault(); }
-                },
-                new View.OnClickListener() {
-                    public void onClick(View v) { sheetDismiss.run(); exitSelection(); }
+        final List<MediaItem> sel = selectedItems();
+        // with exactly one photo chosen, the actions that used to live in the hold sheet belong
+        // here: same photo, same place as every other action on a selection
+        final boolean single = sel.size() == 1;
+
+        if (single) {
+            addSheetRow(list, "Make a collage with it", new Runnable() {
+                public void run() { sheetDismiss.run(); startCollagePick(sel.get(0)); }
+            });
+            addSheetRow(list, "Write on it", new Runnable() {
+                public void run() {
+                    sheetDismiss.run();
+                    Intent edit = new Intent(MainActivity.this, EditorActivity.class);
+                    edit.putExtra("uri", sel.get(0).uri.toString());
+                    startActivity(edit);
                 }
-        };
-        for (int i = 0; i < names.length; i++) {
-            TextView row = Ui.text(this, names[i], 15, Ui.TEXT, false);
-            row.setPadding(Ui.dp(this, 4), Ui.dp(this, 13), Ui.dp(this, 4), Ui.dp(this, 13));
-            row.setOnClickListener(actions[i]);
-            list.addView(row);
+            });
+            addSheetRow(list, "Use as wallpaper", new Runnable() {
+                public void run() {
+                    sheetDismiss.run();
+                    WallpaperActivity.TARGET = sel.get(0).uri;
+                    startActivity(new Intent(MainActivity.this, WallpaperActivity.class));
+                }
+            });
+            addSheetRow(list, "Make it bigger", new Runnable() {
+                public void run() {
+                    sheetDismiss.run();
+                    UpscaleActivity.ITEMS = new ArrayList<MediaItem>();
+                    UpscaleActivity.ITEMS.add(sel.get(0));
+                    startActivity(new Intent(MainActivity.this, UpscaleActivity.class));
+                }
+            });
+            addSheetRow(list, "Shrink it", new Runnable() {
+                public void run() {
+                    sheetDismiss.run();
+                    CompressActivity.ITEMS = new ArrayList<MediaItem>();
+                    CompressActivity.ITEMS.add(sel.get(0));
+                    startActivity(new Intent(MainActivity.this, CompressActivity.class));
+                }
+            });
+            addSheetRow(list, "Favourite", new Runnable() {
+                public void run() { sheetDismiss.run(); favSelected(); }
+            });
+        } else {
+            addSheetRow(list, "Select all", new Runnable() {
+                public void run() {
+                    for (MediaItem m : shownItems()) selected.add(m.key());
+                    selectionMode = true;
+                    updateSelectionUi();
+                    adapter.refresh();
+                    sheetDismiss.run();
+                }
+            });
+            addSheetRow(list, "Favourite", new Runnable() {
+                public void run() { sheetDismiss.run(); favSelected(); }
+            });
+            addSheetRow(list, "Make a collage", new Runnable() {
+                public void run() {
+                    List<MediaItem> chosen = selectedItems();
+                    if (chosen.isEmpty()) return;
+                    CollageActivity.ITEMS = chosen;
+                    sheetDismiss.run();
+                    startActivity(new Intent(MainActivity.this, CollageActivity.class));
+                }
+            });
         }
-        final android.app.Dialog d = Sheet.show(this, "Selected", list);
+        addSheetRow(list, single ? "Compress" : "Compress", new Runnable() {
+            public void run() {
+                List<MediaItem> chosen = selectedItems();
+                if (chosen.isEmpty()) return;
+                CompressActivity.ITEMS = chosen;
+                sheetDismiss.run();
+                startActivity(new Intent(MainActivity.this, CompressActivity.class));
+            }
+        });
+        addSheetRow(list, "Move to vault", new Runnable() {
+            public void run() { sheetDismiss.run(); moveToVault(); }
+        });
+        addSheetRow(list, "Exit selection", new Runnable() {
+            public void run() { sheetDismiss.run(); exitSelection(); }
+        });
+
+        final android.app.Dialog d = Sheet.show(this, single ? "Selected photo" : "Selected", list);
         sheetDismiss = new Runnable() {
             public void run() { try { d.dismiss(); } catch (Throwable ignored) { } }
         };
+    }
+
+    /** One line in an action sheet, so every entry is built the same way. */
+    private void addSheetRow(LinearLayout list, String label, final Runnable action) {
+        TextView row = Ui.text(this, label, 15, Ui.TEXT, false);
+        row.setPadding(Ui.dp(this, 4), Ui.dp(this, 13), Ui.dp(this, 4), Ui.dp(this, 13));
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { action.run(); }
+        });
+        list.addView(row);
     }
 
     private Runnable sheetDismiss = new Runnable() { public void run() { } };
@@ -1676,6 +1713,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     public void onPeek(int index, MediaItem m, View cell) {
+        // kept for the album list, which still shows a cover full screen on hold
         QuickPreview.show(this, m, cell);
     }
 
@@ -1713,6 +1751,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         int actionable = selectedItems().size();
         if (actionable == 0 && !selected.isEmpty()) selected.clear();
         boolean pick = collagePick;
+        // the picker already has its own Cancel; the bar shows one way out, never two
+        if (selClose != null) selClose.setVisibility(pick ? View.GONE : View.VISIBLE);
         if (collageConfirm != null) collageConfirm.setVisibility(pick ? View.VISIBLE : View.GONE);
         if (collageCancel != null) collageCancel.setVisibility(pick ? View.VISIBLE : View.GONE);
         for (int i = 0; i < selIcons.size(); i++) {
@@ -1741,6 +1781,18 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         updateSelectionUi();
         adapter.refresh();
         Ui.toast(this, "Choose 2 to 9 photos");
+    }
+
+    /** Selection mode with this one photo chosen, from anywhere that is not the grid itself. */
+    private void selectOne(MediaItem m) {
+        if (m == null) return;
+        collagePick = false;
+        selectionMode = true;
+        selected.clear();
+        selected.add(m.key());
+        setTab(0);
+        updateSelectionUi();
+        adapter.refresh();
     }
 
     private void confirmCollage() {

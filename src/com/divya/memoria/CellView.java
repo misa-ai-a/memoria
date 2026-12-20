@@ -149,9 +149,9 @@ public class CellView extends FrameLayout {
         });
         setOnLongClickListener(new OnLongClickListener() {
             public boolean onLongClick(View v) {
-                // holding a photo shows it full screen; holding it while choosing still chooses
-                if (listener.isSelection()) listener.onToggle(index, item);
-                else listener.onPeek(index, item, v);
+                // holding a photo starts choosing, with this photo chosen; holding one that is
+                // already chosen keeps it chosen rather than undoing it under the finger
+                if (!listener.isSelected(item)) listener.onToggle(index, item);
                 return true;
             }
         });
