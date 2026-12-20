@@ -1811,7 +1811,13 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 : ((tab == 0 || (tab == 1 && !showingBackup)) ? View.VISIBLE : View.GONE));
         // the bar must count what an action will actually act on, not keys left over from another view
         int actionable = selectedItems().size();
-        if (actionable == 0 && !selected.isEmpty()) selected.clear();
+        if (actionable == 0 && !selected.isEmpty()) {
+            // One photo going quietly is noise; eight going quietly is the failure this morning was
+            // about. Say it once, only when it is worth saying.
+            int lost = selected.size();
+            selected.clear();
+            if (lost >= 2) Ui.toast(this, "Selection cleared - those photos are not in this view");
+        }
         boolean pick = collagePick;
         // the picker already has its own Cancel; the bar shows one way out, never two
         if (selClose != null) selClose.setVisibility(pick ? View.GONE : View.VISIBLE);
