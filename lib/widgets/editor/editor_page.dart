@@ -47,6 +47,46 @@ class _EditorPageState extends State<EditorPage> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  String _targetLabel(int bytes) => switch (bytes) {
+        500000 => 'Small · 500 KB',
+        1000000 => 'Balanced · 1 MB',
+        2000000 => 'High · 2 MB',
+        _ => 'Best · 4 MB',
+      };
+
+  Future<void> _pickTarget() async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final size in _targetSizes)
+              ListTile(
+                title: Text(_targetLabel(size)),
+                trailing: size == _targetBytes ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.of(context).pop(size),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _targetBytes = picked);
+    }
+  }
+
+  String _summaryLine() {
+    final entry = widget.entry;
+    final parts = <String>[
+      entry.mimeType,
+      _formatSize(entry.sizeBytes ?? 0),
+      if (entry.width != null && entry.height != null) '${entry.width} × ${entry.height}',
+    ];
+    return parts.join(' · ');
+  }
+
   String get _baseName {
     final title = widget.entry.bestTitle ?? widget.entry.mimeType;
     final dot = title.lastIndexOf('.');
@@ -150,7 +190,7 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
-  Widget _toolTile({required IconData icon, required String label, required VoidCallback? onTap, String? note}) {
+  Widget _toolTile({required IconData icon, required String label, required VoidCallback? onTap, String? note, double? progress}) {
     final theme = Theme.of(context);
     final enabled = onTap != null;
     return InkWell(
@@ -161,22 +201,77 @@ class _EditorPageState extends State<EditorPage> {
           horizontal: RefraSpacing.medium,
           vertical: RefraSpacing.medium,
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: enabled ? theme.colorScheme.primary : theme.disabledColor),
-            const SizedBox(width: RefraSpacing.medium),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: theme.textTheme.titleMedium),
-                  if (note != null)
-                    Text(note, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                ],
-              ),
+            Row(
+              children: [
+                Icon(icon, color: enabled ? theme.colorScheme.primary : theme.disabledColor),
+                const SizedBox(width: RefraSpacing.medium),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: theme.textTheme.titleMedium),
+                      if (note != null)
+                        Text(note, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                if (enabled && progress == null) const Icon(Icons.chevron_right),
+              ],
             ),
-            if (enabled) const Icon(Icons.chevron_right),
+            if (progress != null) ...[
+              const SizedBox(height: RefraSpacing.small),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(RefraRadii.extraSmall),
+                child: LinearProgressIndicator(
+                  value: progress > 0 ? progress : null,
+                  minHeight: 3,
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  /// One card for a finished job: what changed, by how much, and where it went.
+  Widget _resultCard({
+    required String title,
+    required String detail,
+    required String path,
+    required bool positive,
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
+      child: Material(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(RefraRadii.extraLarge),
+        child: Padding(
+          padding: const EdgeInsets.all(RefraSpacing.medium),
+          child: Row(
+            children: [
+              Icon(
+                positive ? Icons.check_circle_outline : Icons.info_outline,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: RefraSpacing.medium),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    Text(path, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -188,11 +283,23 @@ class _EditorPageState extends State<EditorPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        leadingWidth: 64,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 8, right: 4),
+          child: Material(
+            color: theme.colorScheme.surfaceContainerHigh,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+        ),
         title: Text(
           entry.bestTitle ?? '',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).appBarTheme.titleTextStyle?.copyWith(fontSize: 18),
         ),
       ),
       body: ListView(
@@ -208,14 +315,14 @@ class _EditorPageState extends State<EditorPage> {
                 child: Row(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(RefraRadii.medium),
+                      borderRadius: BorderRadius.circular(RefraRadii.large),
                       child: SizedBox(
-                        width: 56,
-                        height: 56,
+                        width: 64,
+                        height: 64,
                         child: entry.isVideo
                             ? Icon(Icons.videocam_outlined, color: theme.colorScheme.primary)
                             : Image(
-                                image: entry.getThumbnail(extent: 112),
+                                image: entry.getThumbnail(extent: 128),
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, error, stack) => Icon(Icons.image_outlined, color: theme.colorScheme.primary),
                               ),
@@ -226,9 +333,15 @@ class _EditorPageState extends State<EditorPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(entry.mimeType, style: theme.textTheme.bodyMedium),
                           Text(
-                            _formatSize(entry.sizeBytes ?? 0),
+                            entry.bestTitle ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _summaryLine(),
                             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ],
@@ -241,38 +354,34 @@ class _EditorPageState extends State<EditorPage> {
           ),
           const SizedBox(height: RefraSpacing.large),
           RefraSection(
-            title: 'COMPRESS',
+            title: 'Compress',
             children: [
               ListTile(
                 title: const Text('Target size'),
-                trailing: DropdownButton<int>(
-                  value: _targetBytes,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final size in _targetSizes)
-                      DropdownMenuItem(value: size, child: Text(_formatSize(size))),
-                  ],
-                  onChanged: _busy ? null : (value) => setState(() => _targetBytes = value ?? _targetBytes),
-                ),
+                subtitle: Text(_targetLabel(_targetBytes)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy ? null : _pickTarget,
               ),
               _toolTile(
                 icon: Icons.compress,
                 label: 'Compress',
-                note: _busy ? 'Working...' : 'Saves a copy to Pictures/Aves',
+                note: _busy ? 'Working…' : 'Saves a copy to Pictures/Aves',
                 onTap: _busy ? null : _compress,
+                progress: _busy ? 0 : null,
               ),
             ],
           ),
           RefraSection(
-            title: 'UPSCALE',
+            title: 'Upscale',
             children: [
               _toolTile(
                 icon: Icons.hd_outlined,
                 label: 'Upscale',
                 note: _upscaleProgress != null
                     ? 'Upscaling: ${(_upscaleProgress! * 100).round()}%'
-                    : '${_upscaleScale}x with a downloaded model',
+                    : '${_upscaleScale}× with a downloaded model',
                 onTap: _busy ? null : _upscale,
+                progress: _upscaleProgress,
               ),
             ],
           ),
@@ -281,24 +390,32 @@ class _EditorPageState extends State<EditorPage> {
               padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
               child: Text(_error!, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)),
             ),
-          if (_lastUpscale != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
-              child: Text(
-                'Last upscale: ${_lastUpscale!.width}x${_lastUpscale!.height}, ${_formatSize(_lastUpscale!.bytes)}',
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
+          if (_lastResult != null) ...[
+            _resultCard(
+              title: 'Compressed copy saved',
+              detail: _compressDetail(_lastResult!),
+              path: 'Pictures/Aves',
+              positive: true,
             ),
-          if (_lastResult != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
-              child: Text(
-                'Last result: ${_lastResult!.width}x${_lastResult!.height}, ${_formatSize(_lastResult!.bytes)}',
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
+            const SizedBox(height: RefraSpacing.small),
+          ],
+          if (_lastUpscale != null)
+            _resultCard(
+              title: 'Upscaled copy saved',
+              detail:
+                  '${_lastUpscale!.width} × ${_lastUpscale!.height} · ${_formatSize(_lastUpscale!.bytes)} · ${_lastUpscale!.scale}× · was ${_formatSize(entry.sizeBytes ?? 0)}',
+              path: 'Pictures/Aves',
+              positive: true,
             ),
         ],
       ),
     );
+  }
+
+  String _compressDetail(CompressResult result) {
+    final before = widget.entry.sizeBytes ?? 0;
+    final saved = before > 0 ? ((before - result.bytes) / before * 100).round() : 0;
+    final delta = saved > 0 ? ' · $saved% smaller' : '';
+    return '${_formatSize(before)} → ${_formatSize(result.bytes)}$delta · ${result.width} × ${result.height}';
   }
 }
