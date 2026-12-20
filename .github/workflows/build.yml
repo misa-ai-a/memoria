@@ -1,0 +1,61 @@
+name: build
+
+# Manual, or on a version tag. Never on pull_request, so a fork can never reach the secrets.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Write the keystore from secrets
+        # the value is decoded to a file and never printed; the runner is discarded afterwards
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          test -s "$RUNNER_TEMP/release.jks"
+
+      - name: Build and sign
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+          SDK_BT: ${{ env.ANDROID_HOME }}/build-tools/34.0.0
+          SDK_JAR: ${{ env.ANDROID_HOME }}/platforms/android-34/android.jar
+        run: |
+          set -euo pipefail
+          VCODE="${GITHUB_RUN_NUMBER}"
+          VNAME="0.0.${GITHUB_RUN_NUMBER}"
+          ./build.sh
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Upload the signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: memoria-apk
+          path: build/Memoria-*.apk
+          if-no-files-found: error

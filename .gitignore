@@ -1,0 +1,19 @@
+# build output
+build/
+*.apk
+*.apk.txt
+
+# signing material never belongs here
+*.jks
+*.keystore
+keystore.jks
+
+# local SDK and JDK copies
+android/
+jdk/
+
+# notes kept out of the public tree
+NOTES.md
+FEATURE-AUDIT.md
+COMPARISON.md
+DESIGN.md

@@ -1,0 +1,401 @@
+package com.divya.memoria;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * A real recycle bin. Deleting from the app copies the file into app storage and
+ * removes the original, so an item can be put back for 30 days. Nothing here
+ * claims the copy is encrypted; it is plain app-private storage.
+ */
+public class TrashStore {
+
+    public static final int DEFAULT_DAYS = 30;
+
+    /**
+     * The one rule for "is this past its time". Pure on purpose: it can be checked without a
+     * phone, and both the purge and any future caller ask the same question.
+     */
+    public static boolean pastRetention(long deletedAt, long now, long keepMs) {
+        return keepMs > 0 && deletedAt > 0 && now - deletedAt > keepMs;
+    }
+
+    /** A file may only be removed when it really sits inside the trash folder. */
+    public static boolean insideTrash(File f, String rootPathWithSlash) {
+        if (f == null || rootPathWithSlash == null) return false;
+        try { return f.getCanonicalPath().startsWith(rootPathWithSlash); } catch (Throwable t) { return false; }
+    }
+
+    /** How long an item stays, straight from Settings. Zero days means "never remove automatically". */
+    public static long keepMs(Context c) {
+        if (!Prefs.trashAuto(c)) return 0L;
+        return Prefs.trashDays(c) * 24L * 60 * 60 * 1000;
+    }
+    public static boolean readFailed = false;
+
+    public static class Entry {
+        public String id;
+        public String name;
+        public String path;      // where the copy lives
+        public String original;  // human readable original folder
+        public long size;
+        public long deletedAt;
+        public boolean video;
+    }
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("memoria_trash", Context.MODE_PRIVATE);
+    }
+
+    public static File dir(Context c) {
+        File d = new File(c.getFilesDir(), "trash");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    public static List<Entry> list(Context c) {
+        readFailed = false;
+        purge(c);
+        List<Entry> out = new ArrayList<Entry>();
+        try {
+            String raw = prefs(c).getString("items", "[]");
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                Entry e = new Entry();
+                e.id = o.optString("id");
+                e.name = o.optString("name");
+                e.path = o.optString("path");
+                e.original = o.optString("original");
+                e.size = o.optLong("size");
+                e.deletedAt = o.optLong("deletedAt");
+                e.video = o.optBoolean("video");
+                if (e.path != null && new File(e.path).exists()) out.add(e);
+            }
+        } catch (Throwable t) {
+            // a damaged record list should not take the screen down, but the screen must not
+            // claim the bin is empty when it could not be read either
+            readFailed = true;
+        }
+        Collections.sort(out, new Comparator<Entry>() {
+            public int compare(Entry a, Entry b) { return Long.compare(b.deletedAt, a.deletedAt); }
+        });
+        return out;
+    }
+
+    public static int count(Context c) { return list(c).size(); }
+
+    public static long daysLeft(Context c, Entry e) {
+        long keep = keepMs(c);
+        if (keep <= 0) return -1;   // kept until he deletes it
+        long left = e.deletedAt + keep - System.currentTimeMillis();
+        return Math.max(0, left / (24L * 60 * 60 * 1000));
+    }
+
+    /** The line the bin shows, so the words always match the setting that is actually in force. */
+    public static String policyLine(Context c) {
+        if (!Prefs.trashAuto(c)) return "Nothing is deleted automatically. Items stay until you delete them.";
+        int d = Prefs.trashDays(c);
+        return "Items are permanently deleted after " + d + (d == 1 ? " day" : " days") + " in the trash.";
+    }
+
+    /** Copies the item into the bin, then removes the original. Returns true when the copy is safe. */
+    public static boolean moveToTrash(Context c, MediaItem m) {
+        if (m == null || m.uri == null) return false;
+        String id = "t" + System.currentTimeMillis() + "_" + Math.abs(m.uri.hashCode());
+        String ext = m.video ? ".mp4" : ".jpg";
+        File target = new File(dir(c), id + ext);
+        boolean copied = false;
+        try {
+            InputStream in = c.getContentResolver().openInputStream(m.uri);
+            if (in != null) {
+                OutputStream out = new FileOutputStream(target);
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.close();
+                in.close();
+                copied = target.length() > 0;
+            }
+        } catch (Throwable t) {
+            copied = false;
+        }
+        if (!copied) {
+            if (target.exists()) target.delete();
+            return false;
+        }
+        Entry e = new Entry();
+        e.id = id;
+        e.name = m.name == null ? (m.video ? "Video" : "Photo") : m.name;
+        e.path = target.getAbsolutePath();
+        e.original = m.bucket == null ? "" : m.bucket;
+        e.size = target.length();
+        e.deletedAt = System.currentTimeMillis();
+        e.video = m.video;
+        save(c, e);
+        // The original has to actually leave the phone. If it does not, the same photo would
+        // sit in the gallery and in the bin at once, so the copy is dropped and we say so.
+        if (!deleteFile(c, m)) {
+            target.delete();
+            remove(c, e);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Removes one file from the phone for good: row, file, rescan, then a check that it went.
+     * Every delete in the app comes through here so no screen can half delete a photo. the MediaStore row first, then the file itself when the
+     * phone will let us, then a rescan so other apps drop it too. Returns true only when the
+     * photo is really gone; a refused delete returns false and the bin copy is thrown away.
+     */
+    public static boolean deleteFile(Context c, MediaItem m) {
+        String path = m.path;
+        int rows = 0;
+
+        if (m.uri != null) {
+            try { rows += c.getContentResolver().delete(m.uri, null, null); } catch (Throwable ignored) { }
+        }
+        if (m.id > 0) {
+            try {
+                Uri external = MediaStore.Files.getContentUri("external");
+                rows += c.getContentResolver().delete(external,
+                        MediaStore.MediaColumns._ID + "=?", new String[]{String.valueOf(m.id)});
+            } catch (Throwable ignored) { }
+        }
+
+        if (path == null && m.id > 0) path = pathFor(c, m.id);
+        if (path != null) {
+            try {
+                File f = new File(path);
+                if (f.exists() && f.delete()) rows++;
+            } catch (Throwable ignored) { }
+            try {
+                android.media.MediaScannerConnection.scanFile(c, new String[]{path}, null, null);
+            } catch (Throwable ignored) { }
+        }
+
+        if (stillThere(c, m, path)) return false;
+        // nothing was left to check and nothing reported deleted: do not claim it worked
+        if (rows == 0 && m.uri == null && path == null) return false;
+        return true;
+    }
+
+    private static String pathFor(Context c, long id) {
+        android.database.Cursor cur = null;
+        try {
+            Uri external = MediaStore.Files.getContentUri("external");
+            cur = c.getContentResolver().query(external,
+                    new String[]{MediaStore.MediaColumns.DATA},
+                    MediaStore.MediaColumns._ID + "=?", new String[]{String.valueOf(id)}, null);
+            if (cur != null && cur.moveToFirst()) return cur.getString(0);
+        } catch (Throwable ignored) {
+        } finally {
+            if (cur != null) cur.close();
+        }
+        return null;
+    }
+
+    /** True when the photo can still be found, by row or by file. Any doubt counts as still there. */
+    private static boolean stillThere(Context c, MediaItem m, String path) {
+        if (m.uri != null) {
+            android.database.Cursor cur = null;
+            try {
+                cur = c.getContentResolver().query(m.uri, new String[]{MediaStore.MediaColumns._ID},
+                        null, null, null);
+                if (cur != null && cur.getCount() > 0) return true;
+            } catch (Throwable ignored) {
+            } finally {
+                if (cur != null) cur.close();
+            }
+        }
+        if (path != null) {
+            try { if (new File(path).exists()) return true; } catch (Throwable ignored) { }
+        }
+        return false;
+    }
+
+    /** Rewrites the whole list; used when some entries survive and some do not. */
+    private static void saveAll(Context c, List<Entry> keep) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (Entry e : keep) {
+                JSONObject o = new JSONObject();
+                o.put("id", e.id);
+                o.put("name", e.name);
+                o.put("path", e.path);
+                o.put("original", e.original);
+                o.put("size", e.size);
+                o.put("deletedAt", e.deletedAt);
+                o.put("video", e.video);
+                arr.put(o);
+            }
+            prefs(c).edit().putString("items", arr.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    private static void save(Context c, Entry e) {
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString("items", "[]"));
+            JSONObject o = new JSONObject();
+            o.put("id", e.id);
+            o.put("name", e.name);
+            o.put("path", e.path);
+            o.put("original", e.original);
+            o.put("size", e.size);
+            o.put("deletedAt", e.deletedAt);
+            o.put("video", e.video);
+            arr.put(o);
+            prefs(c).edit().putString("items", arr.toString()).apply();
+        } catch (Throwable t) {
+            // ignore, the file is still in the bin folder
+        }
+    }
+
+    private static void remove(Context c, Entry e) {
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString("items", "[]"));
+            JSONArray keep = new JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (!e.id.equals(o.optString("id"))) keep.put(o);
+            }
+            prefs(c).edit().putString("items", keep.toString()).apply();
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+
+    /** Puts the item back where it came from when that folder is writable, otherwise into Pictures/Memoria. */
+    /** Where the last successful restore put the file, so the screen can open it. */
+    public static volatile String lastRestoredPath = null;
+
+    public static boolean restore(Context c, Entry e) {
+        File src = new File(e.path);
+        if (!src.exists()) return false;
+        File outDir = null;
+        if (e.original != null && e.original.length() > 0) {
+            File candidate = new File(e.original);
+            if (candidate.exists() && candidate.canWrite()) outDir = candidate;
+        }
+        if (outDir == null) {
+            File pictures = Environment.getExternalStoragePublicDirectory(
+                    e.video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES);
+            outDir = new File(pictures, "Memoria");
+            if (!outDir.exists()) outDir.mkdirs();
+        }
+        File target = new File(outDir, e.name);
+        int n = 1;
+        while (target.exists()) {
+            String base = e.name;
+            int dot = base.lastIndexOf('.');
+            String stem = dot > 0 ? base.substring(0, dot) : base;
+            String ext = dot > 0 ? base.substring(dot) : "";
+            target = new File(outDir, stem + " (" + (++n) + ")" + ext);
+        }
+        try {
+            FileInputStream in = new FileInputStream(src);
+            FileOutputStream out = new FileOutputStream(target);
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+            out.close();
+            in.close();
+        } catch (Throwable t) {
+            return false;
+        }
+        src.delete();
+        remove(c, e);
+        // the file is back on disk but the gallery index does not know it exists until it is scanned;
+        // without this the restored photo stays invisible and Restore looks like it did nothing
+        try {
+            android.media.MediaScannerConnection.scanFile(c, new String[]{target.getAbsolutePath()}, null, null);
+        } catch (Throwable ignored) { }
+        MediaRepo.NEEDS_RELOAD = true;
+        lastRestoredPath = target.getAbsolutePath();
+        return true;
+    }
+
+    /** Returns true only when the file is really gone; a record is never dropped for a file that stays. */
+    public static boolean deleteForever(Context c, Entry e) {
+        boolean gone;
+        try { gone = new File(e.path).delete() || !new File(e.path).exists(); }
+        catch (Throwable t) { gone = !new File(e.path).exists(); }
+        if (gone) {
+            remove(c, e);
+            MediaRepo.NEEDS_RELOAD = true;
+        }
+        return gone;
+    }
+
+    /** Empties what it can; a record whose file survives stays, so nothing is orphaned unseen. */
+    public static int empty(Context c) {
+        int gone = 0;
+        List<Entry> keep = new ArrayList<Entry>();
+        for (Entry e : list(c)) {
+            boolean deleted;
+            try { deleted = new File(e.path).delete() || !new File(e.path).exists(); }
+            catch (Throwable t) { deleted = !new File(e.path).exists(); }
+            if (deleted) gone++; else keep.add(e);
+        }
+        saveAll(c, keep);
+        MediaRepo.NEEDS_RELOAD = true;
+        return gone;
+    }
+
+    /**
+     * Removes only what is genuinely past the retention the user set, counting from the moment
+     * each item was deleted. Nothing runs at all when auto-delete is off. A file is only touched
+     * when it sits inside the trash folder, and its record is dropped only once the file is gone,
+     * so a failure partway leaves the rest of the bin exactly as it was.
+     */
+    public static int purge(Context c) {
+        long keep = keepMs(c);
+        if (keep <= 0) return 0;
+        String rootPath;
+        try { rootPath = dir(c).getCanonicalPath() + File.separator; } catch (Throwable t) { return 0; }
+        int removed = 0;
+        JSONArray keepArr = new JSONArray();
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString("items", "[]"));
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                long at = o.optLong("deletedAt", 0);
+                String path = o.optString("path", "");
+                if (!pastRetention(at, now, keep)) { keepArr.put(o); continue; }
+                File f = new File(path);
+                if (!insideTrash(f, rootPath)) { keepArr.put(o); continue; }
+                boolean gone = !f.exists();
+                if (!gone) {
+                    try { gone = f.delete(); } catch (Throwable t) { gone = false; }
+                }
+                if (gone) removed++;
+                else keepArr.put(o);
+            }
+        } catch (Throwable t) {
+            // a damaged record list is left untouched: better to keep everything than to guess
+            return removed;
+        }
+        try { prefs(c).edit().putString("items", keepArr.toString()).apply(); } catch (Throwable ignored) { }
+        return removed;
+    }
+
+}

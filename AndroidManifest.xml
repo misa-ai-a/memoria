@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.divya.memoria">
+
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SET_WALLPAPER"/>
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:name=".MemoriaApp"
+        android:allowBackup="true"
+        android:largeHeap="true"
+        android:theme="@style/Theme.Memoria.Dark"
+        android:requestLegacyExternalStorage="true">
+
+        <service android:name=".PurgeJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false"/>
+
+        <!-- the launcher is the crash screen's host: it starts first, shows a recorded crash if
+             there is one, and otherwise hands straight over to MainActivity -->
+        <activity android:name=".BootActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".MainActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <activity android:name=".CrashActivity" android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <activity android:name=".CompareActivity" android:exported="false"
+            android:theme="@style/Theme.Memoria.Black"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <activity android:name=".LogsActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <activity android:name=".UpscaleActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <activity android:name=".WallpaperActivity" android:exported="false"
+            android:theme="@style/Theme.Memoria.Modal"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".ViewerActivity" android:exported="false"
+            android:theme="@style/Theme.Memoria.Black"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".VideoEditorActivity" android:exported="false"
+            android:theme="@style/Theme.Memoria.Black"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".EditorActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".CleanupsActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".VaultActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".CollageActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".SearchActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".PlacesActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".PlacePhotosActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".TrashActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".PreviewActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/Theme.Memoria.Black" />
+        <activity android:name=".CompressActivity" android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+
+        <service android:name=".BackupService" android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+
+        <service android:name=".CompressService" android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+    </application>
+</manifest>
