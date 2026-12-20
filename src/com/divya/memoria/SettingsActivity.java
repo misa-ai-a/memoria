@@ -24,6 +24,20 @@ public class SettingsActivity extends BaseActivity {
         build();
     }
 
+    private TextView trashCountText;
+
+    private String trashLine() {
+        return Ui.count(TrashStore.count(this), "item", "items") + " waiting · "
+                + (Prefs.trashAuto(this) ? "auto-delete after " + Prefs.trashDays(this) + " days" : "auto-delete off");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // he can empty or refill the Trash from the next screen; the number is rewritten on return
+        if (trashCountText != null) trashCountText.setText(trashLine());
+    }
+
     private void build() {
         ScrollView sc = new ScrollView(this);
         sc.setBackground(Ui.background(this));
@@ -183,9 +197,8 @@ public class SettingsActivity extends BaseActivity {
         LinearLayout trashText = new LinearLayout(this);
         trashText.setOrientation(LinearLayout.VERTICAL);
         trashText.addView(Ui.text(this, "Trash", 15, Ui.TEXT, true));
-        trashText.addView(Ui.text(this, Ui.count(TrashStore.count(this), "item", "items") + " waiting · "
-                + (Prefs.trashAuto(this) ? "auto-delete after " + Prefs.trashDays(this) + " days" : "auto-delete off"),
-                12, Ui.DIM, false));
+        trashCountText = Ui.text(this, trashLine(), 12, Ui.DIM, false);
+        trashText.addView(trashCountText);
         trashRow.addView(trashText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         trashRow.addView(Ui.icon(this, R.drawable.ic_chevron, Ui.DIM, 16));
         trashRow.setOnClickListener(new View.OnClickListener() {

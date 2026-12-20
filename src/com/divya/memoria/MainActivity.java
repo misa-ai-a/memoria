@@ -1916,7 +1916,9 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         int gone = before - selected.size();
         if (gone <= 0) return;
         if (selected.isEmpty()) selectionMode = false;
-        Ui.toast(this, gone + (gone == 1 ? " selected photo is" : " selected photos are") + " no longer here");
+        // a key can go for two reasons - the file is gone, or it is not in this list any more - and
+        // this cannot tell them apart, so it says the neutral one instead of the alarming one
+        Ui.toast(this, gone + (gone == 1 ? " selected photo is" : " selected photos are") + " not in this list");
         updateSelectionUi();
         if (adapter != null) adapter.refresh();
     }

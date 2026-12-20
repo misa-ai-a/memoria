@@ -100,6 +100,13 @@ public class TrashActivity extends BaseActivity {
             return;
         }
         if (selectionMode) {
+            // the chip counts what is still on screen, not keys left over from an earlier list
+            java.util.Set<String> live = new java.util.HashSet<String>();
+            for (TrashStore.Entry e : items) live.add(e.id);
+            selected.retainAll(live);
+            if (selected.isEmpty()) selectionMode = false;
+        }
+        if (selectionMode) {
             countLabel.setVisibility(View.VISIBLE);
             countLabel.setText(Ui.count(selected.size(), "selected", "selected"));
         } else {
