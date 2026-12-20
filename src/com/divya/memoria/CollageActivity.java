@@ -167,6 +167,7 @@ public class CollageActivity extends BaseActivity {
                     styleTemplates();
                     updateTemplateNote();
                     updateHint();
+                    noticeIfTrimmed();
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -194,6 +195,7 @@ public class CollageActivity extends BaseActivity {
                 styleTemplates();
                 updateTemplateNote();
                 updateHint();
+                noticeIfTrimmed();
             }
         });
         box.addView(fitHint);
@@ -307,7 +309,10 @@ public class CollageActivity extends BaseActivity {
         TextView done = Ui.pillButton(this, "Done", true);
         done.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                preview.setFraming(cell, view.isWhole(), view.visibleRect());
+                boolean whole = view.isWhole();
+                float[] kept = view.visibleRect();
+                preview.setFraming(cell, whole, kept);
+                MemoriaLog.log("collage", "adjust kept: cell " + cell + (whole ? " whole photo" : " crop"));
                 closeAdjust();
             }
         });
@@ -319,10 +324,23 @@ public class CollageActivity extends BaseActivity {
         rootFrame.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         adjustOverlay = overlay;
+        MemoriaLog.log("collage", "adjust open: photo " + (index + 1) + " of " + loaded.size()
+                + ", cell " + index + " " + Math.round(preview.cellAspect(index) * 100) / 100f);
+    }
+
+    /** Says one line when a shape change has thrown away most of a framing, rather than slivering it quietly. */
+    private void noticeIfTrimmed() {
+        if (preview == null) return;
+        int lost = preview.rebaseNow();
+        if (lost > 0) {
+            Ui.toast(this, Ui.count(lost, "photo", "photos")
+                    + " kept only part of the framing when the shape changed. Tap a cell to adjust it.");
+        }
     }
 
     private void closeAdjust() {
         if (adjustOverlay == null) return;
+        MemoriaLog.log("collage", "adjust close");
         rootFrame.removeView(adjustOverlay);
         adjustOverlay = null;
     }
@@ -472,6 +490,7 @@ public class CollageActivity extends BaseActivity {
                         else if (idx == 1) { ratioW = 4; ratioH = 5; }
                         else { ratioW = 9; ratioH = 16; }
                         preview.setRatio(ratioW, ratioH);
+                        noticeIfTrimmed();
                     } else preview.setBackground(values[idx]);
                     if (kind == 1 || kind == 3) updateHint();
                 }

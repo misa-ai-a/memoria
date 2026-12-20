@@ -282,11 +282,16 @@ public class CollageView extends View {
         return r.height() <= 0 ? 1f : r.width() / r.height();
     }
 
-    /** A framing set for one shape is trimmed to fit another: never stretched, never dropped. */
-    private void rebaseFrames(float w, float h, float spacing) {
+    /**
+     * A framing set for one shape is trimmed to fit another: never stretched, never dropped.
+     * Returns how many cells lost more than 40% of what he framed, so the screen can say so
+     * instead of quietly cutting his crop down to a sliver.
+     */
+    public int rebaseFrames(float w, float h, float spacing) {
         int n = bitmaps.size();
         framesDirty = false;
-        if (n == 0) return;
+        int lost = 0;
+        if (n == 0) return 0;
         int count = cellCountAt(layout, n);
         RectF r = new RectF();
         for (int i = 0; i < count && i < frameKind.length; i++) {
@@ -294,8 +299,23 @@ public class CollageView extends View {
             Bitmap b = bitmaps.get(i);
             if (b == null) continue;
             cellRect(layout, n, i, w, h, spacing, r);
+            int o = i * 4;
+            float before = (frameRect[o + 2] - frameRect[o]) * (frameRect[o + 3] - frameRect[o + 1]);
             adapt(frameRect, i, b.getWidth() / (float) b.getHeight(), r.width() / r.height());
+            float after = (frameRect[o + 2] - frameRect[o]) * (frameRect[o + 3] - frameRect[o + 1]);
+            if (before > 0 && after < before * 0.6f) lost++;
         }
+        return lost;
+    }
+
+    /** Runs the trim now, at the size the preview actually is, so the screen can report the loss. */
+    public int rebaseNow() {
+        int n = bitmaps.size();
+        if (n == 0) return 0;
+        float w = getWidth() > 0 ? getWidth() : 1080f;
+        float h = getHeight() > 0 ? getHeight() : 1080f;
+        float spacing = spacingDp * getResources().getDisplayMetrics().density * (w / 1080f);
+        return rebaseFrames(w, h, spacing);
     }
 
     /** Trims a stored rect to a new cell shape about its centre, then keeps it inside the photo. */

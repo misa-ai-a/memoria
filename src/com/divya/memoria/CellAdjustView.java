@@ -50,7 +50,6 @@ public class CellAdjustView extends View {
             @Override
             public boolean onScale(ScaleGestureDetector d) { return applyScale(d.getScaleFactor(), d.getFocusX(), d.getFocusY()); }
         });
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null);   // the scrim is plain rects, but keep it cheap and predictable
     }
 
     public boolean isWhole() { return whole; }
