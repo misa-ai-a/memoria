@@ -14,7 +14,7 @@ class const AvesPageBar({
   required final Widget Function(BuildContext context, Widget? child) builder,
   final Widget? child,
 }) extends StatefulWidget {
-  static const borderRadius = BorderRadius.all(Radius.circular(8));
+  static const borderRadius = BorderRadius.zero;
 
   @override
   State<AvesPageBar> createState() => _AvesPageBarState();
@@ -74,12 +74,6 @@ class _AvesPageBarState extends State<AvesPageBar> with RouteAware {
         final effectiveBackgroundColor = blurred ? backgroundColor.withValues(alpha: .85) : backgroundColor;
 
         return Container(
-          foregroundDecoration: BoxDecoration(
-            border: Border.all(
-              color: theme.dividerColor,
-            ),
-            borderRadius: AvesPageBar.borderRadius,
-          ),
           margin: widget.margin,
           child: BlurredRRect(
             enabled: blurred,

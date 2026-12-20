@@ -24,7 +24,8 @@ class const AvesAppBar({
   static const leadingHeroTag = 'appbar-leading';
   static const titleHeroTag = 'appbar-title';
   static const double _titleMinWidth = 96;
-  static const margin = EdgeInsets.all(8);
+  // Plain, full-width bar: ReFra's top bar is not a floating card.
+  static const margin = EdgeInsets.zero;
 
   @override
   Widget build(BuildContext context) {

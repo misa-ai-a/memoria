@@ -70,13 +70,14 @@ class const CollectionGrid({
   State<CollectionGrid> createState() => _CollectionGridState();
 
   static double spacingForLayout(TileLayout layout) {
+    // ReFra-style gutters: tiles need air between them and at the screen edges.
     switch (layout) {
       case .mosaic:
-        return 4;
+        return 6;
       case .grid:
       case .list:
       case .calendar:
-        return 2;
+        return 4;
     }
   }
 }

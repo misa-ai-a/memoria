@@ -5,12 +5,11 @@ import 'package:flutter/widgets.dart';
 
 class AStyles {
   static TextStyle _baseTitleStyle(KnownLocale? locale) {
-    final supportSmallCaps = locale?.supportSmallCaps ?? true;
-    final supportLetterSpacing = locale?.supportLetterSpacing ?? true;
-    return TextStyle(
-      fontWeight: supportSmallCaps ? .w300 : .normal,
-      letterSpacing: supportSmallCaps && supportLetterSpacing ? 1 : 0,
-      fontFeatures: supportSmallCaps ? const [FontFeature.enable('smcp')] : [],
+    // ReFra does not use small caps: Aves' small-caps feature with wide tracking
+    // made titles read as a different typeface on device. One plain style instead.
+    return const TextStyle(
+      fontWeight: FontWeight.w500,
+      letterSpacing: 0,
     );
   }
 
