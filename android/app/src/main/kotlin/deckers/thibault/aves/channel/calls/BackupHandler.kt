@@ -21,6 +21,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-class BackupHandler(private val context: Context, messenger: MethodChannel.Messenger) : MethodChannel.MethodCallHandler {
+class BackupHandler(private val context: Context, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
