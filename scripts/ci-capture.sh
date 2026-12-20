@@ -8,6 +8,24 @@ PKG="deckers.thibault.aves.debug"
 OUT="screenshots"
 mkdir -p "$OUT"
 
+# Capture one named screen and say how big it is. A blank or black frame is a
+# failure, not something to look at later.
+shot() {
+  local name="$1"
+  adb exec-out screencap -p > "$OUT/$name.png"
+  local size
+  size=$(stat -c %s "$OUT/$name.png")
+  echo "$name bytes: $size"
+  if [ "$size" -lt 20000 ]; then echo "::error::$name is blank or black"; fi
+}
+
+# Two identical frames mean the tap did not do what the script assumed.
+same_as() {
+  if cmp -s "$OUT/$1.png" "$OUT/$2.png"; then
+    echo "::error::$1 and $2 are identical - the tap between them did nothing"
+  fi
+}
+
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 
 adb shell mkdir -p /sdcard/Pictures
@@ -49,15 +67,14 @@ sleep 1
 adb shell input tap $((W * 498 / 1000)) $((H * 882 / 1000))
 sleep 25
 
-adb exec-out screencap -p > "$OUT/01-home.png"
-SIZE=$(stat -c %s "$OUT/01-home.png")
-echo "home screenshot bytes: $SIZE"
-if [ "$SIZE" -lt 20000 ]; then echo "::error::home screenshot is blank or black"; exit 1; fi
+shot 01-home
+if [ "$(stat -c %s "$OUT/01-home.png")" -lt 20000 ]; then exit 1; fi
 
 # Viewer: tap the first thumbnail by its content description rather than a guessed pixel.
 adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
-adb exec-out screencap -p > "$OUT/02-viewer.png"
+shot 02-viewer
+same_as 01-home 02-viewer
 
 # Editor, reached from a PHOTO: the video viewer offers no Edit action, which is why
 # earlier captures kept showing the video viewer here. Back out, open the second
@@ -75,7 +92,8 @@ echo "--- overflow menu entries ---"
 grep -o 'text="[^"]*"' /tmp/ui-menu.xml 2>/dev/null | sort -u | head -20 || echo "no menu dump"
 tap_by_needle "edit" 1 || true
 sleep 8
-adb exec-out screencap -p > "$OUT/03-editor.png"
+shot 03-editor
+same_as 02-viewer 03-editor
 
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
 # active, then run it and check that a PNG with new dimensions actually lands in
@@ -92,9 +110,9 @@ adb shell "run-as $PKG ls -l files/upscale_models" || true
 adb logcat -c
 tap_by_needle "upscale" 1 || true
 sleep 20
-adb exec-out screencap -p > "$OUT/11-upscale-running.png"
+shot 11-upscale-running
 sleep 90
-adb exec-out screencap -p > "$OUT/12-upscale-done.png"
+shot 12-upscale-done
 echo "--- gallery after upscale ---"
 adb shell ls -l /sdcard/Pictures/Aves || true
 adb shell content query --uri content://media/external/images/media --projection _display_name,_size,width,height 2>/dev/null | tail -5 || true
@@ -104,13 +122,14 @@ adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb shell input keyevent KEYCODE_BACK
 sleep 4
-adb exec-out screencap -p > "$OUT/04-home-again.png"
+shot 04-home-again
 
 # Delete reproduction: long-press a tile, find the delete action, tap it.
 adb logcat -c
 adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
 sleep 4
-adb exec-out screencap -p > "$OUT/05-selection.png"
+shot 05-selection
+same_as 04-home-again 05-selection
 
 tap_by_desc() {
   local needle="$1"
@@ -133,7 +152,7 @@ if tap_by_desc "delete"; then
   sleep 8
 fi
 
-adb exec-out screencap -p > "$OUT/06-after-delete.png"
+shot 06-after-delete
 
 # Trash: open the drawer, enter Trash, select all and delete permanently.
 adb shell input keyevent KEYCODE_BACK
@@ -142,7 +161,7 @@ tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
 tap_by_needle "recycle bin" 1 || tap_by_needle "trash" 1 || true
 sleep 6
-adb exec-out screencap -p > "$OUT/07-trash.png"
+shot 07-trash
 adb logcat -c
 # long-press the trashed tile to enter selection mode
 adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
@@ -150,12 +169,13 @@ sleep 4
 adb shell uiautomator dump /sdcard/ui3.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui3.xml > /tmp/ui3.xml 2>/dev/null || true
 grep -o 'text="[^"]*"' /tmp/ui3.xml | sort -u | head -20 || true
-adb exec-out screencap -p > "$OUT/08-trash-selected.png"
+shot 08-trash-selected
+same_as 07-trash 08-trash-selected
 tap_by_needle "delete" 1 || true
 sleep 3
 tap_by_needle "delete" 2 || true
 sleep 8
-adb exec-out screencap -p > "$OUT/09-trash-after-delete.png"
+shot 09-trash-after-delete
 adb logcat -d -v brief > "$OUT/logcat-trash.txt" || true
 echo "--- trash delete log lines ---"
 grep -iE "fail|exception|denied|error|trash" "$OUT/logcat-trash.txt" | grep -iE "aves|delete|storage" | tail -25 || echo "none"
@@ -175,4 +195,5 @@ sleep 6
 # open the first album so its filter chip shows in the collection header
 adb shell input tap $((W * 200 / 1000)) $((H * 400 / 1000))
 sleep 6
-adb exec-out screencap -p > "$OUT/10-filter-chips.png"
+shot 10-album
+shot 10-filter-chips
