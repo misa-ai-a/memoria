@@ -87,9 +87,8 @@ jobs:
           cat > notes.md <<'NOTES'
           Plain Aves 1.15.14, arm64, signed.
 
-          What it is: the base app, unmodified except compileSdk 36 (platform 37 is not published yet), so the pipeline is proven and there is a known-good build to compare against.
-
-          What it is not: no ReFra UI, no compression, no video editor, no upscaling.
+          Replace this note before publishing: say what is in the build, what is
+          not, and that runtime behaviour on a phone is unverified by the build.
           NOTES
           printf '\nsize: %s bytes\nmd5: %s\n' "$SIZE_BYTES" "$MD5" >> notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
