@@ -60,9 +60,9 @@ class const AvesFilterChip({
   final OffsetFilterCallback? onLongPress = showDefaultLongPressMenu,
 }) extends StatefulWidget {
   static const double defaultPadding = 6.0;
-  static const double defaultRadius = 32;
-  static const double outlineWidth = 2;
-  static const double minChipHeight = kMinInteractiveDimension;
+  static const double defaultRadius = 20;
+  static const double outlineWidth = 1;
+  static const double minChipHeight = 40;
   static const double minChipWidth = kMinInteractiveDimension;
   static const double iconSize = 18;
   static const double fontSize = 14;

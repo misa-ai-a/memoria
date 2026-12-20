@@ -7,9 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 class FilterBar extends StatefulWidget {
-  static const _padding = EdgeInsets.only(top: 4, bottom: 8);
+  static const _padding = EdgeInsets.only(top: 8, bottom: 8);
   static const chipPadding = EdgeInsets.symmetric(horizontal: 4);
-  static const rowPadding = EdgeInsets.symmetric(horizontal: 4);
+  static const rowPadding = EdgeInsets.symmetric(horizontal: 12);
   static final double preferredHeight = AvesFilterChip.minChipHeight + _padding.vertical;
 
   final List<CollectionFilter> filters;

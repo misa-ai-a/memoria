@@ -38,6 +38,7 @@ class const GridItemSelectionOverlay<T>({
                     child: OverlayIcon(
                       key: ValueKey(selectedRatio == 1),
                       icon: selectedRatio == 1 ? AIcons.selected : AIcons.unselected,
+                      iconScale: .72,
                       margin: EdgeInsets.zero,
                     ),
                   ),
@@ -77,5 +78,5 @@ class const GridItemSelectionOverlay<T>({
     }
   }
 
-  Color _getSelectionColor(BuildContext context) => Theme.of(context).colorScheme.primary.withValues(alpha: .6);
+  Color _getSelectionColor(BuildContext context) => Theme.of(context).colorScheme.primary.withValues(alpha: .18);
 }

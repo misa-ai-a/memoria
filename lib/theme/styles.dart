@@ -22,7 +22,7 @@ class AStyles {
 
   static TextStyle pageTitleTextStyle(KnownLocale locale) {
     return _baseTitleStyle(locale).copyWith(
-      fontSize: 20,
+      fontSize: 22,
       fontWeight: .normal,
     );
   }
