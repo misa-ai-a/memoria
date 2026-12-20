@@ -160,7 +160,7 @@ class RefraSection extends StatelessWidget {
     final theme = Theme.of(context);
     final count = children.length;
     return Padding(
-      padding: padding.copyWith(bottom: RefraSpacing.large),
+      padding: padding.copyWith(bottom: RefraSpacing.medium),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -180,7 +180,13 @@ class RefraSection extends StatelessWidget {
           ),
           Column(
             children: [
-              for (var i = 0; i < count; i++)
+              for (var i = 0; i < count; i++) ...[
+                // ReFra joins rows with a hairline of the page colour, not a divider.
+                if (i > 0)
+                  SizedBox(
+                    height: RefraSpacing.hairline,
+                    child: ColoredBox(color: theme.colorScheme.surfaceContainerLowest),
+                  ),
                 ClipRRect(
                   borderRadius: BorderRadius.vertical(
                     top: Radius.circular(i == 0 ? RefraRadii.extraLarge : 0),
@@ -191,6 +197,7 @@ class RefraSection extends StatelessWidget {
                     child: children[i],
                   ),
                 ),
+              ],
             ],
           ),
         ],
