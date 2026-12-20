@@ -37,6 +37,9 @@ class UpscaleModel {
   /// Licence of the model itself, shown in the manager.
   final String licence;
 
+  /// Short licence label for tight rows.
+  final String licenceShort;
+
   const UpscaleModel({
     required this.id,
     required this.title,
@@ -46,6 +49,7 @@ class UpscaleModel {
     required this.sha256,
     required this.declaredRamFloorGb,
     required this.licence,
+    required this.licenceShort,
   });
 }
 
@@ -61,6 +65,7 @@ final List<UpscaleModel> upscaleCatalogue = [
     sha256: '8dbd9c316f436c6e1d35a11ed29dbea0ce8f5b5b3ef082c9358ec93603a0398b',
     declaredRamFloorGb: 3,
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+    licenceShort: 'BSD-3-Clause',
   ),
 ];
 

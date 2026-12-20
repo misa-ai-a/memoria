@@ -92,22 +92,19 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     final downloading = status == UpscaleModelStatus.downloading;
     final active = _manager.activeId == model.id;
 
-    final subtitle = StringBuffer('${_formatSize(model.byteSize)} · ${model.licence}');
+    final summary = StringBuffer('${_formatSize(model.byteSize)} · ${model.licenceShort}');
     if (model.declaredRamFloorGb > 0) {
-      subtitle.write(' · ${model.declaredRamFloorGb} GB RAM');
+      summary.write(' · ${model.declaredRamFloorGb} GB RAM');
     }
 
     Widget trailing;
     if (downloading) {
       trailing = SizedBox(
-        width: 40,
-        height: 40,
+        width: 36,
+        height: 36,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: CircularProgressIndicator(
-            strokeWidth: 3,
-            value: state?.progress,
-          ),
+          child: CircularProgressIndicator(strokeWidth: 3, value: state?.progress),
         ),
       );
     } else if (installed) {
@@ -117,10 +114,7 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
           if (active)
             Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary)
           else
-            TextButton(
-              onPressed: () => _manager.setActive(model.id),
-              child: const Text('Use'),
-            ),
+            TextButton(onPressed: () => _manager.setActive(model.id), child: const Text('Use')),
           IconButton(
             tooltip: 'Delete',
             onPressed: () => _delete(model),
@@ -129,17 +123,19 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
         ],
       );
     } else {
-      trailing = FilledButton(
+      trailing = IconButton.filled(
+        tooltip: 'Download',
         onPressed: () => _download(model),
-        child: const Text('Download'),
+        icon: const Icon(Icons.download),
       );
     }
 
-    return ListTile(
-      title: Text(model.title),
-      subtitle: Text(subtitle.toString()),
-      onTap: installed && !active ? () => _manager.setActive(model.id) : null,
+    return RefraRow(
+      icon: Icons.auto_awesome_outlined,
+      title: model.title,
+      summary: summary.toString(),
       trailing: trailing,
+      onTap: installed && !active ? () => _manager.setActive(model.id) : null,
     );
   }
 
@@ -158,17 +154,17 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
           RefraSection(
             title: 'ABOUT',
             children: [
-              ListTile(
-                title: const Text('Upscaling needs a model'),
-                subtitle: Text(
-                  installedCount == 0
-                      ? 'Download one to use AI upscaling. Nothing is downloaded automatically.'
-                      : 'Upscaling uses the model marked with a check.',
-                ),
+              RefraRow(
+                icon: Icons.model_training_outlined,
+                title: 'Upscaling needs a model',
+                summary: installedCount == 0
+                    ? 'Download one to use AI upscaling. Nothing is downloaded automatically.'
+                    : 'Upscaling uses the model marked with a check.',
               ),
-              ListTile(
-                title: const Text('Downloads are verified'),
-                subtitle: const Text('Each file is checked against its recorded SHA-256. A failed download changes nothing.'),
+              RefraRow(
+                icon: Icons.verified_outlined,
+                title: 'Downloads are verified',
+                summary: 'Checked against SHA-256. A failed download changes nothing.',
               ),
             ],
           ),

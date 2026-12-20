@@ -82,11 +82,12 @@ class RefraTheme {
           fontSize: 22,
           fontWeight: FontWeight.w500,
           color: scheme.onSurface,
+          fontFamily: 'Roboto',
         ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainer,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(RefraRadii.large),
@@ -140,7 +141,8 @@ class RefraTheme {
 }
 
 /// A titled group of settings rows, the shape ReFra uses on every settings page:
-/// a section label above a rounded card.
+/// rows joined into one card whose corners round only on the outside, under a
+/// small primary-coloured section label.
 class RefraSection extends StatelessWidget {
   final String title;
   final List<Widget> children;
@@ -156,6 +158,7 @@ class RefraSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final count = children.length;
     return Padding(
       padding: padding.copyWith(bottom: RefraSpacing.large),
       child: Column(
@@ -168,23 +171,105 @@ class RefraSection extends StatelessWidget {
             ),
             child: Text(
               title,
-              style: theme.textTheme.titleSmall?.copyWith(
+              style: theme.textTheme.labelLarge?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w600,
+                letterSpacing: 0.5,
               ),
             ),
           ),
-          Card(
-            child: Column(
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  if (i > 0) const Divider(height: RefraSpacing.hairline, indent: RefraSpacing.medium),
-                  children[i],
-                ],
-              ],
-            ),
+          Column(
+            children: [
+              for (var i = 0; i < count; i++)
+                ClipRRect(
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(i == 0 ? RefraRadii.extraLarge : 0),
+                    bottom: Radius.circular(i == count - 1 ? RefraRadii.extraLarge : 0),
+                  ),
+                  child: Material(
+                    color: theme.colorScheme.surfaceContainer,
+                    child: children[i],
+                  ),
+                ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One row inside a [RefraSection]: a rounded icon tile, a title, an optional
+/// summary and a trailing control. Mirrors ReFra's SettingsItem.
+class RefraRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? summary;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  const RefraRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.summary,
+    this.trailing,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: RefraSpacing.medium,
+          vertical: RefraSpacing.small + 4,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(RefraRadii.medium),
+              ),
+              child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(width: RefraSpacing.medium),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (summary != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        summary!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: RefraSpacing.small),
+              trailing!,
+            ],
+          ],
+        ),
       ),
     );
   }

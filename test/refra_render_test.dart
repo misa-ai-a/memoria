@@ -15,6 +15,10 @@ Future<void> _loadFonts() async {
     loader.addFont(Future.value(ByteData.view(bytes.buffer)));
   }
   await loader.load();
+  final iconLoader = FontLoader('MaterialIcons');
+  final iconBytes = await File('$dir/MaterialIcons-Regular.otf').readAsBytes();
+  iconLoader.addFont(Future.value(ByteData.view(iconBytes.buffer)));
+  await iconLoader.load();
 }
 
 void main() {
@@ -35,7 +39,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(
-      theme: RefraTheme.theme(brightness: Brightness.light),
+      theme: RefraTheme.theme(brightness: Brightness.light).copyWith(textTheme: ThemeData.light().textTheme.apply(fontFamily: 'Roboto')),
       home: const UpscaleModelsPage(),
     ));
     await tester.pump(const Duration(milliseconds: 300));
