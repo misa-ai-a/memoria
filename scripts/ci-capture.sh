@@ -248,4 +248,13 @@ sleep 15
 shot 15-video-trimmed
 adb logcat -d > /tmp/logcat-trim.txt 2>&1 || true
 grep -i -E "trim|muxer|MediaExtractor|MediaMuxer" /tmp/logcat-trim.txt | tail -40 > logcat-trim-grep.txt || true
-adb shell content query --uri content://media/external/video/media --projection _display_name,_size,duration,relative_path 2>&1 | tail -6 | tee /tmp/trim-media.txt
+# A full-clip copy proves the muxer, not the cut. Drag the left handle to the
+# middle so the saved copy is genuinely shorter, then save again.
+adb shell input swipe $((W * 137 / 1000)) $((H * 433 / 1000)) $((W * 450 / 1000)) $((H * 433 / 1000)) 600
+sleep 3
+shot 16-video-trim-range
+adb shell input tap $((W * 500 / 1000)) $((H * 480 / 1000))
+sleep 15
+shot 17-video-trimmed-short
+adb shell content query --uri content://media/external/video/media --projection _display_name,_size,duration,relative_path > media-videos.txt 2>&1 || true
+tail -8 media-videos.txt || true
