@@ -313,6 +313,7 @@ class EditorHandler(
             val buffer = java.nio.ByteBuffer.allocateDirect(maxBuffer.coerceAtLeast(1 shl 20))
             val info = MediaCodec.BufferInfo()
             var written = 0
+            var baseTimeUs = -1L
             val perTrack = HashMap<Int, Int>()
 
             while (true) {
@@ -321,9 +322,15 @@ class EditorHandler(
                 val track = extractor.sampleTrackIndex
                 val size = extractor.readSampleData(buffer, 0)
                 if (size > 0 && track >= 0 && trackIndex.containsKey(track)) {
+                    // The seek lands on the sync frame at or before startMs, so
+                    // rebasing on startMs can go negative and the muxer refuses
+                    // it. Rebase on the first sample we actually read.
+                    if (baseTimeUs < 0) {
+                        baseTimeUs = sampleTimeUs
+                    }
                     info.offset = 0
                     info.size = size
-                    info.presentationTimeUs = sampleTimeUs - startMs * 1000
+                    info.presentationTimeUs = sampleTimeUs - baseTimeUs
                     info.flags = extractor.sampleFlags
                     localMuxer.writeSampleData(trackIndex[track]!!, buffer, info)
                     written++
@@ -354,7 +361,7 @@ class EditorHandler(
                 mapOf(
                     "uri" to saved.toString(),
                     "bytes" to tempFile.length(),
-                    "startMs" to startMs,
+                    "startMs" to if (baseTimeUs >= 0) baseTimeUs / 1000 else startMs,
                     "endMs" to endMs,
                 )
             )
