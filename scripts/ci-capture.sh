@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Captures real screens from the emulator: grid, viewer, editor, and a delete run
+# with its logcat, so failures come back with the real error instead of a toast.
+set -uo pipefail
+
+APK="build/app/outputs/flutter-apk/app-izzy-debug.apk"
+PKG="deckers.thibault.aves.debug"
+OUT="screenshots"
+mkdir -p "$OUT"
+
+adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
+
+adb shell mkdir -p /sdcard/Pictures
+for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
+for f in /tmp/samples/*; do
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$(basename "$f")" > /dev/null 2>&1 || true
+done
+
+adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
+adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
+
+adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+sleep 20
+
+SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
+W=$(echo "$SIZE_STR" | cut -dx -f1)
+H=$(echo "$SIZE_STR" | cut -dx -f2)
+echo "device size: ${W}x${H}"
+
+# First-run terms screen: accept, continue.
+adb shell input tap $((W * 899 / 1000)) $((H * 829 / 1000))
+sleep 1
+adb shell input tap $((W * 498 / 1000)) $((H * 882 / 1000))
+sleep 25
+
+adb exec-out screencap -p > "$OUT/01-home.png"
+SIZE=$(stat -c %s "$OUT/01-home.png")
+echo "home screenshot bytes: $SIZE"
+if [ "$SIZE" -lt 20000 ]; then echo "::error::home screenshot is blank or black"; exit 1; fi
+
+# Viewer
+adb shell input tap $((W * 250 / 1000)) $((H * 400 / 1000))
+sleep 8
+adb exec-out screencap -p > "$OUT/02-viewer.png"
+
+# Editor via the pencil
+adb shell input tap $((W * 100 / 1000)) $((H * 930 / 1000))
+sleep 8
+adb exec-out screencap -p > "$OUT/03-editor.png"
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input keyevent KEYCODE_BACK
+sleep 4
+adb exec-out screencap -p > "$OUT/04-home-again.png"
+
+# Delete reproduction: long-press a tile, find the delete action, tap it.
+adb logcat -c
+adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
+sleep 4
+adb exec-out screencap -p > "$OUT/05-selection.png"
+
+tap_by_desc() {
+  local needle="$1"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  local bounds
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+  echo "bounds for $needle: $bounds"
+  if [ -z "$bounds" ]; then return 1; fi
+  local nums x1 y1 x2 y2
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
+if tap_by_desc "delete"; then
+  sleep 3
+  tap_by_desc "delete" || true
+  sleep 8
+fi
+
+adb exec-out screencap -p > "$OUT/06-after-delete.png"
+adb logcat -d -v brief > "$OUT/logcat.txt" || true
+echo "--- delete-related log lines ---"
+grep -iE "fail|exception|denied|error" "$OUT/logcat.txt" | grep -iE "aves|delete|storage" | tail -25 || echo "none"
