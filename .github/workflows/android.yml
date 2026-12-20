@@ -168,7 +168,9 @@ jobs:
             sleep 20
             mkdir -p screenshots
             # First run shows the terms screen: accept, then continue.
-            read W H <<< "$(adb shell wm size | sed 's/Physical size: //; s/x/ /')"
+            SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
+            W=$(echo "$SIZE_STR" | cut -dx -f1)
+            H=$(echo "$SIZE_STR" | cut -dx -f2)
             echo "device size: ${W}x${H}"
             adb shell input tap $((W * 899 / 1000)) $((H * 829 / 1000))
             sleep 1
