@@ -12,6 +12,7 @@ import 'package:aves/model/settings/enums/accessibility_animations.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_lens.dart';
 import 'package:aves/model/source/collection_source.dart';
+import 'package:aves/model/source/trash.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/view/view.dart';
 import 'package:aves/widgets/aves_app.dart';
@@ -365,6 +366,23 @@ class _CollectionAppBarState extends State<CollectionAppBar> with RouteAware, Si
         title = SourceStateAwareAppBarTitle(
           title: title,
           source: source,
+        );
+      }
+      if (isTrash) {
+        // Retention is stated once for the whole bin, instead of a day count on
+        // every tile.
+        final retentionDays = TrashMixin.binKeepDuration.inDays;
+        final theme = Theme.of(context);
+        title = Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
+          children: [
+            title,
+            Text(
+              'Deleted permanently after $retentionDays days',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
         );
       }
       return InteractiveAppBarTitle(

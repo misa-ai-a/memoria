@@ -133,6 +133,9 @@ adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
 sleep 6
 tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
-tap_by_needle "images" 1 || true
+tap_by_needle "albums" 1 || true
+sleep 6
+# open the first album so its filter chip shows in the collection header
+adb shell input tap $((W * 200 / 1000)) $((H * 400 / 1000))
 sleep 6
 adb exec-out screencap -p > "$OUT/10-filter-chips.png"
