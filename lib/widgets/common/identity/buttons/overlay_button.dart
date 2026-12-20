@@ -14,7 +14,7 @@ class const OverlayButton({
   /// Set when the button is one segment of a connected action group: it paints the
   /// group's shared surface with square corners and no outline, and the group's own
   /// rounded clip shapes the ends.
-  final bool flush,
+  final bool flush = false,
   required final Widget child,
 }) extends StatefulWidget {
   @override
