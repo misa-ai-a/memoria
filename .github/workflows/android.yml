@@ -65,8 +65,8 @@ jobs:
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
           VCODE=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
           echo "versionCode: $VCODE"
-          if [ -z "$VCODE" ] || [ "$VCODE" -le 18802 ]; then
-            echo "::error::versionCode $VCODE is not above the installed build (18802); Android would refuse the update"
+          if [ -z "$VCODE" ] || [ "$VCODE" -le 18902 ]; then
+            echo "::error::versionCode $VCODE is not above the installed build (18902); Android would refuse the update"
             exit 1
           fi
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
