@@ -68,6 +68,15 @@ adb shell input tap $((W * 498 / 1000)) $((H * 882 / 1000))
 sleep 25
 
 shot 01-home
+
+# Drawer, so its header is on record and not only in code.
+tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
+sleep 3
+shot 01b-drawer
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+sleep 4
 if [ "$(stat -c %s "$OUT/01-home.png")" -lt 20000 ]; then exit 1; fi
 
 # Viewer: tap the first thumbnail by its content description rather than a guessed pixel.
