@@ -1,12 +1,72 @@
 // Part of the Aves-based gallery fork.
 //
-// Dart side of the in-app editor. Compression runs in the vendored Android code
-// (EditorHandler.kt); upscaling runs through the ONNX runtime package.
+// Dart side of the in-app editor. Both operations run in the vendored Android
+// code (EditorHandler.kt): compression in a quality search, upscaling through
+// ONNX Runtime with a downloaded model.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class EditorChannel {
   static const MethodChannel _channel = MethodChannel('deckers.thibault.aves/editor');
+
+  static ValueChanged<double>? onUpscaleProgress;
+
+  static bool _listening = false;
+
+  static void _listen() {
+    if (_listening) {
+      return;
+    }
+    _listening = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'upscaleProgress') {
+        final progress = call.arguments;
+        if (progress is num) {
+          onUpscaleProgress?.call(progress.toDouble());
+        }
+      }
+      return null;
+    });
+  }
+
+  /// Upscales [uri] with the ONNX model at [modelPath] and returns the saved PNG.
+  static Future<UpscaleResult> upscale({
+    required String uri,
+    required String name,
+    required String modelPath,
+    required int scale,
+    ValueChanged<double>? onProgress,
+  }) async {
+    _listen();
+    onUpscaleProgress = onProgress;
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>('upscale', {
+        'uri': uri,
+        'name': name,
+        'modelPath': modelPath,
+        'scale': scale,
+      });
+      if (result == null) {
+        throw const EditorException('upscale-failed', 'no result');
+      }
+      final outUri = result['uri'] as String?;
+      if (outUri == null) {
+        throw const EditorException('upscale-failed', 'no output uri');
+      }
+      return UpscaleResult(
+        uri: outUri,
+        bytes: (result['bytes'] as num?)?.toInt() ?? 0,
+        width: (result['width'] as num?)?.toInt() ?? 0,
+        height: (result['height'] as num?)?.toInt() ?? 0,
+        scale: (result['scale'] as num?)?.toInt() ?? scale,
+      );
+    } on PlatformException catch (e) {
+      throw EditorException(e.code, e.message ?? 'upscaling failed');
+    } finally {
+      onUpscaleProgress = null;
+    }
+  }
 
   /// Compresses [uri] and returns the saved file's URI.
   ///
@@ -56,6 +116,22 @@ class CompressResult {
     required this.width,
     required this.height,
     required this.quality,
+  });
+}
+
+class UpscaleResult {
+  final String uri;
+  final int bytes;
+  final int width;
+  final int height;
+  final int scale;
+
+  const UpscaleResult({
+    required this.uri,
+    required this.bytes,
+    required this.width,
+    required this.height,
+    required this.scale,
   });
 }
 

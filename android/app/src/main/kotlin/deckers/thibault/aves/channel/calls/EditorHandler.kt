@@ -29,14 +29,113 @@ import java.io.FileOutputStream
  * The result is written to the gallery through MediaStore and its URI returned,
  * so the editor never leaves a file the gallery cannot see.
  */
-class EditorHandler(private val context: Context) : MethodCallHandler {
+class EditorHandler(
+    private val context: Context,
+    private val onProgress: (Double) -> Unit = {},
+) : MethodCallHandler {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "compress" -> ioScope.launch { safeSuspend(call, result, ::compress) }
+            "upscale" -> ioScope.launch { safeSuspend(call, result, ::upscale) }
             else -> result.notImplemented()
         }
+    }
+
+    /**
+     * Upscales the source with a downloaded ONNX model and saves a lossless PNG
+     * next to the original. The model runs tile by tile (see [Upscaler]), and the
+     * source is capped at [Upscaler.MAX_INPUT_EDGE] so a 4 GB phone can hold the result.
+     */
+    private suspend fun upscale(call: MethodCall, result: MethodChannel.Result) {
+        val uriString = call.argument<String>("uri")
+        if (uriString == null) {
+            result.error("upscale-args", "missing uri", null)
+            return
+        }
+        val modelPath = call.argument<String>("modelPath")
+        if (modelPath == null) {
+            result.error("upscale-args", "missing modelPath", null)
+            return
+        }
+        val modelFile = File(modelPath)
+        if (!modelFile.isFile) {
+            result.error("upscale-model", "model not found at $modelPath", null)
+            return
+        }
+        val baseName = call.argument<String>("name") ?: "image"
+        val scale = call.argument<Number>("scale")?.toInt() ?: 4
+
+        val bitmap = try {
+            decodeCapped(uriString, Upscaler.MAX_INPUT_EDGE)
+        } catch (e: Exception) {
+            null
+        }
+        if (bitmap == null) {
+            result.error("upscale-decode", "cannot decode $uriString", null)
+            return
+        }
+
+        val upscaled = try {
+            Upscaler.upscale(bitmap, modelPath, scale) { done, total ->
+                onProgress(done.toDouble() / total)
+            }
+        } catch (e: Throwable) {
+            bitmap.recycle()
+            result.error("upscale-run", e.message ?: "upscaling failed", null)
+            return
+        }
+        bitmap.recycle()
+
+        val out = ByteArrayOutputStream()
+        upscaled.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        val bytes = out.toByteArray()
+        val outWidth = upscaled.bitmap.width
+        val outHeight = upscaled.bitmap.height
+        upscaled.bitmap.recycle()
+
+        val targetName = "${baseName}_${scale}x_${System.currentTimeMillis()}.png"
+        val saved = saveToGallery(targetName, bytes, "image/png")
+        if (saved == null) {
+            result.error("upscale-save", "cannot write $targetName", null)
+            return
+        }
+        result.success(
+            mapOf(
+                "uri" to saved.toString(),
+                "bytes" to bytes.size,
+                "width" to outWidth,
+                "height" to outHeight,
+                "scale" to scale,
+            )
+        )
+    }
+
+    private fun decodeCapped(uriString: String, maxEdge: Int): Bitmap? {
+        val bytes = context.contentResolver.openInputStream(uriString.toUri())?.use { it.readBytes() } ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, maxEdge)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        val longEdge = maxOf(decoded.width, decoded.height)
+        if (longEdge <= maxEdge) {
+            return decoded
+        }
+        val ratio = maxEdge.toFloat() / longEdge
+        val scaled = Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * ratio).toInt().coerceAtLeast(1),
+            (decoded.height * ratio).toInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled !== decoded) {
+            decoded.recycle()
+        }
+        return scaled
     }
 
     private suspend fun compress(call: MethodCall, result: MethodChannel.Result) {
@@ -117,10 +216,10 @@ class EditorHandler(private val context: Context) : MethodCallHandler {
         return out.toByteArray()
     }
 
-    private fun sampleSizeFor(width: Int, height: Int): Int {
+    private fun sampleSizeFor(width: Int, height: Int, maxEdge: Int = MAX_EDGE): Int {
         var sample = 1
         var longEdge = maxOf(width, height)
-        while (longEdge / sample > MAX_EDGE) {
+        while (longEdge / sample > maxEdge) {
             sample *= 2
             longEdge /= 2
         }
@@ -145,12 +244,12 @@ class EditorHandler(private val context: Context) : MethodCallHandler {
         return scaled
     }
 
-    private fun saveToGallery(name: String, bytes: ByteArray): Uri? {
+    private fun saveToGallery(name: String, bytes: ByteArray, mimeType: String = "image/jpeg"): Uri? {
         val relativePath = "${Environment.DIRECTORY_PICTURES}/Aves"
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
@@ -169,7 +268,7 @@ class EditorHandler(private val context: Context) : MethodCallHandler {
             }
             val file = File(dir, name)
             FileOutputStream(file).use { it.write(bytes) }
-            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/jpeg"), null)
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mimeType), null)
             Uri.fromFile(file)
         }
     }

@@ -68,7 +68,6 @@ dependencies:
     path: plugins/aves_utils
   crypto: ^3.0.6
   path_provider: ^2.1.5
-  flutter_onnxruntime: ^1.10.0
   collection:
   community_charts_flutter:
     git:

@@ -163,7 +163,12 @@ open class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, AppAdapterHandler.CHANNEL).setMethodCallHandler(AppAdapterHandler(this))
         MethodChannel(messenger, DebugHandler.CHANNEL).setMethodCallHandler(DebugHandler(this))
         MethodChannel(messenger, DeviceHandler.CHANNEL).setMethodCallHandler(DeviceHandler(this))
-        MethodChannel(messenger, EditorHandler.CHANNEL).setMethodCallHandler(EditorHandler(this))
+        val editorChannel = MethodChannel(messenger, EditorHandler.CHANNEL)
+        editorChannel.setMethodCallHandler(
+            EditorHandler(this) { progress ->
+                Handler(Looper.getMainLooper()).post { editorChannel.invokeMethod("upscaleProgress", progress) }
+            }
+        )
         MethodChannel(messenger, EmbeddedDataHandler.CHANNEL).setMethodCallHandler(EmbeddedDataHandler(this))
         MethodChannel(messenger, GeocodingHandler.CHANNEL).setMethodCallHandler(GeocodingHandler(this))
         MethodChannel(messenger, GlobalSearchHandler.CHANNEL).setMethodCallHandler(GlobalSearchHandler(this))

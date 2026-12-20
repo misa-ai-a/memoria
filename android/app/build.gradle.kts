@@ -221,6 +221,10 @@ repositories {
 }
 
 dependencies {
+    // ONNX Runtime for AI upscaling in the editor. Pinned to a build whose
+    // manifest needs neither INTERNET nor a telemetry provider.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+
     // cf https://developer.android.com/studio/write/java8-support#library-desugaring
     coreLibraryDesugaring(libs.android.desugarJdkLibs)
 

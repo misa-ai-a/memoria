@@ -30,9 +30,14 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage> {
   static const List<int> _targetSizes = [500000, 1000000, 2000000, 4000000];
 
+  /// Scale of the catalogue model (RealESRGAN x4v3).
+  static const int _upscaleScale = 4;
+
   int _targetBytes = 1000000;
   bool _busy = false;
+  double? _upscaleProgress;
   CompressResult? _lastResult;
+  UpscaleResult? _lastUpscale;
   String? _error;
 
   String _formatSize(int bytes) {
@@ -101,9 +106,48 @@ class _EditorPageState extends State<EditorPage> {
       }
       return;
     }
-    // Inference itself is the next piece of work; until it is wired, say so
-    // plainly rather than showing a button that does nothing.
-    setState(() => _error = 'Upscaling is not wired to the model yet.');
+    final model = manager.activeModel!;
+    final modelFile = await manager.fileFor(model);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _upscaleProgress = 0;
+      _error = null;
+    });
+    try {
+      final result = await EditorChannel.upscale(
+        uri: widget.entry.uri,
+        name: _baseName,
+        modelPath: modelFile.path,
+        scale: _upscaleScale,
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() => _upscaleProgress = progress);
+          }
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _lastUpscale = result);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved ${result.width}x${result.height} PNG to Pictures/Aves')),
+      );
+    } on EditorException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _upscaleProgress = null;
+        });
+      }
+    }
   }
 
   Widget _toolTile({required IconData icon, required String label, required VoidCallback? onTap, String? note}) {
@@ -225,7 +269,9 @@ class _EditorPageState extends State<EditorPage> {
               _toolTile(
                 icon: Icons.hd_outlined,
                 label: 'Upscale',
-                note: 'AI upscaling, needs a model',
+                note: _upscaleProgress != null
+                    ? 'Upscaling: ${(_upscaleProgress! * 100).round()}%'
+                    : '${_upscaleScale}x with a downloaded model',
                 onTap: _busy ? null : _upscale,
               ),
             ],
@@ -234,6 +280,14 @@ class _EditorPageState extends State<EditorPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
               child: Text(_error!, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)),
+            ),
+          if (_lastUpscale != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
+              child: Text(
+                'Last upscale: ${_lastUpscale!.width}x${_lastUpscale!.height}, ${_formatSize(_lastUpscale!.bytes)}',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
             ),
           if (_lastResult != null)
             Padding(
