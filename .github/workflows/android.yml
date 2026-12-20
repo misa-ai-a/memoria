@@ -2,6 +2,11 @@ name: android-apk
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub release for this build"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -70,6 +75,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish release
+        if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}
           SIZE_BYTES: ${{ env.SIZE_BYTES }}
