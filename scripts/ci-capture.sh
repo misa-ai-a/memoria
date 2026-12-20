@@ -22,6 +22,22 @@ adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
 adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
 sleep 20
 
+
+tap_by_needle() {
+  local needle="$1" nth="${2:-1}"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  local bounds
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  echo "bounds for $needle (#$nth): $bounds"
+  if [ -z "$bounds" ]; then return 1; fi
+  local nums x1 y1 x2 y2
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
 SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
 W=$(echo "$SIZE_STR" | cut -dx -f1)
 H=$(echo "$SIZE_STR" | cut -dx -f2)
@@ -38,13 +54,13 @@ SIZE=$(stat -c %s "$OUT/01-home.png")
 echo "home screenshot bytes: $SIZE"
 if [ "$SIZE" -lt 20000 ]; then echo "::error::home screenshot is blank or black"; exit 1; fi
 
-# Viewer
-adb shell input tap $((W * 250 / 1000)) $((H * 400 / 1000))
+# Viewer: tap the first thumbnail by its content description rather than a guessed pixel.
+tap_by_needle "thumbnail" 1 || adb shell input tap $((W * 250 / 1000)) $((H * 400 / 1000))
 sleep 8
 adb exec-out screencap -p > "$OUT/02-viewer.png"
 
-# Editor via the pencil
-adb shell input tap $((W * 100 / 1000)) $((H * 930 / 1000))
+# Editor via the pencil action
+tap_by_needle "edit" 1 || adb shell input tap $((W * 100 / 1000)) $((H * 930 / 1000))
 sleep 8
 adb exec-out screencap -p > "$OUT/03-editor.png"
 adb shell input keyevent KEYCODE_BACK
@@ -81,6 +97,29 @@ if tap_by_desc "delete"; then
 fi
 
 adb exec-out screencap -p > "$OUT/06-after-delete.png"
+
+# Trash: open the drawer, enter Trash, select all and delete permanently.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
+sleep 3
+tap_by_needle "trash" 1 || true
+sleep 6
+adb exec-out screencap -p > "$OUT/07-trash.png"
+adb logcat -c
+tap_by_needle "select" 1 || true
+sleep 3
+tap_by_needle "select all" 1 || true
+sleep 3
+adb exec-out screencap -p > "$OUT/08-trash-selected.png"
+tap_by_needle "delete" 1 || true
+sleep 3
+tap_by_needle "delete" 2 || true
+sleep 8
+adb exec-out screencap -p > "$OUT/09-trash-after-delete.png"
+adb logcat -d -v brief > "$OUT/logcat-trash.txt" || true
+echo "--- trash delete log lines ---"
+grep -iE "fail|exception|denied|error|trash" "$OUT/logcat-trash.txt" | grep -iE "aves|delete|storage" | tail -25 || echo "none"
 adb logcat -d -v brief > "$OUT/logcat.txt" || true
 echo "--- delete-related log lines ---"
 grep -iE "fail|exception|denied|error" "$OUT/logcat.txt" | grep -iE "aves|delete|storage" | tail -25 || echo "none"
