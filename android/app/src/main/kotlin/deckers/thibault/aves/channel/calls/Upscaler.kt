@@ -93,32 +93,33 @@ object Upscaler {
                         FloatBuffer.wrap(input),
                         longArrayOf(1, 3, readH.toLong(), readW.toLong()),
                     )
-                    val outputTensor = try {
+                    try {
+                        // The result owns the output tensor: read it inside this block.
+                        // Closing the result closes the tensor, which is why reading the
+                        // buffer afterwards threw "Trying to use a closed OnnxValue".
                         session.run(mapOf(inputName to tensor)).use { outputs ->
-                            outputs.get(0) as OnnxTensor
+                            val outputTensor = outputs.get(0) as OnnxTensor
+                            val buffer = outputTensor.floatBuffer
+                            val outPlane = readW * scale * readH * scale
+                            // Copy only the core area into the destination, skipping the halo.
+                            val skipX = (coreX - readX) * scale
+                            val skipY = (coreY - readY) * scale
+                            val coreOutW = coreW * scale
+                            val rowWidth = readW * scale
+                            for (y in 0 until coreH * scale) {
+                                val srcRow = (skipY + y) * rowWidth + skipX
+                                val dstRow = (coreY * scale + y) * outWidth + coreX * scale
+                                for (x in 0 until coreOutW) {
+                                    val r = toByte(buffer.get(srcRow + x))
+                                    val g = toByte(buffer.get(outPlane + srcRow + x))
+                                    val b = toByte(buffer.get(2 * outPlane + srcRow + x))
+                                    outPixels[dstRow + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                }
+                            }
                         }
                     } finally {
                         tensor.close()
                     }
-
-                    val outPlane = readW * scale * readH * scale
-                    val buffer = outputTensor.floatBuffer
-                    // Copy only the core area into the destination, skipping the halo.
-                    val skipX = (coreX - readX) * scale
-                    val skipY = (coreY - readY) * scale
-                    val coreOutW = coreW * scale
-                    val rowWidth = readW * scale
-                    for (y in 0 until coreH * scale) {
-                        val srcRow = (skipY + y) * rowWidth + skipX
-                        val dstRow = (coreY * scale + y) * outWidth + coreX * scale
-                        for (x in 0 until coreOutW) {
-                            val r = toByte(buffer.get(srcRow + x))
-                            val g = toByte(buffer.get(outPlane + srcRow + x))
-                            val b = toByte(buffer.get(2 * outPlane + srcRow + x))
-                            outPixels[dstRow + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-                        }
-                    }
-                    outputTensor.close()
 
                     done++
                     onTile(done, total)
