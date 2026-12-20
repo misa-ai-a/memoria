@@ -14,10 +14,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK packages
+      - name: Android SDK
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" "ndk;28.2.13676358"
+          set -x
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          echo "platforms before:"; ls "$ANDROID_HOME/platforms" || true
+          "$SDKM" "ndk;28.2.13676358" > /dev/null || true
+          if ! ls "$ANDROID_HOME/platforms" | grep -qx "android-37"; then
+            "$SDKM" "platforms;android-37" "build-tools;37.0.0" || true
+          fi
+          if ! ls "$ANDROID_HOME/platforms" | grep -qx "android-37"; then
+            "$SDKM" --channel=canary "platforms;android-37" "build-tools;37.0.0" || true
+          fi
+          echo "platforms after:"; ls "$ANDROID_HOME/platforms"
 
       - uses: subosito/flutter-action@v2
         with:
