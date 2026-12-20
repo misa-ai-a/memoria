@@ -73,8 +73,7 @@ public class MediaRepo {
         LAST_ERROR = "";
         SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0;
         SKIPPED_UNCONFIRMED_CARD = 0; CLEANED_ROWS = 0;
-        DROPPED_LOGGED = 0;
-        UNCONFIRMED_LOGGED = 0;
+
         probeBudget = PROBE_BUDGET;
         PENDING.clear();
         loadSeen(c);
