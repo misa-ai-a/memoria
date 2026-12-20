@@ -1,0 +1,186 @@
+package deckers.thibault.aves.channel.calls
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.net.toUri
+import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.MethodChannel.MethodCallHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Compression for the in-app editor.
+ *
+ * Decodes the source image, caps the long edge at [MAX_EDGE] to keep memory sane
+ * on 4 GB phones, then searches the JPEG quality that fits the requested size.
+ * The result is written to the gallery through MediaStore and its URI returned,
+ * so the editor never leaves a file the gallery cannot see.
+ */
+class EditorHandler(private val context: Context) : MethodCallHandler {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "compress" -> ioScope.launch { safeSuspend(call, result, ::compress) }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun compress(call: MethodCall, result: MethodChannel.Result) {
+        val uriString = call.argument<String>("uri")
+        if (uriString == null) {
+            result.error("compress-args", "missing uri", null)
+            return
+        }
+        val maxBytes = call.argument<Number>("maxBytes")?.toLong() ?: DEFAULT_MAX_BYTES
+        val baseName = call.argument<String>("name") ?: "image"
+
+        val source = context.contentResolver.openInputStream(uriString.toUri())
+            ?: run {
+                result.error("compress-open", "cannot open $uriString", null)
+                return
+            }
+        source.use { stream ->
+            val bytes = stream.readBytes()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val sampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight)
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+                ?: run {
+                    result.error("compress-decode", "cannot decode $uriString", null)
+                    return
+                }
+            bitmap = scaleDown(bitmap)
+
+            var quality = 90
+            var encoded = encodeJpeg(bitmap, quality)
+            while (encoded.size > maxBytes && quality > 30) {
+                quality -= 5
+                encoded = encodeJpeg(bitmap, quality)
+            }
+            if (encoded.size > maxBytes) {
+                // Still too large at the lowest quality we accept: halve the edge once.
+                val smaller = Bitmap.createScaledBitmap(bitmap, bitmap.width / 2, bitmap.height / 2, true)
+                if (smaller !== bitmap) {
+                    bitmap.recycle()
+                    bitmap = smaller
+                }
+                quality = 80
+                encoded = encodeJpeg(bitmap, quality)
+                while (encoded.size > maxBytes && quality > 30) {
+                    quality -= 5
+                    encoded = encodeJpeg(bitmap, quality)
+                }
+            }
+            val outWidth = bitmap.width
+            val outHeight = bitmap.height
+            bitmap.recycle()
+
+            val targetName = "${baseName}_compressed_${System.currentTimeMillis()}.jpg"
+            val saved = saveToGallery(targetName, encoded)
+            if (saved == null) {
+                result.error("compress-save", "cannot write $targetName", null)
+                return
+            }
+            result.success(
+                mapOf(
+                    "uri" to saved.toString(),
+                    "bytes" to encoded.size,
+                    "width" to outWidth,
+                    "height" to outHeight,
+                    "quality" to quality,
+                )
+            )
+        }
+    }
+
+    private fun encodeJpeg(bitmap: Bitmap, quality: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        return out.toByteArray()
+    }
+
+    private fun sampleSizeFor(width: Int, height: Int): Int {
+        var sample = 1
+        var longEdge = maxOf(width, height)
+        while (longEdge / sample > MAX_EDGE) {
+            sample *= 2
+            longEdge /= 2
+        }
+        return sample
+    }
+
+    private fun scaleDown(bitmap: Bitmap): Bitmap {
+        val longEdge = maxOf(bitmap.width, bitmap.height)
+        if (longEdge <= MAX_EDGE) {
+            return bitmap
+        }
+        val ratio = MAX_EDGE.toFloat() / longEdge
+        val scaled = Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * ratio).toInt().coerceAtLeast(1),
+            (bitmap.height * ratio).toInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled !== bitmap) {
+            bitmap.recycle()
+        }
+        return scaled
+    }
+
+    private fun saveToGallery(name: String, bytes: ByteArray): Uri? {
+        val relativePath = "${Environment.DIRECTORY_PICTURES}/Aves"
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = context.contentResolver.insert(collection, values) ?: return null
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+            uri
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Aves")
+            if (!dir.exists() && !dir.mkdirs()) {
+                return null
+            }
+            val file = File(dir, name)
+            FileOutputStream(file).use { it.write(bytes) }
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/jpeg"), null)
+            Uri.fromFile(file)
+        }
+    }
+
+    companion object {
+        const val CHANNEL = "deckers.thibault.aves/editor"
+
+        /** Long edge cap: keeps a 50 MP photo inside a 4 GB phone's memory. */
+        private const val MAX_EDGE = 4096
+
+        /** Default target when the user does not choose a size: 1.5 MB. */
+        private const val DEFAULT_MAX_BYTES = 1_500_000L
+    }
+}

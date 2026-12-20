@@ -30,6 +30,7 @@ import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
 import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
+import 'package:aves/widgets/editor/editor_page.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
 import 'package:aves/widgets/viewer/action/printer.dart';
@@ -253,16 +254,10 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           ).dispatch(context);
         }
       case .edit:
-        appService.edit(targetEntry.uri, targetEntry.mimeType).then((fields) async {
-          final error = fields['error'] as String?;
-          if (error == null) {
-            final resultUri = fields['uri'] as String?;
-            final mimeType = fields['mimeType'] as String?;
-            await _handleEditResult(context, resultUri, mimeType);
-          } else if (error == 'edit-resolve') {
-            await showNoMatchingAppDialog(context);
-          }
-        });
+        // The fork's own editor, instead of handing the file to another app.
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => EditorPage(entry: targetEntry)),
+        );
       case .open:
         appService.open(targetEntry.uri, targetEntry.mimeTypeAnySubtype, forceChooser: true).then((success) {
           if (!success) showNoMatchingAppDialog(context);
