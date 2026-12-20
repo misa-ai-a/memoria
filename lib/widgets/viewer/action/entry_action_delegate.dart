@@ -255,9 +255,9 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
         }
       case .edit:
         // The fork's own editor, instead of handing the file to another app.
-        await Navigator.of(context).push(
+        unawaited(Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => EditorPage(entry: targetEntry)),
-        );
+        ));
       case .open:
         appService.open(targetEntry.uri, targetEntry.mimeTypeAnySubtype, forceChooser: true).then((success) {
           if (!success) showNoMatchingAppDialog(context);

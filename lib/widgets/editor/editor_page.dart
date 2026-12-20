@@ -41,7 +41,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   String get _baseName {
-    final title = widget.entry.title;
+    final title = widget.entry.bestTitle ?? widget.entry.mimeType;
     final dot = title.lastIndexOf('.');
     return dot > 0 ? title.substring(0, dot) : title;
   }
@@ -142,7 +142,7 @@ class _EditorPageState extends State<EditorPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(entry.title, overflow: TextOverflow.ellipsis),
+        title: Text(entry.bestTitle ?? '', overflow: TextOverflow.ellipsis),
       ),
       body: ListView(
         padding: const EdgeInsets.only(top: RefraSpacing.large),
@@ -162,7 +162,7 @@ class _EditorPageState extends State<EditorPage> {
                         children: [
                           Text(entry.mimeType, style: theme.textTheme.bodyMedium),
                           Text(
-                            _formatSize(entry.size ?? 0),
+                            _formatSize(entry.sizeBytes ?? 0),
                             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ],
