@@ -134,6 +134,11 @@ jobs:
       - name: Sample media
         run: |
           set -e
+          if ! command -v ffmpeg > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -1
           mkdir -p /tmp/samples
           for i in 1 2 3 4 5 6; do
             ffmpeg -y -loglevel error -f lavfi -i "color=c=0x$(printf '%02x' $((i*30)))6496:s=1080x1440" -frames:v 1 "/tmp/samples/sample_$i.jpg"
