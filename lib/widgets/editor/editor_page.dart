@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:aves/model/entry/entry.dart';
+import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
 import 'package:aves/view/refra/refra_theme.dart';
