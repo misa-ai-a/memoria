@@ -51,6 +51,9 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private final Handler ui = new Handler(Looper.getMainLooper());
     private List<MediaItem> items = new ArrayList<MediaItem>();
     private final Set<String> selected = new HashSet<String>();
+    /** the Create tiles that name a photo, so a label can be corrected without rebuilding the tab */
+    private final java.util.List<Object[]> createTiles = new java.util.ArrayList<Object[]>();
+    private String createTileKey = null;
     private boolean selectionMode = false;
     private int tab = 0;
     private Long albumFilter = null;
@@ -684,6 +687,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         if (albumSortScroll != null) albumSortScroll.setVisibility(index == 1 && showingAlbumList ? View.VISIBLE : View.GONE);
         diag.setVisibility(diagVisible ? View.VISIBLE : View.GONE);
         if (index == 0) { refreshViews(); }
+        if (index == 2) { refreshCreateTiles(); }
         if (index == 1 && showingAlbumList) { refreshAlbums(); }
         if (albumsEmpty != null) {
             albumsEmpty.setVisibility(index == 1 && showingAlbumList && albumsList().isEmpty()
@@ -1089,6 +1093,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     private ScrollView buildCreateTab() {
+        createTiles.clear();
         ScrollView sc = new ScrollView(this);
         sc.setVerticalScrollBarEnabled(false);
         LinearLayout col = new LinearLayout(this);
@@ -1196,24 +1201,55 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         }
 
         sc.addView(col);
+        createTileKey = subjectKey();   // the labels are right as built; only a change re-labels them
         return sc;
     }
 
     /** The photo a Create tile will act on: the grid selection, else the newest photo. */
     private MediaItem createSubject() {
+        // his selection wins. A tile that opens a photo he did not pick is the one thing a tile
+        // must never do, and picking the newest photo was exactly that.
+        if (selectionMode && selected.size() == 1) {
+            String key = selected.iterator().next();
+            for (MediaItem m : items) if (key.equals(m.key())) return m;
+            for (MediaItem m : MediaRepo.ALL) if (key.equals(m.key())) return m;
+        }
         if (items != null && !items.isEmpty()) return items.get(0);
         if (!MediaRepo.ALL.isEmpty()) return MediaRepo.ALL.get(0);
         return null;
     }
 
-    /** Names the subject on the tile, so a Create action never picks a photo behind your back. */
-    private String subjectLabel(String tail) {
+    private String subjectKey() {
         MediaItem m = createSubject();
+        return m == null ? "" : m.key();
+    }
+
+    /** "IMG_2031.jpg · Smaller file" - the photo first, because that is the part that can surprise him. */
+    private String labelFor(MediaItem m, String tail) {
         if (m == null) return "No photos yet";
         String name = m.name == null ? "newest photo" : m.name;
         if (name.length() > 16) name = name.substring(0, 15) + "\u2026";
         return name + " \u00B7 " + tail;
     }
+
+    /** Re-labels the Create tiles when the photo behind them changed, and does nothing otherwise. */
+    private void refreshCreateTiles() {
+        if (createTiles.isEmpty()) return;
+        String key = subjectKey();
+        if (key.equals(createTileKey)) return;
+        createTileKey = key;
+        MediaItem m = createSubject();
+        for (Object[] row : createTiles) {
+            TextView label = (TextView) row[0];
+            String tail = (String) row[1];
+            ImageView mini = (ImageView) row[2];
+            label.setText(labelFor(m, tail));
+            if (m != null) Thumbs.load(this, m, mini);   // the async, cached path: no decode on the UI thread
+        }
+    }
+
+    /** Names the subject on the tile, so a Create action never picks a photo behind your back. */
+    private String subjectLabel(String tail) { return labelFor(createSubject(), tail); }
 
     private View bigCard(String title, String sub, int iconRes, View.OnClickListener l) {
         return bigCard(title, sub, iconRes, null, l);
@@ -1223,7 +1259,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
      * A Create card. When the card acts on a photo, that photo is shown as a small thumbnail in the
      * subject line: four cards printing the same truncated file name told the eye nothing.
      */
-    private View bigCard(String title, String sub, int iconRes, MediaItem subject, View.OnClickListener l) {
+    private View bigCard(String title, String tail, int iconRes, MediaItem subject, View.OnClickListener l) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.BOTTOM);
@@ -1247,10 +1283,16 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24));
             mlp.setMargins(0, 0, Ui.dp(this, 8), 0);
             line.addView(mini, mlp);
-            line.addView(Ui.text(this, sub, 11, Ui.DIM, false));
+            TextView subLabel = Ui.text(this, labelFor(subject, tail), 11, Ui.DIM, false);
+            // one line: the photo name is the part that must stay readable, so the tail gives way
+            subLabel.setSingleLine(true);
+            subLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            line.addView(subLabel);
             card.addView(line);
+            // kept so the label can be corrected in place when his selection changes
+            createTiles.add(new Object[]{subLabel, tail, mini});
         } else {
-            card.addView(Ui.text(this, sub, 11, Ui.DIM, false));
+            card.addView(Ui.text(this, tail, 11, Ui.DIM, false));
         }
         card.setOnClickListener(l);
         return card;
@@ -1259,13 +1301,15 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private void openCreate(int which) {
         if (which == 0) startCollagePick(null);
         else if (which == 1) {
-            if (items.isEmpty()) { Ui.toast(this, "No photos yet"); return; }
-            WallpaperActivity.TARGET = items.get(0).uri;
+            MediaItem subject = createSubject();
+            if (subject == null || subject.uri == null) { Ui.toast(this, "No photos yet"); return; }
+            WallpaperActivity.TARGET = subject.uri;
             startActivity(new Intent(this, WallpaperActivity.class));
         } else if (which == 2) {
-            if (items.isEmpty()) { Ui.toast(this, "No photos yet"); return; }
+            MediaItem subject = createSubject();
+            if (subject == null || subject.uri == null) { Ui.toast(this, "No photos yet"); return; }
             Intent edit = new Intent(this, EditorActivity.class);
-            edit.putExtra("uri", items.get(0).uri.toString());
+            edit.putExtra("uri", subject.uri.toString());
             startActivity(edit);
         } else {
             List<MediaItem> shown = shownItems();
