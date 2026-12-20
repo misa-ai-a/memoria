@@ -133,12 +133,13 @@ jobs:
 
       - name: Sample media
         run: |
+          set -e
           mkdir -p /tmp/samples
           for i in 1 2 3 4 5 6; do
-            convert -size 1080x1440 gradient:"hsl($((i*60)),70%,60%)-hsl($((i*60+40)),70%,35%)" \
-              -gravity center -pointsize 120 -fill white -annotate 0 "$i" /tmp/samples/sample_$i.jpg
+            ffmpeg -y -loglevel error -f lavfi -i "color=c=0x$(printf '%02x' $((i*30)))6496:s=1080x1440" -frames:v 1 "/tmp/samples/sample_$i.jpg"
           done
-          ffmpeg -y -f lavfi -i testsrc=size=720x1280:rate=30:duration=3 -pix_fmt yuv420p /tmp/samples/sample_video.mp4
+          ffmpeg -y -loglevel error -f lavfi -i testsrc=size=720x1280:rate=30:duration=3 -pix_fmt yuv420p /tmp/samples/sample_video.mp4
+          ls -l /tmp/samples
 
       - name: Boot emulator and capture screens
         uses: reactivecircus/android-emulator-runner@v2
@@ -161,9 +162,9 @@ jobs:
             sleep 25
             mkdir -p screenshots
             adb exec-out screencap -p > screenshots/01-home.png
-            MEAN=$(identify -format "%[fx:mean]" screenshots/01-home.png)
-            echo "home mean brightness: $MEAN"
-            if [ "$(echo "$MEAN < 0.02" | bc -l)" = "1" ]; then echo "::error::home screenshot is black"; exit 1; fi
+            SIZE=$(stat -c %s screenshots/01-home.png)
+            echo "home screenshot bytes: $SIZE"
+            if [ "$SIZE" -lt 20000 ]; then echo "::error::home screenshot is blank or black (${SIZE} bytes)"; exit 1; fi
             adb shell input tap 270 700
             sleep 6
             adb exec-out screencap -p > screenshots/02-viewer.png
