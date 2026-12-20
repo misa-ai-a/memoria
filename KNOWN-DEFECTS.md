@@ -39,19 +39,6 @@ volume and `CardStore.covers()` holds, create the document in that folder throug
 `DocumentsContract.createDocument()`, write the bytes to its descriptor, then scan the path. When
 the grant is missing, keep the current fallback and say so on screen instead of only in the log.
 
-## Resolved: "nothing could be moved to Trash" on the Android 9 test phone
-
-Kept for the record, because the wrong answers are worth remembering. The permission was granted
-and working - the app could delete files on the phone's own storage and could not delete files on
-the memory card. Since API 19 an app cannot write to removable storage through a plain `File`,
-whatever its storage permission says, so both the MediaStore row delete and `File.delete()`
-failed on the same card files the app could read perfectly.
-
-The fix is in 1.20.8: `Volumes` names the volume of each file, `CardStore` reaches the card through
-the folder picker (`ACTION_OPEN_DOCUMENT_TREE` with a persisted grant) and deletes through
-`DocumentsContract.deleteDocument`, and no copy is paid before the delete is known to be possible.
-The probe in the delete log now tests the volume the item is actually on, not the convenient one.
-
 ## 3. Emptying the Trash runs on the drawing thread, one item at a time, with no count and no stop
 
 **What happens.** `TrashActivity.confirmDeleteSelected()` loops over the selected entries inside the
@@ -70,3 +57,29 @@ bug he reported.
 shared sheet with "N of M" and Stop, a per-item log line, an honest end line ("12 removed for good,
 stopped - 4 still in Trash"), and the list reloaded when it ends. `purge()` moves behind the same
 job and out of `refresh()`.
+
+## 4. The delete log writes a file into Pictures and DCIM/Camera on every run
+
+**What happens.** `TrashStore.probe()` tests whether the app can write where photos live by creating
+a one-byte file and deleting it, in both `Pictures` and `DCIM/Camera`, at the start of every delete
+run. It was built to answer one question - is the permission effective - and that question is now
+answered. Leaving it in means the app touches two of his folders on every delete, which is not
+something a gallery should keep doing once it has learned what it needed to know.
+
+**Why it is not fixed yet.** It is a build change, and the next build is whatever he reports.
+
+**What the fix looks like.** Keep the read-only facts (permission, the phone's app-ops answer, the
+volume the item is on, whether the item's own folder is listable) and drop the two writes.
+
+## Resolved: "nothing could be moved to Trash" on the Android 9 test phone
+
+Kept for the record, because the wrong answers are worth remembering. The permission was granted
+and working - the app could delete files on the phone's own storage and could not delete files on
+the memory card. Since API 19 an app cannot write to removable storage through a plain `File`,
+whatever its storage permission says, so both the MediaStore row delete and `File.delete()`
+failed on the same card files the app could read perfectly.
+
+The fix is in 1.20.8: `Volumes` names the volume of each file, `CardStore` reaches the card through
+the folder picker (`ACTION_OPEN_DOCUMENT_TREE` with a persisted grant) and deletes through
+`DocumentsContract.deleteDocument`, and no copy is paid before the delete is known to be possible.
+The probe in the delete log now tests the volume the item is actually on, not the convenient one.
