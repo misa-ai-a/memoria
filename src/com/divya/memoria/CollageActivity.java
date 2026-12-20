@@ -27,6 +27,8 @@ public class CollageActivity extends BaseActivity {
     private CollageView preview;
     private int layout = CollageView.LAYOUT_GRID;
     private int bg = CollageView.BG_SURFACE;
+    /** remembered across collages, so Fit stays on until he asks for Fill. */
+    private boolean fit = true;
     private int ratioW = 1, ratioH = 1;
     private TextView saveBtn;
     private boolean saving = false;
@@ -39,6 +41,7 @@ public class CollageActivity extends BaseActivity {
         setTheme(Prefs.dark(this) ? R.style.Theme_Memoria_Dark : R.style.Theme_Memoria_Light);
         super.onCreate(b);
         if (ITEMS == null || ITEMS.isEmpty()) { Ui.toast(this, "Pick photos to start a collage"); finish(); return; }
+        fit = Prefs.collageFit(this);
         build();
         loadBitmaps();
     }
@@ -71,14 +74,20 @@ public class CollageActivity extends BaseActivity {
         root.addView(head);
 
         preview = new CollageView(this);
+        preview.setFit(fit);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.setMargins(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 6));
         preview.setLayoutParams(plp);
         root.addView(preview);
 
         root.addView(templateStrip());
-        root.addView(chipSection("Canvas", new String[]{"1:1", "4:5", "9:16"}, new int[]{0, 1, 2}, 1));
-        root.addView(chipSection("Background", new String[]{"Glass", "White", "Black", "Gradient"}, new int[]{CollageView.BG_SURFACE, CollageView.BG_WHITE, CollageView.BG_BLACK, CollageView.BG_GRADIENT}, 2));
+        root.addView(chipSection("Canvas", new String[]{"1:1", "4:5", "9:16"}, new int[]{0, 1, 2}, 1, 0));
+        root.addView(chipSection("Background", new String[]{"Glass", "White", "Black", "Gradient"}, new int[]{CollageView.BG_SURFACE, CollageView.BG_WHITE, CollageView.BG_BLACK, CollageView.BG_GRADIENT}, 2, 0));
+        root.addView(chipSection("Photos", new String[]{"Fit", "Fill"}, new int[]{0, 1}, 3, fit ? 0 : 1));
+        // the control says what it will do to his photos, in words, right under itself
+        TextView fitNote = Ui.text(this, "Fit keeps the whole photo and shows the background around it. Fill covers the cell and trims the edges.", 11, Ui.DIM, false);
+        fitNote.setPadding(Ui.dp(this, 20), Ui.dp(this, 6), Ui.dp(this, 20), 0);
+        root.addView(fitNote);
 
         LinearLayout sliders = new LinearLayout(this);
         sliders.setOrientation(LinearLayout.VERTICAL);
@@ -276,7 +285,7 @@ public class CollageActivity extends BaseActivity {
         }
     }
 
-    private View chipSection(String label, final String[] names, final int[] values, final int kind) {
+    private View chipSection(String label, final String[] names, final int[] values, final int kind, int selected) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), 0);
@@ -286,7 +295,7 @@ public class CollageActivity extends BaseActivity {
         row.setPadding(0, Ui.dp(this, 8), 0, 0);
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
-            TextView chip = Ui.chip(this, names[i], i == 0);
+            TextView chip = Ui.chip(this, names[i], i == selected);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 0, Ui.dp(this, 8), 0);
             chip.setLayoutParams(lp);
@@ -298,6 +307,11 @@ public class CollageActivity extends BaseActivity {
                         t.setTextColor(j == idx ? 0xFFFFFFFF : Ui.DIM);
                     }
                     if (kind == 0) preview.setLayout(values[idx]);
+                    else if (kind == 3) {
+                        fit = idx == 0;
+                        preview.setFit(fit);
+                        Prefs.setCollageFit(CollageActivity.this, fit);   // remembered for the next collage too
+                    }
                     else if (kind == 1) {
                         if (idx == 0) { ratioW = 1; ratioH = 1; }
                         else if (idx == 1) { ratioW = 4; ratioH = 5; }

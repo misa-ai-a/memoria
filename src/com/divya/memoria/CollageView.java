@@ -59,6 +59,12 @@ public class CollageView extends View {
     private final List<Bitmap> bitmaps = new ArrayList<Bitmap>();
     private int layout = LAYOUT_GRID;
     private int bg = BG_SURFACE;
+    /**
+     * Fit shows the whole photo inside its cell and lets the background show around it; Fill crops
+     * to the cell. Fit is the default: a collage that cuts someone's face is not a collage he asked
+     * for. Never a stretch - both modes keep the photo's own aspect ratio.
+     */
+    private boolean fit = true;
     private float spacingDp = 6f;
     private float radiusDp = 12f;
     private int ratioW = 1, ratioH = 1;
@@ -81,6 +87,8 @@ public class CollageView extends View {
 
     public int template() { return layout; }
     public void setBackground(int b) { bg = b; invalidate(); }
+    public void setFit(boolean f) { fit = f; invalidate(); }
+    public boolean isFit() { return fit; }
     public void setSpacing(float dp) { spacingDp = dp; invalidate(); }
     public void setRadius(float dp) { radiusDp = dp; invalidate(); }
     public void setRatio(int w, int h) { ratioW = w; ratioH = h; requestLayout(); invalidate(); }
@@ -151,15 +159,35 @@ public class CollageView extends View {
         }
     }
 
+    private final RectF box = new RectF();
+
     private void drawCell(Canvas canvas, Bitmap bmp, RectF dst, float radius) {
         if (bmp == null) return;
-        float scale = Math.max(dst.width() / bmp.getWidth(), dst.height() / bmp.getHeight());
-        float sw = dst.width() / scale, sh = dst.height() / scale;
-        float sx = (bmp.getWidth() - sw) / 2f, sy = (bmp.getHeight() - sh) / 2f;
-        android.graphics.Rect src = new android.graphics.Rect((int) sx, (int) sy, (int) (sx + sw), (int) (sy + sh));
-        android.graphics.Rect dstI = new android.graphics.Rect((int) dst.left, (int) dst.top, (int) dst.right, (int) dst.bottom);
+        android.graphics.Rect src;
+        if (fit) {
+            // contain: the smaller of the two scales, so the whole frame lands inside the cell and
+            // the rest of the cell stays background. Aspect ratio is never touched.
+            float s = Math.min(dst.width() / bmp.getWidth(), dst.height() / bmp.getHeight());
+            float fw = bmp.getWidth() * s, fh = bmp.getHeight() * s;
+            float left = dst.left + (dst.width() - fw) / 2f;
+            float top = dst.top + (dst.height() - fh) / 2f;
+            box.set(left, top, left + fw, top + fh);
+            src = new android.graphics.Rect(0, 0, bmp.getWidth(), bmp.getHeight());
+        } else {
+            // fill: the larger scale, centred, so the cell is covered edge to edge and the overflow
+            // is trimmed equally on both sides
+            box.set(dst);
+            float scale = Math.max(dst.width() / bmp.getWidth(), dst.height() / bmp.getHeight());
+            float sw = dst.width() / scale, sh = dst.height() / scale;
+            float sx = (bmp.getWidth() - sw) / 2f, sy = (bmp.getHeight() - sh) / 2f;
+            src = new android.graphics.Rect((int) sx, (int) sy, (int) (sx + sw), (int) (sy + sh));
+        }
+        // a fitted photo can be shorter than the corner radius, so the radius follows the photo
+        float rad = Math.min(radius, Math.min(box.width(), box.height()) / 2f);
+        android.graphics.Rect dstI = new android.graphics.Rect((int) box.left, (int) box.top,
+                (int) (box.right + 0.5f), (int) (box.bottom + 0.5f));
         clip.reset();
-        clip.addRoundRect(dst, radius, radius, Path.Direction.CW);
+        clip.addRoundRect(box, rad, rad, Path.Direction.CW);
         canvas.save();
         canvas.clipPath(clip);
         canvas.drawBitmap(bmp, src, dstI, paint);

@@ -36,6 +36,10 @@ public class Prefs {
     public static void setDark(Context c, boolean v) { sp(c).edit().putBoolean("dark", v).apply(); }
     public static int columns(Context c) { return sp(c).getInt("cols", 4); }
 
+    /** Collage photos: true = Fit (whole photo, background around it), false = Fill (crop to cell). */
+    public static boolean collageFit(Context c) { return sp(c).getBoolean("collage_fit", true); }
+    public static void setCollageFit(Context c, boolean v) { sp(c).edit().putBoolean("collage_fit", v).apply(); }
+
     public static int albumSort(Context c) { return sp(c).getInt("albumSort", 0); }
     public static void setAlbumSort(Context c, int v) { sp(c).edit().putInt("albumSort", v).apply(); }
     public static void setColumns(Context c, int v) { sp(c).edit().putInt("cols", v).apply(); }
