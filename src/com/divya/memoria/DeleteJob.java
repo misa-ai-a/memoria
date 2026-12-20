@@ -23,6 +23,9 @@ import java.util.List;
 public class DeleteJob {
 
     public static volatile DeleteJob CURRENT;
+    /** what the last run ended with, so the gallery can decide what to do with the selection */
+    public static volatile int LAST_DONE = 0, LAST_FAILED = 0;
+    public static volatile boolean LAST_BLOCKED = false;
     /** set by the gallery, so a finished job can refresh the grid */
     public static Runnable onFinished;
 
@@ -31,6 +34,8 @@ public class DeleteJob {
     public volatile int done = 0, failed = 0;
     public volatile boolean running = true, stopping = false;
     public volatile String currentName = "";
+    /** set once a per-item failure shows the phone refusing while the permission looks granted */
+    public volatile boolean blocked = false;
 
     private static JobSheet sheet;
     private static DeleteJob showing;
@@ -61,14 +66,18 @@ public class DeleteJob {
                     if (ok) done++; else failed++;
                     // one line per item, written as it happens, so a run that is stopped or killed
                     // still says what it managed and what refused
+                    if (!ok && TrashStore.lastBlocked) blocked = true;
                     MemoriaLog.log("delete", (i + 1) + "/" + total + (ok ? " ok " : " FAILED ")
                             + (m.uri == null ? "no-uri" : m.uri.toString())
                             + " id=" + m.id + " rows=" + TrashStore.lastRows
-                            + " stillThere=" + TrashStore.lastStillThere);
+                            + " stillThere=" + TrashStore.lastStillThere
+                            + " opWrite=" + TrashStore.lastOpWrite
+                            + (TrashStore.lastBlocked ? " blocked=true" : ""));
                     ui.post(new Runnable() { public void run() { refresh(); } });
                 }
                 running = false;
                 MemoriaLog.log("delete", "end: " + done + " ok, " + failed + " failed"
+                        + (blocked ? ", phone blocking deletes" : "")
                         + (stopping ? ", stopped by him" : ", ran to the end"));
                 ui.post(new Runnable() {
                     public void run() {
@@ -128,7 +137,19 @@ public class DeleteJob {
 
     /** The plain truth about what happened, including a stop. */
     private static void announce(DeleteJob j) {
+        LAST_DONE = j.done;
+        LAST_FAILED = j.failed;
+        LAST_BLOCKED = j.blocked;
         String msg;
+        if (j.done == 0 && j.failed > 0 && j.blocked) {
+            // the permission is granted and the phone still refuses: name the block, not the symptom
+            msg = "Your phone is blocking Memoria from removing files";
+            if (j.ctx != null) Ui.toast(j.ctx, msg);
+            CURRENT = null;
+            Runnable after = onFinished;
+            if (after != null) after.run();
+            return;
+        }
         if (j.stopping) {
             msg = Ui.count(j.done, "item", "items") + " deleted, stopped";
         } else {
@@ -136,6 +157,7 @@ public class DeleteJob {
         }
         if (j.failed > 0) msg += " \u00B7 " + Ui.count(j.failed, "item", "item") + " could not be moved";
         if (j.done == 0 && j.failed > 0) msg = "Nothing could be moved to Trash";
+        else if (j.blocked && j.failed > 0) msg += " \u00B7 your phone is blocking the rest";
         if (j.ctx != null) Ui.toast(j.ctx, msg);
         CURRENT = null;
         Runnable done = onFinished;

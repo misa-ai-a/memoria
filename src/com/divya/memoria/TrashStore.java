@@ -120,6 +120,10 @@ public class TrashStore {
     /** What the last delete attempt actually saw, so the log can say why it failed. */
     public static volatile int lastRows = 0;
     public static volatile boolean lastStillThere = false;
+    /** AppOps' own answer about the write permission, -1 when the phone will not say. */
+    public static volatile int lastOpWrite = -1;
+    /** True when the last attempt was refused while the permission looked granted: the phone is blocking it. */
+    public static volatile boolean lastBlocked = false;
 
     /** Can this app remove a photo from the gallery on this phone? */
     public static boolean canDelete(Context c) {
@@ -134,7 +138,12 @@ public class TrashStore {
     }
 
     public static boolean moveToTrash(Context c, MediaItem m) {
-        if (m == null || m.uri == null) return false;
+        // cleared per item: a line in the log must describe this item, never the one before it
+        lastRows = 0;
+        lastStillThere = false;
+        lastBlocked = false;
+        lastOpWrite = opWrite(c);
+        if (m == null || m.uri == null) { lastBlocked = false; return false; }
         String id = "t" + System.currentTimeMillis() + "_" + Math.abs(m.uri.hashCode());
         String ext = m.video ? ".mp4" : ".jpg";
         File target = new File(dir(c), id + ext);
@@ -182,6 +191,19 @@ public class TrashStore {
      * phone will let us, then a rescan so other apps drop it too. Returns true only when the
      * photo is really gone; a refused delete returns false and the bin copy is thrown away.
      */
+    /** What the phone's app-ops layer says about writing, which is not always the runtime permission. */
+    public static int opWrite(Context c) {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager)
+                    c.getSystemService(Context.APP_OPS_SERVICE);
+            if (ops == null) return -1;
+            return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_WRITE_EXTERNAL_STORAGE,
+                    android.os.Process.myUid(), c.getPackageName());
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     public static boolean deleteFile(Context c, MediaItem m) {
         String path = m.path;
         int rows = 0;
@@ -212,7 +234,12 @@ public class TrashStore {
 
         lastRows = rows;
         lastStillThere = stillThere(c, m, path);
-        if (lastStillThere) return false;
+        if (lastStillThere) {
+            // nothing was removed and the phone says we may remove files: something above the
+            // permission is blocking it, and saying so is the only useful thing left
+            lastBlocked = rows == 0 && canDelete(c);
+            return false;
+        }
         // nothing was left to check and nothing reported deleted: do not claim it worked
         if (rows == 0 && m.uri == null && path == null) return false;
         return true;

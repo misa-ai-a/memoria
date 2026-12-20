@@ -139,6 +139,9 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         return shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE);
     }
 
+    private boolean resumedNow;
+    private boolean pendingBlockedDialog;
+
     private void openAppSettings() {
         try {
             Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
@@ -181,15 +184,31 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             else showPermissionCard();
         }
         if (req == REQ_WRITE) {
-            // the delete he started continues by itself when the answer is yes, and says why when it is no
+            // the delete he started carries on when the answer is yes - through the same confirm every
+            // later delete gets, so the count is never skipped - and says why when it is no
             List<MediaItem> waiting = pendingDelete;
             pendingDelete = null;
             boolean granted = res != null && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
             if (!granted) {
-                Ui.toast(this, "Without that permission the app cannot remove a photo. Nothing was deleted.");
+                // Android answers "denied" both for "not now" and for "never again", and only the
+                // second one has no dialog left to show, so only that one needs a way out
+                boolean never = !shouldShowRequestPermissionRationale(
+                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                if (never) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Storage permission is off")
+                            .setMessage("Memoria cannot remove a photo without it. Open the app's "
+                                    + "settings, allow Storage, then try again. Nothing was deleted.")
+                            .setNegativeButton("Not now", null)
+                            .setPositiveButton("Open settings", new android.content.DialogInterface.OnClickListener() {
+                                public void onClick(android.content.DialogInterface d, int w) { openAppSettings(); }
+                            }).show();
+                } else {
+                    Ui.toast(this, "Without that permission the app cannot remove a photo. Nothing was deleted.");
+                }
                 return;
             }
-            if (waiting != null && !waiting.isEmpty()) doDelete(waiting);
+            if (waiting != null && !waiting.isEmpty()) confirmDelete(waiting);
         }
     }
 
@@ -2065,6 +2084,11 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE);
             return;
         }
+        confirmDelete(sel);
+    }
+
+    /** The last thing before anything moves: how many, and which of them he cannot see. */
+    private void confirmDelete(final List<MediaItem> sel) {
         new AlertDialog.Builder(this)
                 .setTitle("Delete " + sel.size() + (sel.size() == 1 ? " item?" : " items?"))
                 .setMessage("They go to Trash and can be put back for 30 days."
@@ -2080,6 +2104,22 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
      * bytes and removes the original, which on this phone is slow enough that a loop of them here
      * froze the screen: he had no numbers and no way to stop.
      */
+    /**
+     * The permission is granted and the phone still refuses to remove files - the maker's own
+     * storage switch. Saying "nothing could be moved" again and stopping there is a wall.
+     */
+    private void showBlockedByPhone() {
+        new AlertDialog.Builder(this)
+                .setTitle("Your phone is blocking Memoria")
+                .setMessage("The app has permission to remove photos, but your phone is refusing. "
+                        + "Open the app's settings and allow Storage (Vivo calls it Storage or "
+                        + "File and media), then try again. Nothing was deleted.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Open settings", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) { openAppSettings(); }
+                }).show();
+    }
+
     /** With a selection that reaches past this screen, the confirm says so in its own sentence. */
     private String offScreenNote(List<MediaItem> sel) {
         java.util.Set<String> here = new java.util.HashSet<String>();
@@ -2098,8 +2138,15 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 MediaRepo.NEEDS_RELOAD = true;     // the grid reloads on resume even if this screen is gone
                 if (isFinishing()) return;
                 if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
-                exitSelection();
+                // nothing moved means nothing changed, so his selection stays and a retry is one tap;
+                // after a partial run the prune leaves exactly the ones that did not go
+                boolean nothingMoved = DeleteJob.LAST_DONE == 0;
+                if (!nothingMoved) exitSelection();
                 loadMedia();
+                if (nothingMoved && DeleteJob.LAST_BLOCKED) {
+                    // a dialog over a screen he has already left would wait for him in the wrong place
+                    if (resumedNow) showBlockedByPhone(); else pendingBlockedDialog = true;
+                }
             }
         };
         job.start(this);
@@ -2755,6 +2802,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             recreate();
             return;
         }
+        resumedNow = true;
+        if (pendingBlockedDialog) { pendingBlockedDialog = false; showBlockedByPhone(); }
         Thumbs.onStats = new Runnable() {
             public void run() { updateDiag(); }
         };
@@ -2824,6 +2873,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
 
     @Override
     protected void onPause() {
+        resumedNow = false;
         MediaRepo.reloadListener = null;
         super.onPause();
     }
