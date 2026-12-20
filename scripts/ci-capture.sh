@@ -59,8 +59,11 @@ adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
 adb exec-out screencap -p > "$OUT/02-viewer.png"
 
-# Editor via the pencil action
-tap_by_needle "edit" 1 || adb shell input tap $((W * 100 / 1000)) $((H * 930 / 1000))
+# Editor: on a video the Edit action lives in the overflow menu, so open the menu
+# first and tap the item by its label instead of guessing a pixel.
+tap_by_needle "more options" 1 || tap_by_needle "entry-menu" 1 || true
+sleep 3
+tap_by_needle "edit" 1 || tap_by_needle "Edit" 1 || true
 sleep 8
 adb exec-out screencap -p > "$OUT/03-editor.png"
 
