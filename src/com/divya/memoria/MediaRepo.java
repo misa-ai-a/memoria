@@ -39,8 +39,12 @@ public class MediaRepo {
     public static volatile String LAST_ERROR = "";
     /** what a load had to skip, counted so a phone where this drops real photos is visible */
     public static volatile int SKIPPED_NO_PATH = 0, SKIPPED_ABSENT = 0, SKIPPED_EMPTY = 0,
-            SKIPPED_UNCONFIRMED = 0, SKIPPED_UNCONFIRMED_CARD = 0, CLEANED_ROWS = 0;
+            SKIPPED_UNCONFIRMED = 0, SKIPPED_UNCONFIRMED_CARD = 0, SKIPPED_PENDING = 0, CLEANED_ROWS = 0;
     private static int DROPPED_LOGGED = 0;
+    /** rows the phone proved it will not open; only these are ever flagged on screen */
+    private static final java.util.Set<String> UNOPENABLE =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    private static volatile boolean foundUnopenable = false;
     private static int UNCONFIRMED_LOGGED = 0;
     /** remembered across reloads, so a large library is opened once and not on every load */
     private static final java.util.Set<String> CONFIRMED =
@@ -70,7 +74,7 @@ public class MediaRepo {
         List<MediaItem> out = new ArrayList<MediaItem>();
         LAST_ERROR = "";
         SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0;
-        SKIPPED_UNCONFIRMED_CARD = 0; CLEANED_ROWS = 0;
+        SKIPPED_UNCONFIRMED_CARD = 0; SKIPPED_PENDING = 0; CLEANED_ROWS = 0;
 
         probeBudget = PROBE_BUDGET;
         PENDING.clear();
@@ -91,6 +95,7 @@ public class MediaRepo {
         MemoriaLog.log("media", "load: rows=" + rows + " listed=" + out.size()
                 + " unopenable=" + SKIPPED_UNCONFIRMED + " empty=" + SKIPPED_EMPTY
                 + " no-path=" + SKIPPED_NO_PATH + " absent=" + SKIPPED_ABSENT
+                + " pending=" + SKIPPED_PENDING
                 + " on-card=" + SKIPPED_UNCONFIRMED_CARD);
         // anything the budget did not reach is checked on its own thread, so the next load is right
         if (!PENDING.isEmpty()) finishProbing(c);
@@ -204,6 +209,7 @@ public class MediaRepo {
      */
     private static boolean present(Context c, MediaItem m) {
         if (CONFIRMED.contains(m.key())) return true;
+        if (UNOPENABLE.contains(m.key())) { flagUnopenable(c, m); return true; }
 
         // cheap first: a file that reports bytes needs no opening
         if (m.path != null && m.path.length() > 0) {
@@ -216,8 +222,9 @@ public class MediaRepo {
         // the column and the path both lie on newer phones, so ask the provider for a byte -
         // but only so many per load, or a big library turns a correctness fix into a stall
         if (probeBudget <= 0) {
-            SKIPPED_UNCONFIRMED++;
-            m.unconfirmed = true;
+            // not checked yet is not the same as could not be checked: listed quietly, verified
+            // in the background, and only flagged if it turns out the phone will not open it
+            SKIPPED_PENDING++;
             PENDING.add(m);
             return true;
         }
@@ -234,11 +241,16 @@ public class MediaRepo {
         // same fact from the app's side - the phone will not give us this file - and on a modern
         // phone the stat itself is not trustworthy enough to split the two. One class, shown and
         // counted, never dropped: hiding is worse than a ghost, and a ghost can be deleted.
+        flagUnopenable(c, m);
+        return true;
+    }
+
+    private static void flagUnopenable(Context c, MediaItem m) {
         SKIPPED_UNCONFIRMED++;
         if (m.path != null && Volumes.isRemovable(c, m.path)) SKIPPED_UNCONFIRMED_CARD++;
         m.unconfirmed = true;
+        UNOPENABLE.add(m.key());
         unconfirmed(c, m, lastOpenError);
-        return true;
     }
 
     /** 1 = it gave a byte, 0 = it opened and was empty, -1 = it would not open. */
@@ -272,10 +284,14 @@ public class MediaRepo {
                     if (CONFIRMED.contains(m.key())) continue;
                     int probe = openProbe(c, m);
                     if (probe >= 0) confirm(m);
+                    else { UNOPENABLE.add(m.key()); foundUnopenable = true; }
                     // saved as it goes: a killed app keeps what it had already proved
                     if (++since >= 200) { since = 0; saveSeen(c); }
                 }
                 saveSeen(c);
+                // if the background found a row the phone will not open, the grid reloads so it can
+                // be flagged - the flag is earned by evidence, never assumed
+                if (foundUnopenable) { foundUnopenable = false; NEEDS_RELOAD = true; }
             }
         }, "memoria-probe").start();
     }
