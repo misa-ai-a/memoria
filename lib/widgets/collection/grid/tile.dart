@@ -9,6 +9,7 @@ import 'package:aves/widgets/common/grid/scaling.dart';
 import 'package:aves/widgets/common/providers/viewer_entry_provider.dart';
 import 'package:aves/widgets/common/thumbnail/decorated.dart';
 import 'package:aves/widgets/common/thumbnail/notifications.dart';
+import 'package:aves/view/refra/refra_theme.dart';
 import 'package:aves/widgets/viewer/hero.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,7 +119,11 @@ class const Tile({
         builder: (context, isViewerEntry, child) {
           return Visibility.maintain(
             visible: !isViewerEntry,
-            child: child!,
+            // ReFra tiles carry rounded corners; the radius is a theme role, not a one-off.
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(RefraRadii.medium),
+              child: child!,
+            ),
           );
         },
         child: child,
