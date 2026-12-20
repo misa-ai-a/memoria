@@ -92,7 +92,7 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     final downloading = status == UpscaleModelStatus.downloading;
     final active = _manager.activeId == model.id;
 
-    final summary = StringBuffer('${_formatSize(model.byteSize)} · ${model.licenceShort}');
+    final summary = StringBuffer(_formatSize(model.byteSize));
     if (model.declaredRamFloorGb > 0) {
       summary.write(' · ${model.declaredRamFloorGb} GB RAM');
     }
@@ -160,6 +160,11 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
                 summary: installedCount == 0
                     ? 'Download one to use AI upscaling. Nothing is downloaded automatically.'
                     : 'Upscaling uses the model marked with a check.',
+              ),
+              RefraRow(
+                icon: Icons.gavel_outlined,
+                title: 'Model licence',
+                summary: upscaleCatalogue.first.licence,
               ),
               RefraRow(
                 icon: Icons.verified_outlined,
