@@ -28,7 +28,7 @@ class _VideoProgressBarState extends State<VideoProgressBar> {
   final GlobalKey _progressBarKey = GlobalKey(debugLabel: 'video-progress-bar');
   bool _playingOnDragStart = false;
 
-  static const double _radius = 123;
+  static const double _radius = 4;
   static const double _abRepeatMarkWidth = 2;
 
   AvesVideoController? get controller => widget.controller;
@@ -68,12 +68,11 @@ class _VideoProgressBarState extends State<VideoProgressBar> {
           },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+            // ReFra's scrubber is a thin line over the media, not a glass pill.
             child: Container(
-              padding: VideoProgressBar.padding,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               decoration: BoxDecoration(
-                color: Themes.overlayBackgroundColor(brightness: theme.brightness, blurred: blurred),
-                border: AvesBorder.border(context),
-                borderRadius: const BorderRadius.all(Radius.circular(_radius)),
+                borderRadius: const BorderRadius.all(Radius.circular(4)),
               ),
               child: MediaQuery(
                 data: MediaQuery.of(context).copyWith(

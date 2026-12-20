@@ -95,15 +95,18 @@ class _OverlayButtonState extends State<OverlayButton> {
                       ),
                     ),
                   )
-                : BlurredOval(
+                // ReFra's viewer actions are one group on a single surface, not
+                // separate translucent circles that pick up the photo's colours.
+                : BlurredRRect(
                     enabled: blurred,
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
                     child: Material(
-                      type: MaterialType.circle,
-                      color: overlayBackground,
+                      type: MaterialType.canvas,
+                      color: colorScheme.surfaceContainer,
                       child: AnimatedContainer(
                         foregroundDecoration: BoxDecoration(
                           border: border,
-                          shape: BoxShape.circle,
+                          borderRadius: const BorderRadius.all(Radius.circular(12)),
                         ),
                         duration: const Duration(milliseconds: 200),
                         child: widget.child,
