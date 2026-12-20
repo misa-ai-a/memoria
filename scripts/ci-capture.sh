@@ -108,7 +108,13 @@ adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/upscale_models/re
 adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/upscale_models/upscale_models.json"
 adb shell "run-as $PKG ls -l files/upscale_models" || true
 adb logcat -c
-tap_by_needle "upscale" 1 || true
+# Tap the row by its subtitle: the section label "Upscale" above it is not clickable
+# and would swallow the tap.
+tap_by_needle "with a downloaded model" 1 || tap_by_needle "upscale" 2 || true
+adb shell uiautomator dump /sdcard/ui-up.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-up.xml > /tmp/ui-up.xml 2>/dev/null || true
+echo "--- editor after upscale tap ---"
+grep -o 'text="[^"]*"' /tmp/ui-up.xml 2>/dev/null | sort -u | head -20 || true
 sleep 20
 shot 11-upscale-running
 sleep 90
@@ -192,8 +198,9 @@ tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
 tap_by_needle "albums" 1 || true
 sleep 6
-# open the first album so its filter chip shows in the collection header
-adb shell input tap $((W * 200 / 1000)) $((H * 400 / 1000))
-sleep 6
+shot 09b-albums
+# open the first album tile so the album screen and its header are captured
+adb shell input tap $((W * 250 / 1000)) $((H * 250 / 1000))
+sleep 7
 shot 10-album
 shot 10-filter-chips

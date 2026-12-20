@@ -10,6 +10,7 @@ import 'package:aves/model/source/location/place.dart';
 import 'package:aves/model/source/tag.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
+import 'package:aves/view/refra/refra_theme.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/styles.dart';
 import 'package:aves/utils/android_file_utils.dart';
@@ -178,23 +179,29 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
     }
 
     final colorScheme = Theme.of(context).colorScheme;
-    final onPrimary = colorScheme.onPrimary;
+    final theme = Theme.of(context);
 
     final drawerButtonStyle = ButtonStyle(
       padding: WidgetStateProperty.all(const EdgeInsetsDirectional.only(start: 12, end: 16)),
     );
+    // No brand block: the drawer header sits on the page surface, in the same
+    // type and chrome as every other page.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      color: colorScheme.primary,
+      color: colorScheme.surfaceContainerLowest,
       child: SafeArea(
         bottom: false,
         child: OutlinedButtonTheme(
           data: OutlinedButtonThemeData(
             style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.all<Color>(onPrimary),
-              overlayColor: WidgetStateProperty.all<Color>(onPrimary.withValues(alpha: .12)),
-              iconColor: WidgetStateProperty.all<Color>(onPrimary),
-              side: WidgetStateProperty.all<BorderSide>(BorderSide(width: 1, color: onPrimary.withValues(alpha: .24))),
+              foregroundColor: WidgetStateProperty.all<Color>(colorScheme.onSurface),
+              overlayColor: WidgetStateProperty.all<Color>(colorScheme.onSurface.withValues(alpha: .08)),
+              iconColor: WidgetStateProperty.all<Color>(colorScheme.primary),
+              backgroundColor: WidgetStateProperty.all<Color>(colorScheme.surfaceContainerHigh),
+              side: WidgetStateProperty.all<BorderSide>(BorderSide(width: 1, color: colorScheme.outlineVariant)),
+              shape: WidgetStateProperty.all<OutlinedBorder>(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(RefraRadii.extraLarge)),
+              ),
             ),
           ),
           child: Column(
@@ -207,18 +214,13 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
                   spacing: 16,
                   crossAxisAlignment: .center,
                   children: [
-                    const AvesLogo(size: 48),
-                    OutlinedText(
-                      textSpans: [
-                        TextSpan(
-                          text: appName,
-                          style: AStyles.appNameStyle(context, appName).copyWith(
-                            color: Colors.white,
-                            fontSize: 38,
-                            fontWeight: .w300,
-                          ),
-                        ),
-                      ],
+                    const AvesLogo(size: 40),
+                    Text(
+                      appName,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
