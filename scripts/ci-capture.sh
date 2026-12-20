@@ -275,10 +275,25 @@ adb shell input swipe $((W * 500 / 1000)) $((H * 820 / 1000)) $((W * 500 / 1000)
 sleep 3
 shot 19-settings-bottom
 
-# Settings > Cloud backup: expand the section, then open the page.
-adb shell input tap $((W * 280 / 1000)) $((H * 796 / 1000))
-sleep 3
+# Settings > Cloud backup. The section header sits at the bottom of the list,
+# so expand it, scroll it into view, then open the tile.
+adb shell input tap $((W * 300 / 1000)) $((H * 796 / 1000))
+sleep 4
 shot 20-backup-section
-adb shell input tap $((W * 400 / 1000)) $((H * 850 / 1000))
+adb shell input swipe $((W * 500 / 1000)) $((H * 700 / 1000)) $((W * 500 / 1000)) $((H * 400 / 1000)) 300
+sleep 3
+shot 20b-backup-expanded
+adb shell input tap $((W * 500 / 1000)) $((H * 820 / 1000))
 sleep 6
 shot 21-backup-page
+# Fallback route: the settings search finds the tile by name.
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap $((W * 818 / 1000)) $((H * 70 / 1000))
+sleep 3
+adb shell input text "Backup"
+sleep 5
+shot 22-settings-search
+adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
+sleep 6
+shot 23-backup-page-search
