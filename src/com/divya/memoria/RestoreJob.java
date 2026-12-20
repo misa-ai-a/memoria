@@ -46,7 +46,7 @@ public class RestoreJob {
         final Context app = any.getApplicationContext();
         ctx = app;
         CURRENT = this;
-        MemoriaLog.log("restore", "start: " + total + " items, canDelete=" + TrashStore.canDelete(app));
+        MemoriaLog.log("restore", "start: " + total + " items, write permission granted=" + TrashStore.canDelete(app));
         new Thread(new Runnable() {
             public void run() {
                 for (int i = 0; i < entries.size(); i++) {
@@ -61,7 +61,7 @@ public class RestoreJob {
                     ui.post(new Runnable() { public void run() { refresh(); } });
                 }
                 running = false;
-                MemoriaLog.log("restore", "end: " + done + " ok, " + failed + " failed"
+                MemoriaLog.log("restore", "end: " + done + " put back, " + failed + " did not"
                         + (stopping ? ", stopped by him" : ", ran to the end"));
                 ui.post(new Runnable() {
                     public void run() {

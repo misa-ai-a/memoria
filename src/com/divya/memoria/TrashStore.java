@@ -128,6 +128,8 @@ public class TrashStore {
     public static volatile String lastPath = "";
     /** the item is on the memory card and the app has no access to that folder */
     public static volatile boolean lastCardBlocked = false;
+    /** the item names a volume that is not in the phone at all */
+    public static volatile boolean lastVolumeGone = false;
     /** why it failed, in words the log can carry */
     public static volatile String lastReason = "";
     public static volatile boolean lastFileDelete = false;
@@ -154,6 +156,7 @@ public class TrashStore {
         lastPath = "";
         lastError = "";
         lastCardBlocked = false;
+        lastVolumeGone = false;
         lastReason = "";
         lastOpWrite = opWrite(c);
         if (m == null || m.uri == null) { lastBlocked = false; return false; }
@@ -161,6 +164,22 @@ public class TrashStore {
         // and real time. Find out before paying for it, not after.
         boolean card = Volumes.isRemovable(c, m.path);
         boolean cardAllowed = card && CardStore.covers(c, m.path);
+        // A path on neither the phone's storage nor a card the phone reports names a volume that is
+        // not here. Unless it can be written where it stands, it is not ours to remove and no copy
+        // is worth paying for.
+        if (!card && m.path != null && m.path.length() > 0 && "unknown".equals(Volumes.of(c, m.path))) {
+            File f = new File(m.path);
+            File parent = f.getParentFile();
+            boolean reachable = false;
+            try { reachable = f.exists() && parent != null && parent.canWrite(); } catch (Throwable ignored) { }
+            if (!reachable) {
+                lastVolumeGone = true;
+                lastStillThere = true;
+                lastPath = m.path;
+                lastReason = "not on the phone's own storage, and the card it names is not in the phone";
+                return false;
+            }
+        }
         if (card && !cardAllowed) {
             lastCardBlocked = true;
             lastStillThere = true;   // it is still there: we never got as far as removing it

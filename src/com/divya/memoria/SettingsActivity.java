@@ -28,6 +28,25 @@ public class SettingsActivity extends BaseActivity {
     private TextView trashCountText;
     private TextView cardText;
 
+    private TextView storageText;
+
+    /** What the phone reports about its own storage and its card, in one line, no interpretation. */
+    private String storageLine() {
+        String phone;
+        try {
+            String st = android.os.Environment.getExternalStorageState();
+            phone = "mounted".equals(st) ? "ready" : st;
+        } catch (Throwable t) {
+            phone = "unknown";
+        }
+        boolean card = false;
+        try {
+            java.io.File[] dirs = getExternalFilesDirs(null);
+            for (int i = 1; i < dirs.length; i++) if (dirs[i] != null) card = true;
+        } catch (Throwable ignored) { }
+        return "Phone storage " + phone + " \u00B7 Memory card " + (card ? "in the phone" : "not in the phone");
+    }
+
     private String cardLine() {
         if (CardStore.has(this)) return "Allowed \u00B7 tap to pick a different folder";
         return "Allow Memoria to remove photos from the memory card";
@@ -54,6 +73,7 @@ public class SettingsActivity extends BaseActivity {
         super.onResume();
         // he can empty or refill the Trash from the next screen; the number is rewritten on return
         if (trashCountText != null) trashCountText.setText(trashLine());
+        if (storageText != null) storageText.setText(storageLine());
     }
 
     private void build() {
@@ -223,6 +243,12 @@ public class SettingsActivity extends BaseActivity {
             public void onClick(View v) { startActivity(new android.content.Intent(SettingsActivity.this, TrashActivity.class)); }
         });
         trashCard.addView(trashRow);
+        trashCard.addView(divider());
+
+        // one line he can read instead of being asked whether his card is in
+        storageText = Ui.text(this, storageLine(), 12, Ui.DIM, false);
+        storageText.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        trashCard.addView(storageText);
         trashCard.addView(divider());
 
         // Android will not let an app write to the memory card, so the one way through is his pick

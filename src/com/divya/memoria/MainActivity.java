@@ -140,6 +140,47 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         return shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE);
     }
 
+    private static String volumeSignature;
+    private android.content.BroadcastReceiver mediaReceiver;
+
+    /** What the phone has mounted right now, as one string, so a change is a string comparison. */
+    private String volumesNow() {
+        StringBuilder b = new StringBuilder();
+        try {
+            java.io.File[] dirs = getExternalFilesDirs(null);
+            for (int i = 0; i < dirs.length; i++) b.append(dirs[i] == null ? "-" : dirs[i].getAbsolutePath()).append('|');
+        } catch (Throwable ignored) { }
+        return b.toString();
+    }
+
+    private void registerMediaReceiver() {
+        if (mediaReceiver != null) return;
+        mediaReceiver = new android.content.BroadcastReceiver() {
+            public void onReceive(android.content.Context c, android.content.Intent i) {
+                // a card went in or came out: the grid must not keep rows for a volume that is gone
+                MediaRepo.NEEDS_RELOAD = true;
+                if (resumedNow) loadMedia();
+            }
+        };
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(android.content.Intent.ACTION_MEDIA_MOUNTED);
+            f.addAction(android.content.Intent.ACTION_MEDIA_UNMOUNTED);
+            f.addAction(android.content.Intent.ACTION_MEDIA_EJECT);
+            f.addAction(android.content.Intent.ACTION_MEDIA_REMOVED);
+            f.addDataScheme("file");
+            registerReceiver(mediaReceiver, f);
+        } catch (Throwable t) {
+            mediaReceiver = null;
+        }
+    }
+
+    private void unregisterMediaReceiver() {
+        if (mediaReceiver == null) return;
+        try { unregisterReceiver(mediaReceiver); } catch (Throwable ignored) { }
+        mediaReceiver = null;
+    }
+
     private boolean resumedNow;
     private boolean pendingBlockedDialog;
     private int pendingCardDialog = 0;
@@ -2853,6 +2894,10 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             return;
         }
         resumedNow = true;
+        registerMediaReceiver();
+        String sig = volumesNow();
+        if (volumeSignature != null && !sig.equals(volumeSignature)) MediaRepo.NEEDS_RELOAD = true;
+        volumeSignature = sig;
         if (pendingBlockedDialog) { pendingBlockedDialog = false; showBlockedByPhone(); }
         if (pendingCardDialog > 0) { int n = pendingCardDialog; pendingCardDialog = 0; showCardOffer(n); }
         Thumbs.onStats = new Runnable() {
@@ -2925,6 +2970,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     @Override
     protected void onPause() {
         resumedNow = false;
+        unregisterMediaReceiver();
         MediaRepo.reloadListener = null;
         super.onPause();
     }
