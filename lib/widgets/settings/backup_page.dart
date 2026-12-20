@@ -1,0 +1,232 @@
+// Part of the Aves-based gallery fork.
+//
+// Settings > Backup.
+//
+// One field and one Connect button until the gallery backup has somewhere to
+// go. The token is stored in app-private storage and is never shown again
+// after it is saved; the page only ever says which account it belongs to.
+
+import 'package:flutter/material.dart';
+
+import 'package:aves/services/backup_service.dart';
+import 'package:aves/view/refra/refra_theme.dart';
+
+class BackupPage extends StatefulWidget {
+  const BackupPage({super.key});
+
+  @override
+  State<BackupPage> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends State<BackupPage> {
+  final _service = BackupService.instance;
+  final _tokenController = TextEditingController();
+
+  bool _busy = false;
+  bool _obscure = true;
+  String? _repo;
+  String? _error;
+  bool _enabled = false;
+  bool _wifiOnly = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _tokenController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final repo = await _service.repo();
+    final connected = await _service.isConnected();
+    final enabled = await _service.enabled;
+    final wifiOnly = await _service.wifiOnly;
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _repo = connected ? repo : null;
+      _enabled = enabled;
+      _wifiOnly = wifiOnly;
+    });
+  }
+
+  Future<void> _connect() async {
+    final token = _tokenController.text.trim();
+    if (token.isEmpty) {
+      setState(() => _error = 'Paste a token first.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final repo = await _service.connect(token);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _repo = repo;
+      if (repo == null) {
+        _error = 'Hugging Face did not accept that token. Nothing was saved.';
+      } else {
+        _tokenController.clear();
+        _enabled = true;
+      }
+    });
+    if (repo != null) {
+      await _service.setEnabled(true);
+    }
+  }
+
+  Future<void> _disconnect() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Disconnect backup?'),
+        content: const Text('Photos already backed up stay on Hugging Face. Nothing is deleted from this phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Disconnect')),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await _service.disconnect();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _repo = null;
+      _enabled = false;
+    });
+  }
+
+  Widget _buildConnect() {
+    return RefraSection(
+      title: 'CONNECT',
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal, vertical: RefraSpacing.small),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Backup uses your own Hugging Face account. Paste a token that can write to one dataset, and this app creates that dataset as a private repo.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: RefraSpacing.medium),
+              TextField(
+                controller: _tokenController,
+                obscureText: _obscure,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'Hugging Face token',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: _obscure ? 'Show' : 'Hide',
+                    icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+              ),
+              const SizedBox(height: RefraSpacing.small),
+              FilledButton(
+                onPressed: _busy ? null : _connect,
+                child: Text(_busy ? 'Checking…' : 'Connect'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: RefraSpacing.small),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnected() {
+    return RefraSection(
+      title: 'BACKUP',
+      children: [
+        RefraRow(
+          icon: Icons.cloud_outlined,
+          title: _enabled ? 'Backing up to Hugging Face' : 'Backup paused',
+          summary: _repo ?? '',
+          trailing: Switch(
+            value: _enabled,
+            onChanged: (value) async {
+              await _service.setEnabled(value);
+              if (mounted) {
+                setState(() => _enabled = value);
+              }
+            },
+          ),
+        ),
+        RefraRow(
+          icon: Icons.wifi_outlined,
+          title: 'Wi-Fi only',
+          summary: 'Uploads wait for Wi-Fi. A first backup of a large gallery takes hours.',
+          trailing: Switch(
+            value: _wifiOnly,
+            onChanged: (value) async {
+              await _service.setWifiOnly(value);
+              if (mounted) {
+                setState(() => _wifiOnly = value);
+              }
+            },
+          ),
+        ),
+        RefraRow(
+          icon: Icons.link_off,
+          title: 'Disconnect',
+          summary: 'Forget the token on this phone.',
+          onTap: _disconnect,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Backup')),
+      body: ListView(
+        padding: const EdgeInsets.only(top: RefraSpacing.large),
+        children: [
+          if (_repo == null) _buildConnect() else _buildConnected(),
+          RefraSection(
+            title: 'ABOUT',
+            children: [
+              const RefraRow(
+                icon: Icons.lock_outline,
+                title: 'Private',
+                summary: 'Uploads go to a private dataset in your own account. Nobody else can see them.',
+              ),
+              const RefraRow(
+                icon: Icons.verified_outlined,
+                title: 'Checked after upload',
+                summary: 'Each file is compared by size and checksum. A file that does not match is uploaded again, never counted as done.',
+              ),
+              const RefraRow(
+                icon: Icons.sd_storage_outlined,
+                title: 'Nothing is deleted',
+                summary: 'Backup only uploads. Deleting a photo on this phone does not delete it here.',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -46,7 +46,43 @@ class BackupHandler(private val context: Context, messenger: MethodChannel.Messe
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "uploadBatch" -> ioScope.launch { safeSuspend(call, result, ::uploadBatch) }
+            "whoami" -> ioScope.launch { safeSuspend(call, result, ::whoami) }
             else -> result.notImplemented()
+        }
+    }
+
+    /** Returns the account name the token belongs to, or an error with a stage only. */
+    private suspend fun whoami(call: MethodCall, result: MethodChannel.Result) {
+        val token = call.argument<String>("token")
+        if (token.isNullOrBlank()) {
+            result.error("backup-args", "missing token", null)
+            return
+        }
+        try {
+            val connection = URL("https://huggingface.co/api/whoami-v2").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    result.error("backup-failed", "http-$code", null)
+                    return
+                }
+                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                val name = JSONObject(text).optString("name")
+                if (name.isBlank()) {
+                    result.error("backup-failed", "no-account", null)
+                } else {
+                    result.success(name)
+                }
+            } finally {
+                connection.disconnect()
+            }
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "whoami failed")
+            result.error("backup-failed", "request-failed", null)
         }
     }
 
