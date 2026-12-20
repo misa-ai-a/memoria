@@ -28,17 +28,24 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
 
-      - name: Write the keystore from secrets
-        # the value is decoded to a file and never printed; the runner is discarded afterwards
+      - name: Signing key, when this repository has one
+        id: key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           set -euo pipefail
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "No signing key in this repository: the APK will be unsigned."
+            echo "signed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           umask 077
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           test -s "$RUNNER_TEMP/release.jks"
+          echo "signed=1" >> "$GITHUB_OUTPUT"
 
       - name: Build and sign
+        if: steps.key.outputs.signed == '1'
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
@@ -53,7 +60,18 @@ jobs:
           ./build.sh
           rm -f "$RUNNER_TEMP/release.jks"
 
-      - name: Upload the signed APK
+      - name: Build unsigned
+        if: steps.key.outputs.signed != '1'
+        env:
+          SDK_BT: ${{ env.ANDROID_HOME }}/build-tools/34.0.0
+          SDK_JAR: ${{ env.ANDROID_HOME }}/platforms/android-34/android.jar
+        run: |
+          set -euo pipefail
+          VCODE="${GITHUB_RUN_NUMBER}"
+          VNAME="0.0.${GITHUB_RUN_NUMBER}"
+          ./build.sh
+
+      - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
           name: memoria-apk

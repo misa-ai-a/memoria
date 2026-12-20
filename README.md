@@ -43,8 +43,12 @@ VCODE=1 VNAME=1.0.0 ./build.sh
 ```
 
 `build.sh` reads the SDK from `~/android` and the JDK from `~/jdk`; adjust those paths at the top
-if yours differ. It fails loudly if any of the three signing variables is missing - the signing
-material is deliberately never part of this tree.
+if yours differ. With no `KEYSTORE_PATH` it builds an unsigned APK and says so, which is what the
+workflow below does; with one, it signs and verifies the signature before it finishes.
+
+The signing key for the builds on the phone is deliberately not in this repository. A public repo
+with a keystore in it is worse than a repo without one, because anyone who has both can sign an
+update that installs over the real app.
 
 To make your own keystore:
 
@@ -55,6 +59,13 @@ keytool -genkeypair -keystore my-release.jks -alias memoria \
 
 Keep that file and its password out of version control. Anyone who has both can sign an update
 that installs over yours.
+
+### The workflow
+
+`.github/workflows/build.yml` runs on a version tag or by hand, never on a pull request, so a fork
+can never reach the secrets. With `KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS` and `KEY_PASS` set
+as repository secrets it produces a signed APK; without them it produces an unsigned one and says
+so in the log. It never prints the key.
 
 ## Layout
 
