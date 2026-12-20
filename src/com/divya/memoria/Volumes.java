@@ -49,6 +49,32 @@ public final class Volumes {
         return path != null && !isPrimary(path) && removableRoot(c, path) != null;
     }
 
+    /** Every card the phone reports, as root paths. */
+    public static java.util.List<String> removableRoots(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        if (c == null) return out;
+        File[] dirs = null;
+        try { dirs = c.getExternalFilesDirs(null); } catch (Throwable ignored) { }
+        if (dirs == null) return out;
+        for (File d : dirs) {
+            if (d == null) continue;
+            String p = d.getAbsolutePath();
+            int i = p.indexOf("/Android/");
+            if (i <= 0) continue;
+            String root = p.substring(0, i);
+            if (!out.contains(root)) out.add(root);
+        }
+        return out;
+    }
+
+    /** The root of the volume a path is on: the phone's own storage, or one of the cards. */
+    public static String rootFor(Context c, String path) {
+        if (path == null) return null;
+        String primary = primaryRoot();
+        if (path.equals(primary) || path.startsWith(primary + "/")) return primary;
+        return removableRoot(c, path);
+    }
+
     /** "primary", "removable", or "unknown" - never a guess dressed as a fact. */
     public static String of(Context c, String path) {
         if (path == null || path.length() == 0) return "unknown";

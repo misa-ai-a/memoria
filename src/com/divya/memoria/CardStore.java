@@ -68,25 +68,68 @@ public final class CardStore {
         return true;
     }
 
-    /** The documents id of a file path, or null when the granted folder does not contain it. */
-    private static String docIdFor(Uri tree, String path) {
+    /**
+     * The documents id of a file path, or null when the granted folder does not contain it.
+     *
+     * The tree's document id carries the volume's own id - a card's serial like 1A2B-3C4D - while the
+     * file path carries the mount name, which on some phones is a different string for the same card
+     * (/storage/sdcard1). Comparing the two was why a granted card still came back as "no access":
+     * they are never equal. The volume id from the tree is used to build the document id, and the
+     * mount name only to work out the path inside the volume.
+     */
+    private static String docIdFor(Context c, Uri tree, String path) {
         if (tree == null || path == null) return null;
         String treeId;
-        try { treeId = DocumentsContract.getTreeDocumentId(tree); } catch (Throwable t) { return null; }
+        try { treeId = DocumentsContract.getTreeDocumentId(tree); } catch (Throwable t) {
+            lastError = "the allowed folder has no id";
+            return null;
+        }
         int colon = treeId.indexOf(':');
-        String vol = colon >= 0 ? treeId.substring(0, colon) : treeId;
-        String base = colon >= 0 ? treeId.substring(colon + 1) : "";
-        String prefix = "/storage/" + vol + "/";
-        if (!path.startsWith(prefix)) return null;
-        String rel = path.substring(prefix.length());
+        if (colon < 0) {
+            lastError = "the allowed folder does not name a volume";
+            return null;
+        }
+        String vol = treeId.substring(0, colon);
+        String base = treeId.substring(colon + 1);
+
+        // which volume root is this file on, and is it the one that was granted
+        String root;
+        if ("primary".equals(vol)) {
+            root = Volumes.primaryRoot();
+        } else {
+            java.util.List<String> cards = Volumes.removableRoots(c);
+            String named = null;
+            for (String r : cards) if (r.endsWith("/" + vol)) named = r;
+            if (named != null) {
+                root = named;
+            } else if (cards.size() == 1) {
+                // one card in the phone and the phone calls it something else: same volume, other name
+                root = cards.get(0);
+            } else if (cards.isEmpty()) {
+                lastError = "the memory card the folder was on is not in the phone";
+                return null;
+            } else {
+                lastError = "more than one card is in the phone and the allowed folder names none of them";
+                return null;
+            }
+        }
+        if (root == null || !(path.equals(root) || path.startsWith(root + "/"))) {
+            lastError = "the allowed folder is on a different volume";
+            return null;
+        }
+        String rel = path.substring(root.length());
+        while (rel.startsWith("/")) rel = rel.substring(1);
         // a path can never leave the folder it was granted, however it is written
-        if (rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return null;
-        if (base.length() > 0 && !rel.startsWith(base + "/")) return null;   // the folder itself is not a file
+        if (rel.length() == 0 || rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return null;
+        if (base.length() > 0 && !rel.startsWith(base + "/")) {
+            lastError = "the allowed folder does not contain it";
+            return null;
+        }
         return vol + ":" + rel;
     }
 
     public static boolean covers(Context c, String path) {
-        return has(c) && docIdFor(tree(c), path) != null;
+        return has(c) && docIdFor(c, tree(c), path) != null;
     }
 
     /** Removes one file from the card. True only when it is really gone. */
@@ -94,8 +137,11 @@ public final class CardStore {
         lastError = "";
         Uri t = tree(c);
         if (t == null) { lastError = "no folder allowed"; return false; }
-        String docId = docIdFor(t, path);
-        if (docId == null) { lastError = "the allowed folder does not contain it"; return false; }
+        String docId = docIdFor(c, t, path);
+        if (docId == null) {
+            if (lastError.length() == 0) lastError = "the allowed folder does not contain it";
+            return false;
+        }
         try {
             Uri doc = DocumentsContract.buildDocumentUriUsingTree(t, docId);
             DocumentsContract.deleteDocument(c.getContentResolver(), doc);
