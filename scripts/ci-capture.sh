@@ -55,7 +55,7 @@ echo "home screenshot bytes: $SIZE"
 if [ "$SIZE" -lt 20000 ]; then echo "::error::home screenshot is blank or black"; exit 1; fi
 
 # Viewer: tap the first thumbnail by its content description rather than a guessed pixel.
-tap_by_needle "thumbnail" 1 || adb shell input tap $((W * 250 / 1000)) $((H * 400 / 1000))
+adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
 adb exec-out screencap -p > "$OUT/02-viewer.png"
 
@@ -107,10 +107,12 @@ tap_by_needle "recycle bin" 1 || tap_by_needle "trash" 1 || true
 sleep 6
 adb exec-out screencap -p > "$OUT/07-trash.png"
 adb logcat -c
-tap_by_needle "select" 1 || true
-sleep 3
-tap_by_needle "select all" 1 || true
-sleep 3
+# long-press the trashed tile to enter selection mode
+adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
+sleep 4
+adb shell uiautomator dump /sdcard/ui3.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui3.xml > /tmp/ui3.xml 2>/dev/null || true
+grep -o 'text="[^"]*"' /tmp/ui3.xml | sort -u | head -20 || true
 adb exec-out screencap -p > "$OUT/08-trash-selected.png"
 tap_by_needle "delete" 1 || true
 sleep 3
