@@ -183,9 +183,14 @@ jobs:
             adb shell input tap $((W * 250 / 1000)) $((H * 400 / 1000))
             sleep 8
             adb exec-out screencap -p > screenshots/02-viewer.png
+            adb shell input tap $((W * 100 / 1000)) $((H * 930 / 1000))
+            sleep 8
+            adb exec-out screencap -p > screenshots/03-editor.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 3
             adb shell input keyevent KEYCODE_BACK
             sleep 4
-            adb exec-out screencap -p > screenshots/03-home-again.png
+            adb exec-out screencap -p > screenshots/04-home-again.png
 
       - uses: actions/upload-artifact@v4
         if: always()
