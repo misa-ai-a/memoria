@@ -1,0 +1,191 @@
+// Part of the Aves-based gallery fork.
+//
+// ReFra's visual language, ported to Flutter.
+//
+// Design replicated from ReFra (https://github.com/IacobIonut01/ReFra),
+// Copyright (c) 2023-2026 IacobIacob01, Apache-2.0. The values below come from
+// its theme package: ThemeSeeds, Color, Shape, Spacing and GalleryChrome.
+// We rebuild its design in Flutter; none of its Kotlin is copied.
+
+import 'package:flutter/material.dart';
+
+/// ReFra's seed colours. `system` follows the platform accent, `neutral` is the
+/// monochrome option; the concrete light/dark palettes are Material 3 baseline
+/// derived from the blue seed below.
+class RefraSeeds {
+  static const String system = 'system';
+  static const String neutral = 'neutral';
+  static const String blue = 'blue';
+
+  static const Color blueSeed = Color(0xFF005EB1);
+  static const Color neutralSeed = Color(0xFF757779);
+}
+
+/// Spacing roles, from ReFra's `Spacing` object.
+class RefraSpacing {
+  static const double hairline = 1;
+  static const double extraSmall = 4;
+  static const double small = 8;
+  static const double medium = 16;
+  static const double large = 24;
+  static const double extraLarge = 32;
+  static const double screenHorizontal = 16;
+  static const double contentHorizontal = 24;
+}
+
+/// Corner radii, from ReFra's `Shapes`.
+class RefraRadii {
+  static const double extraSmall = 4;
+  static const double small = 8;
+  static const double medium = 12;
+  static const double large = 16;
+  static const double extraLarge = 28;
+}
+
+/// Chrome geometry, from ReFra's `GalleryChrome`.
+class RefraChrome {
+  static const double toolbarButtonSize = 48;
+  static const double toolbarVerticalPadding = 8;
+  static const double toolbarCornerRadius = 28;
+  static const double dockMaxWidth = 336;
+  static const double dockGap = 16;
+  static const double dockIndicatorWidth = 52;
+  static const double dockIndicatorHeight = 32;
+  static const double indicatorCornerRadius = 12;
+  static const double paneGap = 12;
+  static const double paneCornerRadius = 28;
+  static const double actionSegmentSize = 56;
+  static const double actionSegmentGap = 1;
+  static const double actionSegmentInnerRadius = 4;
+  static const double actionGroupCornerRadius = 32;
+}
+
+class RefraTheme {
+  /// Builds the app theme. [dark] follows the system setting unless overridden.
+  static ThemeData theme({required Brightness brightness, String seed = RefraSeeds.system}) {
+    final seedColor = switch (seed) {
+      RefraSeeds.neutral => RefraSeeds.neutralSeed,
+      _ => RefraSeeds.blueSeed,
+    };
+    final scheme = ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness);
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: scheme.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w500,
+          color: scheme.onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: scheme.surfaceContainerLow,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RefraRadii.large),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RefraRadii.medium),
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: RefraSpacing.medium,
+          vertical: RefraSpacing.small,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(RefraRadii.extraLarge),
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: RefraSpacing.large,
+            vertical: RefraSpacing.small + 4,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(RefraRadii.extraLarge),
+          ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RefraRadii.extraLarge),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RefraRadii.medium),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        thickness: RefraSpacing.hairline,
+        color: scheme.outlineVariant,
+        space: RefraSpacing.hairline,
+      ),
+    );
+  }
+}
+
+/// A titled group of settings rows, the shape ReFra uses on every settings page:
+/// a section label above a rounded card.
+class RefraSection extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  final EdgeInsets padding;
+
+  const RefraSection({
+    super.key,
+    required this.title,
+    required this.children,
+    this.padding = const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: padding.copyWith(bottom: RefraSpacing.large),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(
+              left: RefraSpacing.extraSmall,
+              bottom: RefraSpacing.small,
+            ),
+            child: Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Card(
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const Divider(height: RefraSpacing.hairline, indent: RefraSpacing.medium),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

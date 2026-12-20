@@ -1,0 +1,179 @@
+// Part of the Aves-based gallery fork.
+//
+// Settings > Upscaling models.
+//
+// No model ships in the APK. This page lists what can be downloaded, shows the
+// size before a download, and lets the user download, delete and choose the
+// active model. With no model installed the upscale action sends the user here.
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'package:aves/services/upscale_model_manager.dart';
+import 'package:aves/view/refra/refra_theme.dart';
+
+class UpscaleModelsPage extends StatefulWidget {
+  const UpscaleModelsPage({super.key});
+
+  @override
+  State<UpscaleModelsPage> createState() => _UpscaleModelsPageState();
+}
+
+class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
+  final _manager = UpscaleModelManager.instance;
+  StreamSubscription<Map<String, UpscaleModelState>>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = _manager.states.listen((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+    _manager.refresh();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).round()} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Future<void> _download(UpscaleModel model) async {
+    final state = await _manager.download(model);
+    if (!mounted) {
+      return;
+    }
+    if (state.status == UpscaleModelStatus.installed) {
+      _showMessage('${model.title} downloaded');
+    } else if (state.error != null) {
+      _showMessage('Download failed. Nothing was changed.');
+    }
+  }
+
+  Future<void> _delete(UpscaleModel model) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${model.title}?'),
+        content: const Text('Upscaling will ask for a model until you download one again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await _manager.delete(model);
+    if (mounted) {
+      _showMessage('${model.title} deleted');
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Widget _buildRow(UpscaleModel model) {
+    final state = _manager.state[model.id];
+    final status = state?.status ?? UpscaleModelStatus.notDownloaded;
+    final installed = status == UpscaleModelStatus.installed;
+    final downloading = status == UpscaleModelStatus.downloading;
+    final active = _manager.activeId == model.id;
+
+    final subtitle = StringBuffer('${_formatSize(model.byteSize)} · ${model.licence}');
+    if (model.declaredRamFloorGb > 0) {
+      subtitle.write(' · ${model.declaredRamFloorGb} GB RAM');
+    }
+
+    Widget trailing;
+    if (downloading) {
+      trailing = SizedBox(
+        width: 40,
+        height: 40,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: CircularProgressIndicator(
+            strokeWidth: 3,
+            value: state?.progress,
+          ),
+        ),
+      );
+    } else if (installed) {
+      trailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (active)
+            Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary)
+          else
+            TextButton(
+              onPressed: () => _manager.setActive(model.id),
+              child: const Text('Use'),
+            ),
+          IconButton(
+            tooltip: 'Delete',
+            onPressed: () => _delete(model),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      );
+    } else {
+      trailing = FilledButton(
+        onPressed: () => _download(model),
+        child: const Text('Download'),
+      );
+    }
+
+    return ListTile(
+      title: Text(model.title),
+      subtitle: Text(subtitle.toString()),
+      onTap: installed && !active ? () => _manager.setActive(model.id) : null,
+      trailing: trailing,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final installedCount = _manager.state.values.where((s) => s.installed).length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Upscaling models')),
+      body: ListView(
+        padding: const EdgeInsets.only(top: RefraSpacing.large),
+        children: [
+          RefraSection(
+            title: 'MODELS',
+            children: [for (final model in upscaleCatalogue) _buildRow(model)],
+          ),
+          RefraSection(
+            title: 'ABOUT',
+            children: [
+              ListTile(
+                title: const Text('Upscaling needs a model'),
+                subtitle: Text(
+                  installedCount == 0
+                      ? 'Download one to use AI upscaling. Nothing is downloaded automatically.'
+                      : 'Upscaling uses the model marked with a check.',
+                ),
+              ),
+              ListTile(
+                title: const Text('Downloads are verified'),
+                subtitle: const Text('Each file is checked against its recorded SHA-256. A failed download changes nothing.'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
