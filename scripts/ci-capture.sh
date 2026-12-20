@@ -125,3 +125,14 @@ grep -iE "fail|exception|denied|error|trash" "$OUT/logcat-trash.txt" | grep -iE 
 adb logcat -d -v brief > "$OUT/logcat.txt" || true
 echo "--- delete-related log lines ---"
 grep -iE "fail|exception|denied|error" "$OUT/logcat.txt" | grep -iE "aves|delete|storage" | tail -25 || echo "none"
+
+# Filter row: back to the collection, open the drawer, pick a media type so the chip row shows.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+sleep 6
+tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
+sleep 3
+tap_by_needle "images" 1 || true
+sleep 6
+adb exec-out screencap -p > "$OUT/10-filter-chips.png"
