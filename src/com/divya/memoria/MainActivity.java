@@ -1455,16 +1455,29 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private void explainSkipped() {
         int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY + MediaRepo.SKIPPED_NO_PATH;
         int unchecked = MediaRepo.SKIPPED_UNCONFIRMED;
+        int onCard = MediaRepo.SKIPPED_UNCONFIRMED_CARD;
+        int elsewhere = unchecked - onCard;
+        StringBuilder m = new StringBuilder();
+        m.append(dropped).append(dropped == 1 ? " entry" : " entries")
+                .append(" the phone's photo index lists could not be matched to a file that is there, so ")
+                .append(dropped == 1 ? "it is" : "they are").append(" not shown. Their index entries are left ")
+                .append("alone - hiding a wrong entry is safe, deleting one is not until we know what it is.");
+        if (elsewhere > 0) {
+            m.append("\n\n").append(elsewhere).append(elsewhere == 1 ? " photo" : " photos")
+                    .append(" could not be opened by the phone, so the app cannot tell whether ")
+                    .append(elsewhere == 1 ? "it is" : "they are").append(" there. Shown with a red tint, ")
+                    .append("counted here, never hidden.");
+        }
+        if (onCard > 0) {
+            m.append("\n\n").append(onCard).append(onCard == 1 ? " photo is" : " photos are")
+                    .append(" on a card the phone reports but will not let the app read. There the file may ")
+                    .append("well exist behind a permission the app does not have, so ")
+                    .append(onCard == 1 ? "it is" : "they are").append(" shown with a red tint rather than hidden.");
+        }
+        m.append("\n\nNothing is hidden without being counted here.");
         new AlertDialog.Builder(this)
                 .setTitle("What is not shown")
-                .setMessage(dropped + " " + (dropped == 1 ? "entry" : "entries") + " the phone's photo index lists "
-                        + "could not be matched to a file that is there, so they are not shown. Their index entries "
-                        + "are left alone - hiding a wrong entry is safe, deleting one is not until we know what it "
-                        + "is.\n\n"
-                        + unchecked + " " + (unchecked == 1 ? "photo is" : "photos are") + " on a card the phone reports "
-                        + "but will not let the app read. Those are shown with a red tint, because there the file may "
-                        + "well exist behind a permission the app does not have.\n\n"
-                        + "Nothing is hidden without being counted here.")
+                .setMessage(m.toString())
                 .setPositiveButton("Close", null)
                 .show();
     }

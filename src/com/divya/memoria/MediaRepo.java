@@ -39,8 +39,9 @@ public class MediaRepo {
     public static volatile String LAST_ERROR = "";
     /** what a load had to skip, counted so a phone where this drops real photos is visible */
     public static volatile int SKIPPED_NO_PATH = 0, SKIPPED_ABSENT = 0, SKIPPED_EMPTY = 0,
-            SKIPPED_UNCONFIRMED = 0, CLEANED_ROWS = 0;
+            SKIPPED_UNCONFIRMED = 0, SKIPPED_UNCONFIRMED_CARD = 0, CLEANED_ROWS = 0;
     private static int DROPPED_LOGGED = 0;
+    private static int UNCONFIRMED_LOGGED = 0;
     /** remembered across reloads, so a large library is opened once and not on every load */
     private static final java.util.Set<String> CONFIRMED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
@@ -70,8 +71,10 @@ public class MediaRepo {
     public static synchronized List<MediaItem> load(Context c) {
         List<MediaItem> out = new ArrayList<MediaItem>();
         LAST_ERROR = "";
-        SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0; CLEANED_ROWS = 0;
+        SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0;
+        SKIPPED_UNCONFIRMED_CARD = 0; CLEANED_ROWS = 0;
         DROPPED_LOGGED = 0;
+        UNCONFIRMED_LOGGED = 0;
         probeBudget = PROBE_BUDGET;
         PENDING.clear();
         loadSeen(c);
@@ -240,24 +243,29 @@ public class MediaRepo {
                 }
             } catch (Throwable ignored) { }
         }
-        // the provider would not open it and the path will not prove it gone: shown, counted
+        // the provider would not open it and the path will not prove it gone: shown, counted, and
+        // logged with the provider's own reason, because "could not be checked" is not an answer
         SKIPPED_UNCONFIRMED++;
+        if (m.path != null && Volumes.isRemovable(c, m.path)) SKIPPED_UNCONFIRMED_CARD++;
         m.unconfirmed = true;
+        unconfirmed(c, m, lastOpenError);
         return true;
     }
 
     /** 1 = it gave a byte, 0 = it opened and was empty, -1 = it would not open. */
+    /** why the last open test failed, in the provider's own words */
+    private static volatile String lastOpenError = "";
+
     private static int openProbe(Context c, MediaItem m) {
         java.io.InputStream in = null;
+        lastOpenError = "";
         try {
             in = c.getContentResolver().openInputStream(m.uri);
-            if (in == null) return -1;
+            if (in == null) { lastOpenError = "the provider gave nothing"; return -1; }
             return in.read() >= 0 ? 1 : 0;
-        } catch (java.io.FileNotFoundException e) {
-            return -1;
-        } catch (SecurityException e) {
-            return -1;
         } catch (Throwable t) {
+            lastOpenError = t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : "(" + t.getMessage() + ")");
             return -1;
         } finally {
             if (in != null) try { in.close(); } catch (Throwable ignored) { }
@@ -282,6 +290,19 @@ public class MediaRepo {
                 saveSeen(c);
             }
         }, "memoria-probe").start();
+    }
+
+    /** One line per unconfirmed row, up to a cap: what it is and why it would not open. */
+    private static void unconfirmed(Context c, MediaItem m, String why) {
+        if (UNCONFIRMED_LOGGED >= 20) return;
+        UNCONFIRMED_LOGGED++;
+        MemoriaLog.log("media", "could not check: id=" + m.id
+                + " name=" + (m.name == null ? "(none)" : m.name)
+                + " mime=" + (m.mime == null ? "(none)" : m.mime)
+                + " size=" + m.size
+                + " path=" + (m.path == null ? "(none)" : m.path)
+                + " | " + Volumes.words(c, m.path)
+                + " | " + why);
     }
 
     private static void confirm(MediaItem m) {
