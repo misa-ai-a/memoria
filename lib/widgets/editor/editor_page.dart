@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:aves/model/entry/entry.dart';
+import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
@@ -143,19 +144,39 @@ class _EditorPageState extends State<EditorPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(entry.bestTitle ?? '', overflow: TextOverflow.ellipsis),
+        title: Text(
+          entry.bestTitle ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).appBarTheme.titleTextStyle?.copyWith(fontSize: 18),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.only(top: RefraSpacing.large),
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
-            child: Card(
+            child: Material(
+              color: theme.colorScheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(RefraRadii.extraLarge),
               child: Padding(
                 padding: const EdgeInsets.all(RefraSpacing.medium),
                 child: Row(
                   children: [
-                    Icon(entry.isVideo ? Icons.videocam_outlined : Icons.image_outlined, color: theme.colorScheme.primary),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(RefraRadii.medium),
+                      child: SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: entry.isVideo
+                            ? Icon(Icons.videocam_outlined, color: theme.colorScheme.primary)
+                            : Image(
+                                image: entry.getThumbnail(extent: 112),
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stack) => Icon(Icons.image_outlined, color: theme.colorScheme.primary),
+                              ),
+                      ),
+                    ),
                     const SizedBox(width: RefraSpacing.medium),
                     Expanded(
                       child: Column(
@@ -180,7 +201,6 @@ class _EditorPageState extends State<EditorPage> {
             children: [
               ListTile(
                 title: const Text('Target size'),
-                subtitle: Text(_formatSize(_targetBytes)),
                 trailing: DropdownButton<int>(
                   value: _targetBytes,
                   underline: const SizedBox.shrink(),

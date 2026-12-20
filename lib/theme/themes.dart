@@ -218,7 +218,10 @@ class Themes {
     final textTheme = _lightThemeTypo;
     return _baseTheme(colors, deviceInitialized).copyWith(
       // TYPOGRAPHY & ICONOGRAPHY
-      textTheme: textTheme,
+      // Explicit generic family: some vendor ROMs fall back to a serif face when a
+      // named family (Roboto) is missing, which makes the whole app look untouched.
+      textTheme: textTheme.apply(fontFamily: 'sans-serif'),
+      primaryTextTheme: textTheme.apply(fontFamily: 'sans-serif'),
       // COMPONENT THEMES
       appBarTheme: AppBarTheme(
         backgroundColor: _schemeFirstLayer(colors),
