@@ -9,7 +9,9 @@
 // buttons.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/model/entry/extensions/props.dart';
@@ -281,7 +283,16 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     final entry = widget.entry;
     final theme = Theme.of(context);
-    return Scaffold(
+    // The editor is pushed on the root navigator from the viewer, which does not
+    // carry the app's localizations with it: without this the AppBar throws
+    // "No MaterialLocalizations found" and the screen is an error page.
+    return Localizations(
+      locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
+      delegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      child: Scaffold(
       appBar: AppBar(
         leadingWidth: 64,
         leading: Padding(
@@ -408,6 +419,7 @@ class _EditorPageState extends State<EditorPage> {
               positive: true,
             ),
         ],
+      ),
       ),
     );
   }
