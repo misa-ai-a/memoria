@@ -322,14 +322,18 @@ class EditorHandler(
                 if (!extractor.advance()) break
             }
 
-            localMuxer.stop()
-            localMuxer.release()
-            muxer = null
-
             if (written == 0) {
-                result.error("trim-empty", "no samples in range", null)
+                result.error("trim-empty", "no samples between ${startMs}ms and ${endMs}ms (tracks=$trackCount)", null)
                 return
             }
+            try {
+                localMuxer.stop()
+            } catch (e: Exception) {
+                result.error("trim-muxer", "stop failed after $written samples on $trackCount track(s): ${e.message}", null)
+                return
+            }
+            localMuxer.release()
+            muxer = null
 
             val saved = saveVideoToGallery("${name}_trim.mp4", tempFile)
             if (saved == null) {
