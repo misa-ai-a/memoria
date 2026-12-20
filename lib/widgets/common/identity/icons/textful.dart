@@ -102,10 +102,10 @@ class const TrashIcon({
 
   @override
   Widget build(BuildContext context) {
+    // Days remaining is shown once for the whole bin, not repeated on every tile.
     final child = OverlayIcon(
       icon: AIcons.bin,
       iconScale: _scale,
-      text: trashDaysLeft != null ? context.l10n.timeDays(trashDaysLeft!) : null,
     );
 
     final fontSize = context.select<GridThemeData, double>((t) => t.fontSize);
