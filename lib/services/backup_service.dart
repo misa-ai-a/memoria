@@ -35,6 +35,12 @@ class BackupBatchResult {
 
 class BackupService {
   static const _channel = MethodChannel('deckers.thibault.aves/backup');
+  /// The one dataset backup may write to. It is created and owned outside the
+  /// app; the app never creates repos, so a token scoped to this repo is enough
+  /// and a wrong name shows up as a permission error, not as a new repo.
+  static const datasetRepo = 'anuragw088/gallery-backup-private';
+  static const datasetOwner = 'anuragw088';
+
   static const _tokenKey = 'backup.hf.token';
   static const _repoKey = 'backup.hf.repo';
   static const _enabledKey = 'backup.enabled';
@@ -57,17 +63,20 @@ class BackupService {
 
   Future<bool> isConnected() async => (await token()) != null && (await repo()) != null;
 
-  /// Returns the repo the token was accepted for, or null when it was refused.
-  Future<String?> connect(String token) async {
-    final name = await _whoami(token.trim());
+  /// Checks the token belongs to the backup account, then keeps it.
+  Future<ConnectResult> connect(String token) async {
+    final trimmed = token.trim();
+    final name = await _whoami(trimmed);
     if (name == null) {
-      return null;
+      return const ConnectResult(failure: ConnectFailure.refused);
+    }
+    if (name.toLowerCase() != datasetOwner) {
+      return ConnectResult(failure: ConnectFailure.wrongAccount, account: name);
     }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token.trim());
-    final repo = '$name/gallery-backup';
-    await prefs.setString(_repoKey, repo);
-    return repo;
+    await prefs.setString(_tokenKey, trimmed);
+    await prefs.setString(_repoKey, datasetRepo);
+    return const ConnectResult(failure: ConnectFailure.none, account: datasetOwner, repo: datasetRepo);
   }
 
   Future<void> disconnect() async {
@@ -148,6 +157,16 @@ class BackupService {
   }
 }
 
+enum ConnectFailure { none, refused, wrongAccount, unavailable }
+
+class ConnectResult {
+  final ConnectFailure failure;
+  final String? account;
+  final String? repo;
+
+  const ConnectResult({required this.failure, this.account, this.repo});
+}
+
 class BackupException implements Exception {
   final String stage;
 
@@ -158,8 +177,10 @@ class BackupException implements Exception {
       case 'not-connected':
         return 'Backup is not connected yet.';
       case 'http-401':
+        return 'Hugging Face refused the token. Connect again with a token for the backup dataset.';
       case 'http-403':
-        return 'Hugging Face refused the token. Connect again with a token that can write to the backup dataset.';
+      case 'http-404':
+        return 'This token cannot write to the backup dataset. Nothing was uploaded.';
       case 'http-429':
         return 'Hugging Face is rate limiting. Backup will try again later.';
       case 'unavailable':

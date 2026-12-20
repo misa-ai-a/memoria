@@ -28,6 +28,7 @@ class _BackupPageState extends State<BackupPage> {
   String? _error;
   bool _enabled = false;
   bool _wifiOnly = true;
+  bool _showReplace = false;
 
   @override
   void initState() {
@@ -66,22 +67,35 @@ class _BackupPageState extends State<BackupPage> {
       _busy = true;
       _error = null;
     });
-    final repo = await _service.connect(token);
+    final result = await _service.connect(token);
     if (!mounted) {
       return;
     }
     setState(() {
       _busy = false;
-      _repo = repo;
-      if (repo == null) {
-        _error = 'Hugging Face did not accept that token. Nothing was saved.';
-      } else {
-        _tokenController.clear();
-        _enabled = true;
+      _repo = result.repo;
+      _tokenController.clear();
+      switch (result.failure) {
+        case ConnectFailure.none:
+          _error = null;
+          _enabled = true;
+          break;
+        case ConnectFailure.refused:
+          _error = 'Hugging Face did not accept that token. Nothing was saved.';
+          break;
+        case ConnectFailure.wrongAccount:
+          _error = 'That token belongs to ${result.account}, not ${BackupService.datasetOwner}. Nothing was saved, so nothing is written into another account.';
+          break;
+        case ConnectFailure.unavailable:
+          _error = 'Backup is not available in this build.';
+          break;
       }
     });
-    if (repo != null) {
+    if (result.failure == ConnectFailure.none) {
       await _service.setEnabled(true);
+      if (mounted) {
+        setState(() => _showReplace = false);
+      }
     }
   }
 
@@ -112,7 +126,7 @@ class _BackupPageState extends State<BackupPage> {
 
   Widget _buildConnect() {
     return RefraSection(
-      title: 'CONNECT',
+      title: _showReplace ? 'REPLACE TOKEN' : 'CONNECT',
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal, vertical: RefraSpacing.small),
@@ -147,6 +161,13 @@ class _BackupPageState extends State<BackupPage> {
               if (_error != null) ...[
                 const SizedBox(height: RefraSpacing.small),
                 Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+              if (_showReplace) ...[
+                const SizedBox(height: RefraSpacing.small),
+                TextButton(
+                  onPressed: _busy ? null : () => setState(() => _showReplace = false),
+                  child: const Text('Cancel'),
+                ),
               ],
             ],
           ),
@@ -188,9 +209,17 @@ class _BackupPageState extends State<BackupPage> {
           ),
         ),
         RefraRow(
+          icon: Icons.vpn_key_outlined,
+          title: 'Replace token',
+          summary: 'Use a new token without losing what is already backed up.',
+          onTap: () async {
+            setState(() => _showReplace = true);
+          },
+        ),
+        RefraRow(
           icon: Icons.link_off,
           title: 'Disconnect',
-          summary: 'Forget the token on this phone.',
+          summary: 'Forget the token on this phone. Nothing is deleted from Hugging Face.',
           onTap: _disconnect,
         ),
       ],
@@ -204,7 +233,7 @@ class _BackupPageState extends State<BackupPage> {
       body: ListView(
         padding: const EdgeInsets.only(top: RefraSpacing.large),
         children: [
-          if (_repo == null) _buildConnect() else _buildConnected(),
+          if (_repo == null) _buildConnect() else if (_showReplace) _buildConnect() else _buildConnected(),
           RefraSection(
             title: 'ABOUT',
             children: [
