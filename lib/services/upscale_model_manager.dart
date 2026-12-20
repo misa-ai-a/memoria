@@ -3,9 +3,11 @@
 // Model manager for on-device upscaling.
 //
 // No model ships inside the APK. The catalogue below is what the app offers; the
-// user downloads, deletes and chooses the active model from settings. Plain
-// upscaling (high quality resampling) always works, with no model and no
-// network, so upscaling is never gated on a download.
+// user downloads, deletes and chooses the active model from settings.
+//
+// Upscaling is AI only: with no model installed, the upscale action tells the
+// user a model is needed and sends them to the model section in settings. There
+// is no silent non-AI fallback that would pretend to upscale.
 
 import 'dart:async';
 import 'dart:convert';
@@ -65,7 +67,7 @@ const List<UpscaleModel> upscaleCatalogue = [
 ];
 
 enum UpscaleModelStatus {
-  /// Not downloaded. Upscaling falls back to resampling.
+  /// Not downloaded. The upscale action redirects to the model section.
   notDownloaded,
   downloading,
   installed,
@@ -100,7 +102,7 @@ class UpscaleModelManager {
   Stream<Map<String, UpscaleModelState>> get states => _states.stream;
   Map<String, UpscaleModelState> get state => Map.unmodifiable(_state);
 
-  /// Id of the model the user chose, or null for the resampling fallback.
+  /// Id of the model the user chose, or null when none is chosen.
   String? _activeId;
   String? get activeId => _activeId;
 
@@ -117,8 +119,8 @@ class UpscaleModelManager {
     return null;
   }
 
-  /// True when upscaling runs on a downloaded model rather than resampling.
-  bool get usesModel => activeModel != null && (_state[_activeId]?.installed ?? false);
+  /// True when upscaling can run: a model is chosen and installed.
+  bool get hasUsableModel => activeModel != null && (_state[_activeId]?.installed ?? false);
 
   Future<Directory> _modelDir() async {
     final base = await getApplicationSupportDirectory();
@@ -159,7 +161,8 @@ class UpscaleModelManager {
     final record = await _readRecord();
     _activeId = record?.activeId;
     if (_activeId != null && !(_state[_activeId]?.installed ?? false)) {
-      // The chosen model is gone: fall back to resampling rather than a broken state.
+      // The chosen model is gone: clear the choice so the upscale action asks
+      // for a model instead of failing later.
       _activeId = null;
       await _writeRecord();
     }
@@ -229,7 +232,7 @@ class UpscaleModelManager {
     }
   }
 
-  /// Removes a downloaded model. The resampling fallback keeps working.
+  /// Removes a downloaded model. Upscaling then asks for a model again.
   Future<void> delete(UpscaleModel model) async {
     final file = await fileFor(model);
     if (await file.exists()) {
@@ -242,7 +245,7 @@ class UpscaleModelManager {
     _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.notDownloaded));
   }
 
-  /// Chooses the model used for upscaling, or null for the resampling fallback.
+  /// Chooses the model used for upscaling, or null to clear the choice.
   Future<void> setActive(String? modelId) async {
     if (modelId != null && !(_state[modelId]?.installed ?? false)) {
       return;
