@@ -62,7 +62,7 @@ android {
 
     defaultConfig {
         applicationId = packageName
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 24) // onnxruntime-android 1.23 needs API 24; the floor we support is Android 9
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -223,7 +223,9 @@ repositories {
 dependencies {
     // ONNX Runtime for AI upscaling in the editor. Pinned to a build whose
     // manifest needs neither INTERNET nor a telemetry provider.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // 1.23.2 matches the runtime that loads the ORT-format model we ship a link to;
+    // 1.20 rejected it with ORT_INVALID_PROTOBUF. Declares no permissions; minSdk 24.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
 
     // cf https://developer.android.com/studio/write/java8-support#library-desugaring
     coreLibraryDesugaring(libs.android.desugarJdkLibs)
