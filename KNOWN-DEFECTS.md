@@ -51,3 +51,22 @@ The fix is in 1.20.8: `Volumes` names the volume of each file, `CardStore` reach
 the folder picker (`ACTION_OPEN_DOCUMENT_TREE` with a persisted grant) and deletes through
 `DocumentsContract.deleteDocument`, and no copy is paid before the delete is known to be possible.
 The probe in the delete log now tests the volume the item is actually on, not the convenient one.
+
+## 3. Emptying the Trash runs on the drawing thread, one item at a time, with no count and no stop
+
+**What happens.** `TrashActivity.confirmDeleteSelected()` loops over the selected entries inside the
+dialog's click listener, calling `TrashStore.deleteForever()` for each on the UI thread. The same
+screen calls `TrashStore.purge()` from `refresh()`, also on the UI thread, and purge removes every
+expired entry. This is the exact defect the delete job was built to fix - a loop of file work on the
+drawing thread, no numbers, no way to stop - still present in the one screen whose job is removal.
+On a phone with a few hundred trashed videos it will freeze, and a freeze during a permanent delete
+looks exactly like a crash.
+
+**Why it is not fixed yet.** It is the Trash screen, not the gallery, and the delete job it should
+reuse already exists (`DeleteJob` / `JobSheet`), so the work is small; it simply has not been the
+bug he reported.
+
+**What the fix looks like.** A `PurgeJob` with the same shape as `DeleteJob`: its own thread, the
+shared sheet with "N of M" and Stop, a per-item log line, an honest end line ("12 removed for good,
+stopped - 4 still in Trash"), and the list reloaded when it ends. `purge()` moves behind the same
+job and out of `refresh()`.
