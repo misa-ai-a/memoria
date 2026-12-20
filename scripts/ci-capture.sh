@@ -258,3 +258,19 @@ sleep 15
 shot 17-video-trimmed-short
 adb shell content query --uri content://media/external/video/media --projection _display_name,_size,duration,relative_path > media-videos.txt 2>&1 || true
 tail -8 media-videos.txt || true
+
+# Settings, so the Cloud backup entry can be seen and then opened.
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap $((W * 73 / 1000)) $((H * 68 / 1000))
+sleep 4
+adb shell input tap $((W * 413 / 1000)) $((H * 140 / 1000))
+sleep 6
+shot 18-settings
+adb shell input swipe $((W * 500 / 1000)) $((H * 820 / 1000)) $((W * 500 / 1000)) $((H * 180 / 1000)) 400
+sleep 2
+adb shell input swipe $((W * 500 / 1000)) $((H * 820 / 1000)) $((W * 500 / 1000)) $((H * 180 / 1000)) 400
+sleep 3
+shot 19-settings-bottom
