@@ -227,14 +227,23 @@ shot 10-album
 shot 10-filter-chips
 
 # Video editor, last so its navigation cannot disturb the flows above.
-# The first tile is the sample video; a video's Edit lives in the overflow menu.
+# Upscaling just wrote a new PNG, so the newest tile is no longer the sample
+# video: switch to the Videos tab first so the only tile is the video.
 adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
 sleep 5
+adb shell input tap $((W * 373 / 1000)) $((H * 862 / 1000))
+sleep 6
+shot 13-video-grid
 adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
-shot 13-video-viewer
+shot 13b-video-viewer
 adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
 sleep 3
 tap_by_needle "edit" 1 || true
 sleep 8
 shot 14-video-editor
+# Trim: tap the "Save trimmed copy" row under the range slider.
+adb shell input tap $((W * 500 / 1000)) $((H * 480 / 1000))
+sleep 15
+shot 15-video-trimmed
+adb shell content query --uri content://media/external/video/media --projection _display_name,_size,duration,relative_path 2>&1 | tail -6 | tee /tmp/trim-media.txt
