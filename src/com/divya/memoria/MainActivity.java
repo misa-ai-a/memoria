@@ -298,6 +298,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 ui.post(new Runnable() {
                     public void run() {
                         items = list;
+                        pruneSelection();
                         loaded = true;
                         refreshViews();
                         updateDiag();
@@ -1896,6 +1897,25 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             Ui.toast(this, "Select photos first");
         }
         return null;
+    }
+
+    /**
+     * A selection key that no longer matches a photo is dropped, and he is told once. Without this
+     * a key left over from another view or from a photo that has since gone sits in the set and
+     * every action silently acts on fewer items than he selected.
+     */
+    private void pruneSelection() {
+        if (selected.isEmpty()) return;
+        java.util.Set<String> live = new java.util.HashSet<String>();
+        for (MediaItem m : items) live.add(m.key());
+        int before = selected.size();
+        selected.retainAll(live);
+        int gone = before - selected.size();
+        if (gone <= 0) return;
+        if (selected.isEmpty()) selectionMode = false;
+        Ui.toast(this, gone + (gone == 1 ? " selected photo is" : " selected photos are") + " no longer here");
+        updateSelectionUi();
+        if (adapter != null) adapter.refresh();
     }
 
     private List<MediaItem> selectedItems() {

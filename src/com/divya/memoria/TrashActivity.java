@@ -184,12 +184,7 @@ public class TrashActivity extends BaseActivity {
         restoreOne.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
         restoreOne.setMinHeight(Ui.dp(this, 48));
         restoreOne.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                boolean ok = TrashStore.restore(TrashActivity.this, e);
-                MediaRepo.NEEDS_RELOAD = true;
-                refresh();
-                snack(ok ? "Put back where it was" : "Could not put this one back");
-            }
+            public void onClick(View v) { restoreThrough(one(e)); }
         });
         col.addView(restoreOne);
         left.setPadding(0, Ui.dp(this, 5), 0, 0);
@@ -263,35 +258,48 @@ public class TrashActivity extends BaseActivity {
     private List<TrashStore.Entry> current() { return TrashStore.list(this); }
 
     private void restoreSelected() {
-        List<TrashStore.Entry> items = current();
-        int ok = 0, failed = 0;
-        for (TrashStore.Entry e : items) {
-            if (!selected.contains(e.id)) continue;
-            if (TrashStore.restore(this, e)) ok++; else failed++;
-        }
+        List<TrashStore.Entry> targets = new ArrayList<TrashStore.Entry>();
+        for (TrashStore.Entry e : current()) if (selected.contains(e.id)) targets.add(e);
         selected.clear();
         selectionMode = false;
-        MediaRepo.NEEDS_RELOAD = true;
-        refresh();
-        snack(ok + (ok == 1 ? " item" : " items") + " put back" + (failed > 0 ? " · " + failed + " could not be" : ""));
+        restoreThrough(targets);
+    }
+
+    private List<TrashStore.Entry> one(TrashStore.Entry e) {
+        List<TrashStore.Entry> list = new ArrayList<TrashStore.Entry>();
+        list.add(e);
+        return list;
+    }
+
+    /**
+     * Every restore copies bytes, so none of them runs on the drawing thread. The sheet counts what
+     * is done, and when it ends the list reloads, so what he sees always matches what is on disk.
+     */
+    private void restoreThrough(List<TrashStore.Entry> targets) {
+        if (targets == null || targets.isEmpty()) { snack("Nothing selected"); return; }
+        if (RestoreJob.busy()) { snack("A restore is still running"); return; }
+        RestoreJob job = new RestoreJob(targets);
+        RestoreJob.onFinished = new Runnable() {
+            public void run() {
+                MediaRepo.NEEDS_RELOAD = true;
+                if (isFinishing()) return;
+                if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
+                refresh();          // the list must agree with the disk when the job ends
+            }
+        };
+        job.start(this);
+        RestoreJob.attach(this);
     }
 
     private void restoreAll() {
-        List<TrashStore.Entry> items = current();
-        int ok = 0, failed = 0;
-        for (TrashStore.Entry e : items) {
-            if (TrashStore.restore(this, e)) ok++; else failed++;
-        }
-        MediaRepo.NEEDS_RELOAD = true;
-        refresh();
-        snack(ok + (ok == 1 ? " item" : " items") + " put back" + (failed > 0 ? " · " + failed + " could not be" : ""));
+        restoreThrough(current());
     }
 
     private void confirmDeleteSelected() {
         final List<TrashStore.Entry> items = current();
         final List<TrashStore.Entry> targets = new ArrayList<TrashStore.Entry>();
         for (TrashStore.Entry e : items) if (selected.contains(e.id)) targets.add(e);
-        if (targets.isEmpty()) return;
+        if (targets.isEmpty()) { snack("Nothing selected"); return; }
         new AlertDialog.Builder(this)
                 .setTitle("Delete permanently?")
                 .setMessage(Ui.count(targets.size(), "item", "items") + " will be gone for good. This cannot be undone.")
