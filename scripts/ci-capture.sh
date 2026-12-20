@@ -112,10 +112,12 @@ echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
 adb push /tmp/realesrgan.ort /data/local/tmp/realesrgan.ort > /dev/null
 printf '{"activeId":"realesrgan_x4v3"}' > /tmp/upscale-record.json
 adb push /tmp/upscale-record.json /data/local/tmp/upscale-record.json > /dev/null
-adb shell "run-as $PKG mkdir -p files/upscale_models"
-adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/upscale_models/realesrgan_x4v3.onnx"
-adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/upscale_models/upscale_models.json"
-adb shell "run-as $PKG ls -l files/upscale_models" || true
+# The manager reads getApplicationSupportDirectory()/models, which is files/models
+# on Android - not files/upscale_models, where earlier runs put it.
+adb shell "run-as $PKG mkdir -p files/models"
+adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/models/realesrgan_x4v3.onnx"
+adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/models/upscale_models.json"
+adb shell "run-as $PKG ls -l files/models" || true
 adb logcat -c
 # The editor is a Flutter surface with no text nodes in the accessibility dump, so the
 # row cannot be found by label: tap the Upscale row by its measured position instead

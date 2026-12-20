@@ -30,6 +30,9 @@ import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
 import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/widgets/editor/editor_page.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
@@ -255,8 +258,20 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
         }
       case .edit:
         // The fork's own editor, instead of handing the file to another app.
+        // The route carries the app's localizations with it: the editor's own
+        // context then has them, so its dialogs and snack bars work too.
+        final locale = Localizations.maybeLocaleOf(context) ?? const Locale('en');
         unawaited(Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => EditorPage(entry: targetEntry)),
+          MaterialPageRoute(
+            builder: (_) => Localizations(
+              locale: locale,
+              delegates: const [
+                ...AppLocalizations.localizationsDelegates,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              child: EditorPage(entry: targetEntry),
+            ),
+          ),
         ));
       case .open:
         appService.open(targetEntry.uri, targetEntry.mimeTypeAnySubtype, forceChooser: true).then((success) {
