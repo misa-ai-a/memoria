@@ -60,6 +60,7 @@ public class DeleteJob {
         final Context app = any.getApplicationContext();
         ctx = app;
         CURRENT = this;
+        MemoriaLog.log("delete", "start: " + total + " items, canDelete=" + TrashStore.canDelete(app));
         new Thread(new Runnable() {
             public void run() {
                 for (int i = 0; i < items.size(); i++) {
@@ -69,9 +70,17 @@ public class DeleteJob {
                     boolean ok = false;
                     try { ok = TrashStore.moveToTrash(app, m); } catch (Throwable t) { ok = false; }
                     if (ok) done++; else failed++;
+                    // one line per item, written as it happens, so a run that is stopped or killed
+                    // still says what it managed and what refused
+                    MemoriaLog.log("delete", (i + 1) + "/" + total + (ok ? " ok " : " FAILED ")
+                            + (m.uri == null ? "no-uri" : m.uri.toString())
+                            + " id=" + m.id + " rows=" + TrashStore.lastRows
+                            + " stillThere=" + TrashStore.lastStillThere);
                     ui.post(new Runnable() { public void run() { refresh(); } });
                 }
                 running = false;
+                MemoriaLog.log("delete", "end: " + done + " ok, " + failed + " failed"
+                        + (stopping ? ", stopped by him" : ", ran to the end"));
                 ui.post(new Runnable() {
                     public void run() {
                         dismiss();

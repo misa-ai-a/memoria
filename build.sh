@@ -35,20 +35,32 @@ $BT/zipalign -f -p 4 build/withdex.apk build/aligned.apk
 #   KEYSTORE_PASS  its store password
 #   KEY_ALIAS      the key alias inside it
 #   KEY_PASS       optional; the key password, when it differs from the store password
-: "${KEYSTORE_PATH:?set KEYSTORE_PATH to the signing keystore, outside this tree}"
-: "${KEYSTORE_PASS:?set KEYSTORE_PASS to the store password}"
-: "${KEY_ALIAS:?set KEY_ALIAS to the key alias}"
-KPASS=${KEY_PASS:-$KEYSTORE_PASS}
-export KPASS
-[ -f "$KEYSTORE_PATH" ] || { echo "SMOKE FAIL: no keystore at $KEYSTORE_PATH"; exit 1; }
-$BT/apksigner sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" \
-  --ks-pass env:KEYSTORE_PASS --key-pass env:KPASS \
-  --out build/Memoria-${VNAME:-1.0.0}.apk build/aligned.apk
+# With no keystore in the environment the build is unsigned, which is what CI does until the
+# key is deliberately moved there. A machine that has the key gets a signed build, as before.
+SIGNED=1
+if [ -z "${KEYSTORE_PATH:-}" ]; then
+  SIGNED=0
+  echo "no KEYSTORE_PATH set: building UNSIGNED"
+else
+  : "${KEYSTORE_PASS:?set KEYSTORE_PASS to the store password}"
+  : "${KEY_ALIAS:?set KEY_ALIAS to the key alias}"
+  KPASS=${KEY_PASS:-$KEYSTORE_PASS}
+  export KPASS
+  [ -f "$KEYSTORE_PATH" ] || { echo "SMOKE FAIL: no keystore at $KEYSTORE_PATH"; exit 1; }
+  $BT/apksigner sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" \
+    --ks-pass env:KEYSTORE_PASS --key-pass env:KPASS \
+    --out build/Memoria-${VNAME:-1.0.0}.apk build/aligned.apk
+fi
+if [ "$SIGNED" = "0" ]; then
+  cp build/aligned.apk build/Memoria-${VNAME:-1.0.0}.apk
+fi
 
 # ---- smoke test: signature, version match, twin integrity. Any failure stops the build. ----
 APK=build/Memoria-${VNAME:-1.0.0}.apk
-if ! $BT/apksigner verify "$APK" > /tmp/verify.log 2>&1; then
-  echo "SMOKE FAIL: apk signature does not verify"; cat /tmp/verify.log; exit 1
+if [ "$SIGNED" = "1" ]; then
+  if ! $BT/apksigner verify "$APK" > /tmp/verify.log 2>&1; then
+    echo "SMOKE FAIL: apk signature does not verify"; cat /tmp/verify.log; exit 1
+  fi
 fi
 $BT/aapt dump badging "$APK" > /tmp/badging.txt 2>/dev/null || { echo "SMOKE FAIL: aapt cannot read the apk"; exit 1; }
 BADGE_CODE=$(grep -o "versionCode='[0-9]*'" /tmp/badging.txt | head -1 | cut -d"'" -f2)

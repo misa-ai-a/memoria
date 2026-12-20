@@ -47,6 +47,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private static final int REQ_PERM = 101;
     private static final int REQ_DELETE = 102;
     private static final int REQ_VIEW = 103;
+    private static final int REQ_WRITE = 104;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private List<MediaItem> items = new ArrayList<MediaItem>();
@@ -55,6 +56,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private final java.util.List<Object[]> createTiles = new java.util.ArrayList<Object[]>();
     private String createTileKey = null;
     private boolean selectionMode = false;
+    /** held while the write permission is asked for, so the delete he started still happens */
+    private List<MediaItem> pendingDelete = null;
     private int tab = 0;
     private Long albumFilter = null;
     private String query = "";
@@ -176,6 +179,17 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         if (req == REQ_PERM) {
             if (hasPermission()) loadMedia();
             else showPermissionCard();
+        }
+        if (req == REQ_WRITE) {
+            // the delete he started continues by itself when the answer is yes, and says why when it is no
+            List<MediaItem> waiting = pendingDelete;
+            pendingDelete = null;
+            boolean granted = res != null && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted) {
+                Ui.toast(this, "Without that permission the app cannot remove a photo. Nothing was deleted.");
+                return;
+            }
+            if (waiting != null && !waiting.isEmpty()) doDelete(waiting);
         }
     }
 
@@ -1707,8 +1721,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
             });
             addSheetRow(list, "Make a collage", new Runnable() {
                 public void run() {
-                    List<MediaItem> chosen = selectedItems();
-                    if (chosen.isEmpty()) return;
+                    List<MediaItem> chosen = selectionOrExplain();
+                    if (chosen == null) return;
                     CollageActivity.ITEMS = chosen;
                     sheetDismiss.run();
                     startActivity(new Intent(MainActivity.this, CollageActivity.class));
@@ -1717,8 +1731,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         }
         addSheetRow(list, single ? "Compress" : "Compress", new Runnable() {
             public void run() {
-                List<MediaItem> chosen = selectedItems();
-                if (chosen.isEmpty()) return;
+                List<MediaItem> chosen = selectionOrExplain();
+                if (chosen == null) return;
                 CompressActivity.ITEMS = chosen;
                 sheetDismiss.run();
                 startActivity(new Intent(MainActivity.this, CompressActivity.class));
@@ -1868,6 +1882,22 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         adapter.refresh();
     }
 
+    /**
+     * The selected photos, or null after saying why there are none. A tap that does nothing and
+     * says nothing is indistinguishable from a broken app, so nothing here returns in silence.
+     */
+    private List<MediaItem> selectionOrExplain() {
+        List<MediaItem> sel = selectedItems();
+        if (!sel.isEmpty()) return sel;
+        if (!selected.isEmpty()) {
+            // he did select something, it is just not in the list he is looking at now
+            Ui.toast(this, "Those photos are not in this view. Go back to Photos and select them there.");
+        } else {
+            Ui.toast(this, "Select photos first");
+        }
+        return null;
+    }
+
     private List<MediaItem> selectedItems() {
         List<MediaItem> out = new ArrayList<MediaItem>();
         for (MediaItem m : shownItems()) if (selected.contains(m.key())) out.add(m);
@@ -1875,8 +1905,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     private void moveToVault() {
-        final List<MediaItem> sel = selectedItems();
-        if (sel.isEmpty()) return;
+        final List<MediaItem> sel = selectionOrExplain();
+        if (sel == null) return;
         if (!VaultStore.hasPin(this)) {
             startActivity(new Intent(this, VaultActivity.class));
             Ui.toast(this, "Set a vault PIN first, then select photos again");
@@ -1953,8 +1983,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     private void shareSelected() {
-        List<MediaItem> sel = selectedItems();
-        if (sel.isEmpty()) return;
+        List<MediaItem> sel = selectionOrExplain();
+        if (sel == null) return;
         ArrayList<Uri> uris = new ArrayList<Uri>();
         boolean anyVideo = false;
         for (MediaItem m : sel) { uris.add(m.uri); if (m.video) anyVideo = true; }
@@ -1973,8 +2003,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     private void favSelected() {
-        List<MediaItem> sel = selectedItems();
-        if (sel.isEmpty()) return;
+        List<MediaItem> sel = selectionOrExplain();
+        if (sel == null) return;
         boolean allFav = true;
         for (MediaItem m : sel) if (!MediaRepo.FAVS.contains(m.key())) allFav = false;
         for (MediaItem m : sel) {
@@ -1988,8 +2018,16 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     private void deleteSelected() {
-        final List<MediaItem> sel = selectedItems();
-        if (sel.isEmpty()) return;
+        final List<MediaItem> sel = selectionOrExplain();
+        if (sel == null) return;
+        // removing a photo needs the write permission, not just the read one the app checks to
+        // browse. Ask for it here, with a reason, instead of failing item by item later.
+        if (!TrashStore.canDelete(this)) {
+            pendingDelete = sel;
+            Ui.toast(this, "Memoria needs permission to remove photos, not only to show them");
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE);
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Delete " + sel.size() + (sel.size() == 1 ? " item?" : " items?"))
                 .setMessage("They go to Trash and can be put back for 30 days.")

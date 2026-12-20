@@ -117,6 +117,22 @@ public class TrashStore {
     }
 
     /** Copies the item into the bin, then removes the original. Returns true when the copy is safe. */
+    /** What the last delete attempt actually saw, so the log can say why it failed. */
+    public static volatile int lastRows = 0;
+    public static volatile boolean lastStillThere = false;
+
+    /** Can this app remove a photo from the gallery on this phone? */
+    public static boolean canDelete(Context c) {
+        if (c == null) return false;
+        if (android.os.Build.VERSION.SDK_INT >= 29) return true;   // MediaStore handles its own consent
+        try {
+            return c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static boolean moveToTrash(Context c, MediaItem m) {
         if (m == null || m.uri == null) return false;
         String id = "t" + System.currentTimeMillis() + "_" + Math.abs(m.uri.hashCode());
@@ -169,6 +185,8 @@ public class TrashStore {
     public static boolean deleteFile(Context c, MediaItem m) {
         String path = m.path;
         int rows = 0;
+        lastRows = 0;
+        lastStillThere = false;
 
         if (m.uri != null) {
             try { rows += c.getContentResolver().delete(m.uri, null, null); } catch (Throwable ignored) { }
@@ -192,7 +210,9 @@ public class TrashStore {
             } catch (Throwable ignored) { }
         }
 
-        if (stillThere(c, m, path)) return false;
+        lastRows = rows;
+        lastStillThere = stillThere(c, m, path);
+        if (lastStillThere) return false;
         // nothing was left to check and nothing reported deleted: do not claim it worked
         if (rows == 0 && m.uri == null && path == null) return false;
         return true;
