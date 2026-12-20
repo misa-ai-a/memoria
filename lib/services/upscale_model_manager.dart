@@ -49,15 +49,13 @@ class UpscaleModel {
   });
 }
 
-const List<UpscaleModel> upscaleCatalogue = [
+final List<UpscaleModel> upscaleCatalogue = [
   UpscaleModel(
     id: 'realesrgan_x4v3',
     title: 'RealESRGAN x4v3',
     description: 'Fast, small, works on phones with 3 GB of RAM or more.',
-    url: Uri(
-      scheme: 'https',
-      host: 'huggingface.co',
-      path: '/T8RIN/imagetoolbox-models/resolve/main/onnx/enhance/upscale/RealESRGAN-x4v3.ort',
+    url: Uri.parse(
+      'https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/onnx/enhance/upscale/RealESRGAN-x4v3.ort',
     ),
     byteSize: 2621440,
     sha256: '8dbd9c316f436c6e1d35a11ed29dbea0ce8f5b5b3ef082c9358ec93603a0398b',
