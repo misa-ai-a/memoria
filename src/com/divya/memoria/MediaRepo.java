@@ -45,8 +45,6 @@ public class MediaRepo {
     /** remembered across reloads, so a large library is opened once and not on every load */
     private static final java.util.Set<String> CONFIRMED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
-    private static final java.util.Set<String> REJECTED =
-            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
     /** rows waiting for an open test, filled in on their own thread after the grid is up */
     private static final java.util.List<MediaItem> PENDING =
             java.util.Collections.synchronizedList(new java.util.ArrayList<MediaItem>());
@@ -88,6 +86,12 @@ public class MediaRepo {
         });
         ALL.clear();
         ALL.addAll(out);
+        // the arithmetic, in one line: what the query returned, what is listed, and what each skip was
+        int rows = out.size() + SKIPPED_EMPTY + SKIPPED_UNCONFIRMED + SKIPPED_NO_PATH + SKIPPED_ABSENT;
+        MemoriaLog.log("media", "load: rows=" + rows + " listed=" + out.size()
+                + " unopenable=" + SKIPPED_UNCONFIRMED + " empty=" + SKIPPED_EMPTY
+                + " no-path=" + SKIPPED_NO_PATH + " absent=" + SKIPPED_ABSENT
+                + " on-card=" + SKIPPED_UNCONFIRMED_CARD);
         // anything the budget did not reach is checked on its own thread, so the next load is right
         if (!PENDING.isEmpty()) finishProbing(c);
         saveSeen(c);
@@ -200,7 +204,6 @@ public class MediaRepo {
      */
     private static boolean present(Context c, MediaItem m) {
         if (CONFIRMED.contains(m.key())) return true;
-        if (REJECTED.contains(m.key())) { SKIPPED_ABSENT++; return false; }
 
         // cheap first: a file that reports bytes needs no opening
         if (m.path != null && m.path.length() > 0) {
@@ -227,23 +230,10 @@ public class MediaRepo {
             return false;
         }
 
-        // could not open it. Absent, or refused - and those are different answers.
-        if (m.path != null && m.path.length() > 0) {
-            try {
-                java.io.File f = new java.io.File(m.path);
-                java.io.File parent = f.getParentFile();
-                boolean listable = parent != null && parent.exists() && parent.canRead();
-                boolean there = f.exists();
-                if (listable && !there) {
-                    SKIPPED_ABSENT++;
-                    reject(m);
-                    dropped(m, "the file is not there and its folder is listable");
-                    return false;
-                }
-            } catch (Throwable ignored) { }
-        }
-        // the provider would not open it and the path will not prove it gone: shown, counted, and
-        // logged with the provider's own reason, because "could not be checked" is not an answer
+        // The provider would not open it. Whether the path stats as present or absent, that is the
+        // same fact from the app's side - the phone will not give us this file - and on a modern
+        // phone the stat itself is not trustworthy enough to split the two. One class, shown and
+        // counted, never dropped: hiding is worse than a ghost, and a ghost can be deleted.
         SKIPPED_UNCONFIRMED++;
         if (m.path != null && Volumes.isRemovable(c, m.path)) SKIPPED_UNCONFIRMED_CARD++;
         m.unconfirmed = true;
@@ -279,10 +269,9 @@ public class MediaRepo {
             public void run() {
                 int since = 0;
                 for (MediaItem m : rest) {
-                    if (CONFIRMED.contains(m.key()) || REJECTED.contains(m.key())) continue;
+                    if (CONFIRMED.contains(m.key())) continue;
                     int probe = openProbe(c, m);
                     if (probe >= 0) confirm(m);
-                    else reject(m);
                     // saved as it goes: a killed app keeps what it had already proved
                     if (++since >= 200) { since = 0; saveSeen(c); }
                 }
@@ -354,10 +343,6 @@ public class MediaRepo {
         }
     }
 
-    private static void reject(MediaItem m) {
-        if (REJECTED.size() > 20000) REJECTED.clear();
-        REJECTED.add(m.key());
-    }
 
     /**
      * Records what was dropped and why, one log line per row up to a cap, so his phone can say what
