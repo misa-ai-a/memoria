@@ -41,6 +41,7 @@ class _EditorPageState extends State<EditorPage> {
   CompressResult? _lastResult;
   UpscaleResult? _lastUpscale;
   TrimResult? _lastTrim;
+  int? _lastTrimRequestedMs;
   RangeValues? _trimRange;
   String? _error;
 
@@ -79,7 +80,10 @@ class _EditorPageState extends State<EditorPage> {
       if (!mounted) {
         return;
       }
-      setState(() => _lastTrim = result);
+      setState(() {
+        _lastTrim = result;
+        _lastTrimRequestedMs = range.start.round();
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Saved ${_formatSize(result.bytes)} to Pictures/Aves')),
       );
@@ -510,14 +514,22 @@ class _EditorPageState extends State<EditorPage> {
             ),
             const SizedBox(height: RefraSpacing.small),
           ],
-          if (_lastTrim != null)
+          if (_lastTrim != null) ...[
             _resultCard(
               title: 'Trimmed copy saved',
-              detail:
-                  '${_formatDuration(_lastTrim!.durationMs)} · ${_formatSize(_lastTrim!.bytes)} · from ${_formatDuration(_lastTrim!.startMs)} to ${_formatDuration(_lastTrim!.endMs)}',
+              detail: '${_formatDuration(_lastTrim!.durationMs)} · ${_formatSize(_lastTrim!.bytes)} · starts at ${_formatDuration(_lastTrim!.startMs)}',
               path: 'Pictures/Aves',
               positive: true,
             ),
+            if (_lastTrimRequestedMs != null && _lastTrim!.startMs + 300 < _lastTrimRequestedMs!)
+              Padding(
+                padding: const EdgeInsets.only(top: RefraSpacing.small, left: RefraSpacing.screenHorizontal, right: RefraSpacing.screenHorizontal),
+                child: Text(
+                  'Starts at ${_formatDuration(_lastTrim!.startMs)}. Lossless cuts start at the nearest point the video can be cut cleanly, so the copy can be a little longer than the range you picked.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
+          ],
           if (_lastUpscale != null)
             _resultCard(
               title: 'Upscaled copy saved',
