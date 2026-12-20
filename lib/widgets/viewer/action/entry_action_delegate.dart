@@ -30,8 +30,6 @@ import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
 import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-
 import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/widgets/editor/editor_page.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
