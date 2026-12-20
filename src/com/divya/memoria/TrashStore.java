@@ -124,6 +124,10 @@ public class TrashStore {
     public static volatile int lastOpWrite = -1;
     /** True when the last attempt was refused while the permission looked granted: the phone is blocking it. */
     public static volatile boolean lastBlocked = false;
+    /** what the last attempt did, field by field, so the log can be read without guessing */
+    public static volatile String lastPath = "";
+    public static volatile boolean lastFileDelete = false;
+    public static volatile String lastError = "";
 
     /** Can this app remove a photo from the gallery on this phone? */
     public static boolean canDelete(Context c) {
@@ -142,6 +146,9 @@ public class TrashStore {
         lastRows = 0;
         lastStillThere = false;
         lastBlocked = false;
+        lastFileDelete = false;
+        lastPath = "";
+        lastError = "";
         lastOpWrite = opWrite(c);
         if (m == null || m.uri == null) { lastBlocked = false; return false; }
         String id = "t" + System.currentTimeMillis() + "_" + Math.abs(m.uri.hashCode());
@@ -204,6 +211,48 @@ public class TrashStore {
         }
     }
 
+    /**
+     * One line of facts at the start of a run: whether the app can write at all, and whether it can
+     * write where other apps keep their photos. Reading the failure is not the same as reading the
+     * permission, and this tells the two apart without a second guess.
+     */
+    public static String probe(Context c) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("permission ").append(canDelete(c) ? "granted" : "NOT granted");
+        sb.append(", phone says ").append(opWriteWords(opWrite(c)));
+        try {
+            String st = android.os.Environment.getExternalStorageState();
+            sb.append(", storage ").append("mounted".equals(st) ? "mounted" : st);
+        } catch (Throwable ignored) { }
+        sb.append(", Pictures ").append(probeDir(android.os.Environment
+                .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)));
+        sb.append(", DCIM/Camera ").append(probeDir(new File(android.os.Environment
+                .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM), "Camera")));
+        return sb.toString();
+    }
+
+    /** Plain words, because he may read this line before anyone else does. */
+    public static String opWriteWords(int mode) {
+        if (mode == 0) return "writes allowed";
+        if (mode == 1) return "writes ignored";
+        if (mode == 2) return "writes denied";
+        return "nothing about writes";
+    }
+
+    private static String probeDir(File dir) {
+        if (dir == null || !dir.exists()) return "is not there";
+        File f = new File(dir, ".memoria-probe-" + System.currentTimeMillis());
+        try {
+            java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+            o.write(1);
+            o.close();
+        } catch (Throwable t) {
+            return "cannot create a file (" + t.getClass().getSimpleName() + ")";
+        }
+        boolean gone = f.delete();
+        return gone ? "can create and remove a file" : "can create but not remove";
+    }
+
     public static boolean deleteFile(Context c, MediaItem m) {
         String path = m.path;
         int rows = 0;
@@ -211,22 +260,26 @@ public class TrashStore {
         lastStillThere = false;
 
         if (m.uri != null) {
-            try { rows += c.getContentResolver().delete(m.uri, null, null); } catch (Throwable ignored) { }
+            try { rows += c.getContentResolver().delete(m.uri, null, null); }
+            catch (Throwable t) { lastError += "uri:" + t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : "(" + t.getMessage() + ")") + " "; }
         }
         if (m.id > 0) {
             try {
                 Uri external = MediaStore.Files.getContentUri("external");
                 rows += c.getContentResolver().delete(external,
                         MediaStore.MediaColumns._ID + "=?", new String[]{String.valueOf(m.id)});
-            } catch (Throwable ignored) { }
+            } catch (Throwable t) { lastError += "id:" + t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : "(" + t.getMessage() + ")") + " "; }
         }
 
         if (path == null && m.id > 0) path = pathFor(c, m.id);
+        lastPath = path == null ? "" : path;
         if (path != null) {
             try {
                 File f = new File(path);
-                if (f.exists() && f.delete()) rows++;
-            } catch (Throwable ignored) { }
+                if (f.exists() && f.delete()) { rows++; lastFileDelete = true; }
+            } catch (Throwable t) { lastError += "file:" + t.getClass().getSimpleName() + " "; }
             try {
                 android.media.MediaScannerConnection.scanFile(c, new String[]{path}, null, null);
             } catch (Throwable ignored) { }

@@ -55,6 +55,7 @@ public class DeleteJob {
         ctx = app;
         CURRENT = this;
         MemoriaLog.log("delete", "start: " + total + " items, canDelete=" + TrashStore.canDelete(app));
+        MemoriaLog.log("delete", "probe: " + TrashStore.probe(app));
         new Thread(new Runnable() {
             public void run() {
                 for (int i = 0; i < items.size(); i++) {
@@ -67,12 +68,17 @@ public class DeleteJob {
                     // one line per item, written as it happens, so a run that is stopped or killed
                     // still says what it managed and what refused
                     if (!ok && TrashStore.lastBlocked) blocked = true;
-                    MemoriaLog.log("delete", (i + 1) + "/" + total + (ok ? " ok " : " FAILED ")
-                            + (m.uri == null ? "no-uri" : m.uri.toString())
-                            + " id=" + m.id + " rows=" + TrashStore.lastRows
-                            + " stillThere=" + TrashStore.lastStillThere
-                            + " opWrite=" + TrashStore.lastOpWrite
-                            + (TrashStore.lastBlocked ? " blocked=true" : ""));
+                    MemoriaLog.log("delete", (i + 1) + "/" + total + (ok ? " moved " : " FAILED ")
+                            + (m.name == null ? "(no name)" : m.name)
+                            + " | " + (m.uri == null ? "no uri" : m.uri.toString())
+                            + " | id=" + m.id
+                            + " | rows removed=" + TrashStore.lastRows
+                            + " | still on the phone=" + (TrashStore.lastStillThere ? "yes" : "no")
+                            + " | plain file delete=" + (TrashStore.lastFileDelete ? "worked" : "failed")
+                            + " | phone says " + TrashStore.opWriteWords(TrashStore.lastOpWrite)
+                            + (TrashStore.lastPath.length() > 0 ? " | path=" + TrashStore.lastPath : "")
+                            + (TrashStore.lastError.length() > 0 ? " | error=" + TrashStore.lastError.trim() : "")
+                            + (TrashStore.lastBlocked ? " | the phone is refusing a permitted delete" : ""));
                     ui.post(new Runnable() { public void run() { refresh(); } });
                 }
                 running = false;
