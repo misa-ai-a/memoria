@@ -41,6 +41,17 @@ public class MediaRepo {
     public static volatile int SKIPPED_NO_PATH = 0, SKIPPED_ABSENT = 0, SKIPPED_EMPTY = 0,
             SKIPPED_UNCONFIRMED = 0, CLEANED_ROWS = 0;
     private static int DROPPED_LOGGED = 0;
+    /** remembered across reloads, so a large library is opened once and not on every load */
+    private static final java.util.Set<String> CONFIRMED =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    private static final java.util.Set<String> REJECTED =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    /** rows waiting for an open test, filled in on their own thread after the grid is up */
+    private static final java.util.List<MediaItem> PENDING =
+            java.util.Collections.synchronizedList(new java.util.ArrayList<MediaItem>());
+    /** how many files one load will open before handing the rest to the background */
+    private static final int PROBE_BUDGET = 500;
+    private static int probeBudget = PROBE_BUDGET;
     public static volatile int IMAGE_COUNT = 0, VIDEO_COUNT = 0;
 
     private static Uri imagesUri() {
@@ -58,6 +69,8 @@ public class MediaRepo {
         LAST_ERROR = "";
         SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0; CLEANED_ROWS = 0;
         DROPPED_LOGGED = 0;
+        probeBudget = PROBE_BUDGET;
+        PENDING.clear();
         int before = out.size();
         try { queryImages(c, out); } catch (Throwable t) { LAST_ERROR = "images: " + t.getClass().getSimpleName() + " " + t.getMessage(); }
         IMAGE_COUNT = out.size() - before;
@@ -69,6 +82,8 @@ public class MediaRepo {
         });
         ALL.clear();
         ALL.addAll(out);
+        // anything the budget did not reach is checked on its own thread, so the next load is right
+        if (!PENDING.isEmpty()) finishProbing(c);
         return out;
     }
 
@@ -168,56 +183,106 @@ public class MediaRepo {
     }
 
     /**
-     * Listed only when the file is confirmed to be there. "I could not look" is not "it is fine":
-     * the old version returned true when the row carried no path and when the check itself failed,
-     * which is how rows for files that no longer exist reached the grid and could never be deleted.
+     * Listed only when the file is confirmed to be there - and confirmed by opening it, not by
+     * trusting a size.
+     *
+     * The old version judged by File.length(), which is right on Android 9 and wrong on a modern
+     * phone: under scoped storage a path can stat as zero bytes for a photo that opens perfectly
+     * well. On one phone that hid 2009 real photos. A size of zero is not evidence of anything;
+     * a byte read through the provider is.
      */
     private static boolean present(Context c, MediaItem m) {
+        if (CONFIRMED.contains(m.key())) return true;
+        if (REJECTED.contains(m.key())) { SKIPPED_ABSENT++; return false; }
+
+        // cheap first: a file that reports bytes needs no opening
         if (m.path != null && m.path.length() > 0) {
             try {
                 java.io.File f = new java.io.File(m.path);
-                if (f.exists()) {
-                    if (f.length() <= 0) { SKIPPED_EMPTY++; dropped(m, "the file is empty"); return false; }
-                    return true;
-                }
-                // absent - but absence is only proof when the folder it should be in is right there
-                // and listable. If the volume cannot be read, the photo is shown and marked instead
-                // of hidden: a hidden real photo is worse than a visible ghost.
+                if (f.exists() && f.length() > 0) { confirm(m); return true; }
+            } catch (Throwable ignored) { }
+        }
+
+        // the column and the path both lie on newer phones, so ask the provider for a byte -
+        // but only so many per load, or a big library turns a correctness fix into a stall
+        if (probeBudget <= 0) {
+            SKIPPED_UNCONFIRMED++;
+            m.unconfirmed = true;
+            PENDING.add(m);
+            return true;
+        }
+        probeBudget--;
+        int probe = openProbe(c, m);
+        if (probe == 1) { confirm(m); return true; }
+        if (probe == 0) {
+            SKIPPED_EMPTY++;
+            dropped(m, "the provider opened it and it has no bytes");
+            return false;
+        }
+
+        // could not open it. Absent, or refused - and those are different answers.
+        if (m.path != null && m.path.length() > 0) {
+            try {
+                java.io.File f = new java.io.File(m.path);
                 java.io.File parent = f.getParentFile();
                 boolean listable = parent != null && parent.exists() && parent.canRead();
-                if (listable) {
+                boolean there = f.exists();
+                if (listable && !there) {
                     SKIPPED_ABSENT++;
+                    reject(m);
                     dropped(m, "the file is not there and its folder is listable");
                     return false;
                 }
-                SKIPPED_UNCONFIRMED++;
-                m.unconfirmed = true;
-                return true;
-            } catch (Throwable t) {
-                // could not look at all: the folder is there but cannot be read - shown and marked
-                SKIPPED_UNCONFIRMED++;
-                m.unconfirmed = true;
-                return true;
-            }
+            } catch (Throwable ignored) { }
         }
-        // no path on the row: ask the provider to open it, which stats the file for us
+        // the provider would not open it and the path will not prove it gone: shown, counted
+        SKIPPED_UNCONFIRMED++;
+        m.unconfirmed = true;
+        return true;
+    }
+
+    /** 1 = it gave a byte, 0 = it opened and was empty, -1 = it would not open. */
+    private static int openProbe(Context c, MediaItem m) {
         java.io.InputStream in = null;
         try {
             in = c.getContentResolver().openInputStream(m.uri);
-            if (in == null) { SKIPPED_NO_PATH++; dropped(m, "no path, provider returned nothing"); return false; }
-            try { in.read(); } catch (Throwable ignored) { }
-            m.path = pathFor(c, m.id);
-            m.pathFromRow = false;
-            return true;
+            if (in == null) return -1;
+            return in.read() >= 0 ? 1 : 0;
+        } catch (java.io.FileNotFoundException e) {
+            return -1;
+        } catch (SecurityException e) {
+            return -1;
         } catch (Throwable t) {
-            // the provider could not resolve it to a file at all. Other gallery apps do not show
-            // these either, so neither does this one - counted on screen, not turned into a tile.
-            SKIPPED_NO_PATH++;
-            dropped(m, "no path, provider could not open it (" + t.getClass().getSimpleName() + ")");
-            return false;
+            return -1;
         } finally {
             if (in != null) try { in.close(); } catch (Throwable ignored) { }
         }
+    }
+
+    /** The rest of the open tests, off the drawing thread and off the load's critical path. */
+    private static void finishProbing(final Context c) {
+        final java.util.List<MediaItem> rest = new java.util.ArrayList<MediaItem>(PENDING);
+        PENDING.clear();
+        new Thread(new Runnable() {
+            public void run() {
+                for (MediaItem m : rest) {
+                    if (CONFIRMED.contains(m.key()) || REJECTED.contains(m.key())) continue;
+                    int probe = openProbe(c, m);
+                    if (probe >= 0) confirm(m);
+                    else reject(m);
+                }
+            }
+        }, "memoria-probe").start();
+    }
+
+    private static void confirm(MediaItem m) {
+        if (CONFIRMED.size() > 20000) CONFIRMED.clear();
+        CONFIRMED.add(m.key());
+    }
+
+    private static void reject(MediaItem m) {
+        if (REJECTED.size() > 20000) REJECTED.clear();
+        REJECTED.add(m.key());
     }
 
     /**

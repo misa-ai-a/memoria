@@ -195,6 +195,15 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         }
     }
 
+    /** Android 14+ lets him allow only some photos. That is a choice, not a full library. */
+    private boolean partialPhotoAccess() {
+        if (Build.VERSION.SDK_INT < 34) return false;
+        boolean full = checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED;
+        boolean some = checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                == PackageManager.PERMISSION_GRANTED;
+        return !full && some;
+    }
+
     private boolean hasPermission() {
         if (Build.VERSION.SDK_INT < 23) return true;
         if (Build.VERSION.SDK_INT >= 33) {
@@ -403,7 +412,13 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         checkLine = Ui.text(this, "", 11, Ui.danger(), false);
         checkLine.setVisibility(View.GONE);
         checkLine.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { explainSkipped(); }
+            public void onClick(View v) {
+                if (partialPhotoAccess()) {
+                    requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES}, REQ_PERM);
+                } else {
+                    explainSkipped();
+                }
+            }
         });
         titles.addView(checkLine);
         topBar.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1418,6 +1433,12 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         if (checkLine == null) return;
         int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY + MediaRepo.SKIPPED_NO_PATH;
         int unchecked = MediaRepo.SKIPPED_UNCONFIRMED;
+        if (partialPhotoAccess()) {
+            // he allowed some photos, not all: say so rather than let the library look complete
+            checkLine.setText("Showing only the photos you allowed \u00B7 tap to allow all");
+            checkLine.setVisibility(View.VISIBLE);
+            return;
+        }
         if (dropped == 0 && unchecked == 0) { checkLine.setVisibility(View.GONE); return; }
         // short enough to stay one line in the header; the detail is behind the tap
         StringBuilder b = new StringBuilder();
