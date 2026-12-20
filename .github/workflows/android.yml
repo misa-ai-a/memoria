@@ -157,8 +157,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             set -e
-            APK=build/app/outputs/flutter-apk/app-izzy-debug.apk
-            adb install -r "$APK"
+            adb install -r build/app/outputs/flutter-apk/app-izzy-debug.apk
             adb shell mkdir -p /sdcard/Pictures
             for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/; done
             adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/sample_1.jpg > /dev/null || true
