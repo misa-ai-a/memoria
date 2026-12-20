@@ -256,7 +256,7 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
             textDirection: ViewerBottomOverlay.actionsDirection,
             children: [
               const Spacer(),
-              ...widget.quickActions.map((action) => _buildOverlayButton(context, action, videoController)),
+              if (widget.quickActions.isNotEmpty) _buildActionGroup(context, widget.quickActions, videoController),
               if (hasOverflowMenu)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: padding / 2),
@@ -323,18 +323,34 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
     );
   }
 
-  Widget _buildOverlayButton(BuildContext context, EntryAction action, AvesVideoController? videoController) {
+  /// ReFra's viewer actions form one connected group: segments share a single
+  /// surface, separated by a hairline of the photo, with rounded group ends.
+  Widget _buildActionGroup(BuildContext context, List<EntryAction> actions, AvesVideoController? videoController) {
+    final size = OverlayButton.getSize(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: padding / 2),
-      child: OverlayButton(
-        scale: widget.scale,
-        child: _buildButtonIcon(
-          context: context,
-          action: action,
-          mainEntry: mainEntry,
-          pageEntry: pageEntry,
-          videoController: videoController,
-          actionDelegate: actionDelegate,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radius.circular(28)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: ViewerBottomOverlay.actionsDirection,
+          children: [
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0) SizedBox(width: 1, height: size),
+              OverlayButton(
+                scale: widget.scale,
+                flush: true,
+                child: _buildButtonIcon(
+                  context: context,
+                  action: actions[i],
+                  mainEntry: mainEntry,
+                  pageEntry: pageEntry,
+                  videoController: videoController,
+                  actionDelegate: actionDelegate,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

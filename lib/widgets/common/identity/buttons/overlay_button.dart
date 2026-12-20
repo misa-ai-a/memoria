@@ -10,6 +10,11 @@ class const OverlayButton({
   final Animation<double> scale = kAlwaysCompleteAnimation,
   final BorderRadius? borderRadius,
   final FocusNode? focusNode,
+
+  /// Set when the button is one segment of a connected action group: it paints the
+  /// group's shared surface with square corners and no outline, and the group's own
+  /// rounded clip shapes the ends.
+  final bool flush,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -77,6 +82,13 @@ class _OverlayButtonState extends State<OverlayButton> {
               context,
               width: AvesBorder.curvedBorderWidth(context) * (focused ? 3 : 1),
             );
+            if (widget.flush) {
+              return Material(
+                type: MaterialType.canvas,
+                color: colorScheme.surfaceContainer,
+                child: widget.child,
+              );
+            }
             return borderRadius != null
                 ? BlurredRRect(
                     enabled: blurred,
