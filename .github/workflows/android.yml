@@ -191,6 +191,39 @@ jobs:
             adb shell input keyevent KEYCODE_BACK
             sleep 4
             adb exec-out screencap -p > screenshots/04-home-again.png
+            # Reproduce a delete and capture the real error from logcat.
+            adb logcat -c
+            adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
+            sleep 4
+            adb exec-out screencap -p > screenshots/05-selection.png
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+            adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || true
+            BOUNDS=$(tr '>' '\n' < /tmp/ui.xml | grep -i 'delete' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+            echo "delete bounds: $BOUNDS"
+            if [ -n "$BOUNDS" ]; then
+              X1=$(echo "$BOUNDS" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1/')
+              Y1=$(echo "$BOUNDS" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\2/')
+              X2=$(echo "$BOUNDS" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\3/')
+              Y2=$(echo "$BOUNDS" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\4/')
+              adb shell input tap $(( (X1 + X2) / 2 )) $(( (Y1 + Y2) / 2 ))
+              sleep 3
+              # confirm the dialog if one appears
+              adb shell uiautomator dump /sdcard/ui2.xml > /dev/null 2>&1 || true
+              adb shell cat /sdcard/ui2.xml > /tmp/ui2.xml 2>/dev/null || true
+              B2=$(tr '>' '\n' < /tmp/ui2.xml | grep -i 'delete' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | tail -1)
+              if [ -n "$B2" ]; then
+                X1=$(echo "$B2" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1/')
+                Y1=$(echo "$B2" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\2/')
+                X2=$(echo "$B2" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\3/')
+                Y2=$(echo "$B2" | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\4/')
+                adb shell input tap $(( (X1 + X2) / 2 )) $(( (Y1 + Y2) / 2 ))
+              fi
+              sleep 8
+            fi
+            adb exec-out screencap -p > screenshots/06-after-delete.png
+            adb logcat -d -v brief > screenshots/logcat.txt || true
+            echo "--- delete-related log lines ---"
+            grep -iE "aves|delete" screenshots/logcat.txt | grep -iE "fail|exception|denied|error" | tail -20 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
