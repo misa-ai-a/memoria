@@ -355,14 +355,22 @@ public class CleanupsActivity extends BaseActivity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
-                        int moved = 0;
-                        for (MediaItem m : targets) if (TrashStore.moveToTrash(CleanupsActivity.this, m)) moved++;
-                        selected.clear();
-                        MediaRepo.NEEDS_RELOAD = true;
-                        Ui.toast(CleanupsActivity.this, moved == 0 ? "Nothing could be moved to Trash"
-                                : "In Trash \u00B7 " + Ui.count(moved, "item", "items") + " \u00B7 30 days to put back");
-                        action.setVisibility(View.GONE);
-                        scan();
+                        // the same job the gallery uses: it copies bytes per item, so it cannot run
+                        // on the drawing thread here either
+                        if (DeleteJob.busy()) { Ui.toast(CleanupsActivity.this, "A delete is still running"); return; }
+                        DeleteJob job = new DeleteJob(targets);
+                        DeleteJob.onFinished = new Runnable() {
+                            public void run() {
+                                selected.clear();
+                                MediaRepo.NEEDS_RELOAD = true;
+                                if (isFinishing()) return;
+                                if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
+                                action.setVisibility(View.GONE);
+                                scan();
+                            }
+                        };
+                        job.start(CleanupsActivity.this);
+                        DeleteJob.attach(CleanupsActivity.this);
                     }
                 }).show();
     }
@@ -375,5 +383,17 @@ public class CleanupsActivity extends BaseActivity {
             if (res == RESULT_OK) Ui.toast(this, "Deleted");
             finish();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        DeleteJob.attach(this);      // a delete that outlived its screen shows its numbers again
+    }
+
+    @Override
+    protected void onDestroy() {
+        DeleteJob.detach(this);
+        super.onDestroy();
     }
 }

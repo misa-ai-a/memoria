@@ -1999,13 +1999,25 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 }).show();
     }
 
+    /**
+     * The delete runs on its own thread and shows what it is doing. Moving one item copies its
+     * bytes and removes the original, which on this phone is slow enough that a loop of them here
+     * froze the screen: he had no numbers and no way to stop.
+     */
     private void doDelete(List<MediaItem> sel) {
-        int moved = 0;
-        for (MediaItem m : sel) if (TrashStore.moveToTrash(this, m)) moved++;
-        if (moved == 0) Ui.toast(this, "Nothing could be moved to Trash");
-        else Ui.toast(this, "In Trash · " + Ui.count(moved, "item", "items") + " · 30 days to put back");
-        exitSelection();
-        loadMedia();
+        if (DeleteJob.busy()) { Ui.toast(this, "A delete is still running"); return; }
+        DeleteJob job = new DeleteJob(sel);
+        DeleteJob.onFinished = new Runnable() {
+            public void run() {
+                MediaRepo.NEEDS_RELOAD = true;     // the grid reloads on resume even if this screen is gone
+                if (isFinishing()) return;
+                if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
+                exitSelection();
+                loadMedia();
+            }
+        };
+        job.start(this);
+        DeleteJob.attach(this);
     }
 
     @Override
@@ -2651,6 +2663,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     @Override
     protected void onResume() {
         super.onResume();
+        DeleteJob.attach(this);   // a delete that outlived the screen shows its numbers again
         if (Ui.NEEDS_RECREATE) {
             Ui.NEEDS_RECREATE = false;
             recreate();
@@ -2731,6 +2744,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
 
     @Override
     protected void onDestroy() {
+        DeleteJob.detach(this);
         BackupService.listener = null;
         super.onDestroy();
     }
