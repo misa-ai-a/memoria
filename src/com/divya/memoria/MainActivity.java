@@ -1812,11 +1812,12 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         // the bar must count what an action will actually act on, not keys left over from another view
         int actionable = selectedItems().size();
         if (actionable == 0 && !selected.isEmpty()) {
-            // One photo going quietly is noise; eight going quietly is the failure this morning was
-            // about. Say it once, only when it is worth saying.
+            // A view change no longer drops anything, so this is the one case left: the photo itself
+            // went away between selecting it and acting on it. One going quietly is noise; eight is
+            // the failure this morning was about.
             int lost = selected.size();
             selected.clear();
-            if (lost >= 2) Ui.toast(this, "Selection cleared - those photos are not in this view");
+            if (lost >= 2) Ui.toast(this, "Selection cleared - those photos are no longer in the gallery");
         }
         boolean pick = collagePick;
         // the picker already has its own Cancel; the bar shows one way out, never two
@@ -1929,9 +1930,14 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         if (adapter != null) adapter.refresh();
     }
 
+    /**
+     * What he selected, not what the current screen happens to show. The set is keyed by photo, so
+     * a selection made in Photos survives a look into an album or a search, and an action acts on
+     * all of it - which is what the count in the bar has always promised.
+     */
     private List<MediaItem> selectedItems() {
         List<MediaItem> out = new ArrayList<MediaItem>();
-        for (MediaItem m : shownItems()) if (selected.contains(m.key())) out.add(m);
+        for (MediaItem m : items) if (selected.contains(m.key())) out.add(m);
         return out;
     }
 
@@ -2061,7 +2067,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         }
         new AlertDialog.Builder(this)
                 .setTitle("Delete " + sel.size() + (sel.size() == 1 ? " item?" : " items?"))
-                .setMessage("They go to Trash and can be put back for 30 days.")
+                .setMessage("They go to Trash and can be put back for 30 days."
+                        + offScreenNote(sel))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int w) { doDelete(sel); }
@@ -2073,6 +2080,16 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
      * bytes and removes the original, which on this phone is slow enough that a loop of them here
      * froze the screen: he had no numbers and no way to stop.
      */
+    /** With a selection that reaches past this screen, the confirm says so in its own sentence. */
+    private String offScreenNote(List<MediaItem> sel) {
+        java.util.Set<String> here = new java.util.HashSet<String>();
+        for (MediaItem m : SHOWN) here.add(m.key());
+        int away = 0;
+        for (MediaItem m : sel) if (!here.contains(m.key())) away++;
+        if (away == 0) return "";
+        return " " + away + (away == 1 ? " of them is not on this screen." : " of them are not on this screen.");
+    }
+
     private void doDelete(List<MediaItem> sel) {
         if (DeleteJob.busy()) { Ui.toast(this, "A delete is still running"); return; }
         DeleteJob job = new DeleteJob(sel);
