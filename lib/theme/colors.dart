@@ -134,6 +134,8 @@ abstract class AvesColorsData {
   // settings
   Color get accessibility => fromHue(134);
 
+  Color get backup => fromHue(186);
+
   Color get display => fromHue(50);
 
   Color get language => fromHue(264);

@@ -4,15 +4,21 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:aves/theme/colors.dart';
 import 'package:aves/widgets/settings/backup_page.dart';
+import 'package:aves/widgets/settings/common/tile_leading.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
+import 'package:provider/provider.dart';
 
 class BackupSection extends SettingsSection {
   @override
   String get key => 'backup';
 
   @override
-  Widget icon(BuildContext context) => const Icon(Icons.cloud_outlined);
+  Widget icon(BuildContext context) => SettingsTileLeading(
+    icon: Icons.cloud_outlined,
+    color: context.select<AvesColorsData, Color>((v) => v.backup),
+  );
 
   @override
   String title(BuildContext context) => 'Cloud backup';
