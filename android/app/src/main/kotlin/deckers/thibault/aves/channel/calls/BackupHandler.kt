@@ -19,6 +19,7 @@ package deckers.thibault.aves.channel.calls
 
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import android.util.Log
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
 import io.flutter.plugin.common.BinaryMessenger
@@ -48,6 +49,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         when (call.method) {
             "uploadBatch" -> ioScope.launch { safeSuspend(call, result, ::uploadBatch) }
             "whoami" -> ioScope.launch { safeSuspend(call, result, ::whoami) }
+            "listMedia" -> ioScope.launch { safeSuspend(call, result, ::listMedia) }
             else -> result.notImplemented()
         }
     }
@@ -84,6 +86,51 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         } catch (e: Exception) {
             Log.w(LOG_TAG, "whoami failed")
             result.error("backup-failed", "request-failed", null)
+        }
+    }
+
+    /** Every image and video MediaStore knows about, newest first. */
+    private suspend fun listMedia(call: MethodCall, result: MethodChannel.Result) {
+        val items = ArrayList<Map<String, Any?>>()
+        val projection = arrayOf(
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_TAKEN,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+        )
+        try {
+            for (collection in listOf(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            )) {
+                context.contentResolver.query(collection, projection, null, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
+                    val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
+                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                    val takenColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN)
+                    val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                    while (cursor.moveToNext()) {
+                        val path = cursor.getString(dataColumn) ?: continue
+                        val size = cursor.getLong(sizeColumn)
+                        if (size <= 0) continue
+                        val taken = cursor.getLong(takenColumn)
+                        val modified = cursor.getLong(modifiedColumn) * 1000
+                        items.add(
+                            mapOf(
+                                "path" to path,
+                                "name" to (cursor.getString(nameColumn) ?: File(path).name),
+                                "size" to size,
+                                "dateMs" to if (taken > 0) taken else modified,
+                            )
+                        )
+                    }
+                }
+            }
+            result.success(items)
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "listMedia failed")
+            result.error("backup-list", "query-failed", null)
         }
     }
 
