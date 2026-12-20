@@ -18,11 +18,11 @@ class BackupSection extends SettingsSection {
   String title(BuildContext context) => 'Cloud backup';
 
   @override
-  Future<List<SettingsTile>> tiles(BuildContext context) => Future.value([const _SettingsTileBackup()]);
+  Future<List<SettingsTile>> tiles(BuildContext context) => Future.value([_SettingsTileBackup()]);
 }
 
 class _SettingsTileBackup extends SettingsTile {
-  const _SettingsTileBackup();
+  _SettingsTileBackup();
 
   @override
   List<String> get settingKeys => const [];
