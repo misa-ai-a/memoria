@@ -274,3 +274,11 @@ sleep 2
 adb shell input swipe $((W * 500 / 1000)) $((H * 820 / 1000)) $((W * 500 / 1000)) $((H * 180 / 1000)) 400
 sleep 3
 shot 19-settings-bottom
+
+# Settings > Cloud backup: expand the section, then open the page.
+adb shell input tap $((W * 280 / 1000)) $((H * 796 / 1000))
+sleep 3
+shot 20-backup-section
+adb shell input tap $((W * 400 / 1000)) $((H * 850 / 1000))
+sleep 6
+shot 21-backup-page
