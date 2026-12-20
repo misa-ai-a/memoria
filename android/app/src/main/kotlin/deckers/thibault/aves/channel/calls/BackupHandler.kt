@@ -1,0 +1,290 @@
+/*
+ * Part of the Aves-based gallery fork.
+ *
+ * Cloud backup to a private Hugging Face dataset repo.
+ *
+ * The token never appears in a log line, an error message or a result payload:
+ * every failure is reported as a request that failed, with the HTTP code and
+ * the operation name only.
+ *
+ * Protocol per batch, from the Hub OpenAPI spec:
+ *   1. POST /api/datasets/{repo}/preupload/main   -> per file: lfs or regular
+ *   2. POST /datasets/{repo}.git/info/lfs/objects/batch -> per object: upload href
+ *   3. PUT <href>                                  -> the bytes, streamed
+ *   4. POST /api/datasets/{repo}/commit/main       -> one commit per batch
+ *   5. POST /api/datasets/{repo}/paths-info/main   -> verify size and sha256
+ */
+
+package deckers.thibault.aves.channel.calls
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+class BackupHandler(private val context: Context, messenger: MethodChannel.Messenger) : MethodChannel.MethodCallHandler {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        MethodChannel(messenger, CHANNEL).setMethodCallHandler(this)
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "uploadBatch" -> ioScope.launch { safeSuspend(call, result, ::uploadBatch) }
+            else -> result.notImplemented()
+        }
+    }
+
+    private class RemoteFile(val remotePath: String, val localPath: String, val size: Long, var oid: String? = null)
+
+    private suspend fun uploadBatch(call: MethodCall, result: MethodChannel.Result) {
+        val repo = call.argument<String>("repo")
+        val token = call.argument<String>("token")
+        val summary = call.argument<String>("summary") ?: "Backup"
+        val rawFiles = call.argument<List<Map<String, Any?>>>("files")
+        if (repo.isNullOrBlank() || token.isNullOrBlank() || rawFiles.isNullOrEmpty()) {
+            result.error("backup-args", "missing repo, token or files", null)
+            return
+        }
+
+        val files = rawFiles.mapNotNull { map ->
+            val remote = map["path"] as? String
+            val local = map["localPath"] as? String
+            if (remote.isNullOrBlank() || local.isNullOrBlank()) null
+            else RemoteFile(remote, local, File(local).length())
+        }
+        if (files.isEmpty()) {
+            result.error("backup-args", "no readable files", null)
+            return
+        }
+
+        try {
+            files.forEach { it.oid = sha256(it.localPath) }
+
+            val preupload = JSONObject().apply {
+                put("files", JSONArray().apply {
+                    files.forEach { f ->
+                        put(JSONObject().apply {
+                            put("path", f.remotePath)
+                            put("size", f.size)
+                            put("sample", sample(f.localPath))
+                        })
+                    }
+                })
+            }
+            val preuploadResponse = postJson("https://huggingface.co/api/datasets/$repo/preupload/main", token, preupload)
+            val modes = HashMap<String, String>()
+            preuploadResponse.optJSONArray("files")?.let { array ->
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val path = item.optString("path")
+                    modes[path] = item.optString("uploadMode", "regular")
+                }
+            }
+
+            val lfsFiles = files.filter { modes[it.remotePath] == "lfs" }
+            val regularFiles = files.filter { modes[it.remotePath] != "lfs" }
+
+            if (lfsFiles.isNotEmpty()) {
+                val batch = JSONObject().apply {
+                    put("operation", "upload")
+                    put("transfers", JSONArray().put("basic"))
+                    put("objects", JSONArray().apply {
+                        lfsFiles.forEach { f ->
+                            put(JSONObject().apply {
+                                put("oid", f.oid)
+                                put("size", f.size)
+                            })
+                        }
+                    })
+                }
+                val batchResponse = postJson("https://huggingface.co/datasets/$repo.git/info/lfs/objects/batch", token, batch)
+                val objects = batchResponse.optJSONArray("objects")
+                val uploads = HashMap<String, JSONObject>()
+                if (objects != null) {
+                    for (i in 0 until objects.length()) {
+                        val item = objects.optJSONObject(i) ?: continue
+                        val actions = item.optJSONObject("actions") ?: continue
+                        val upload = actions.optJSONObject("upload") ?: continue
+                        uploads[item.optString("oid")] = upload
+                    }
+                }
+                for (f in lfsFiles) {
+                    val upload = uploads[f.oid] ?: throw BackupException("batch-missing-object")
+                    val href = upload.optString("href")
+                    if (href.isBlank()) throw BackupException("batch-missing-href")
+                    val headers = HashMap<String, String>()
+                    upload.optJSONObject("header")?.let { h ->
+                        h.keys().forEach { key -> headers[key] = h.optString(key) }
+                    }
+                    putStream(href, headers, f.localPath, f.size)
+                }
+            }
+
+            // Regular (non-LFS) files travel inline as base64 in the commit.
+            val commit = JSONObject().apply {
+                put("summary", summary)
+                if (lfsFiles.isNotEmpty()) {
+                    put("lfsFiles", JSONArray().apply {
+                        lfsFiles.forEach { f ->
+                            put(JSONObject().apply {
+                                put("path", f.remotePath)
+                                put("oid", f.oid)
+                                put("size", f.size)
+                            })
+                        }
+                    })
+                }
+                if (regularFiles.isNotEmpty()) {
+                    put("files", JSONArray().apply {
+                        regularFiles.forEach { f ->
+                            put(JSONObject().apply {
+                                put("path", f.remotePath)
+                                put("content", base64(f.localPath))
+                                put("encoding", "base64")
+                            })
+                        }
+                    })
+                }
+            }
+            postJson("https://huggingface.co/api/datasets/$repo/commit/main", token, commit)
+
+            // Never report a file as done on a 200 alone.
+            val pathsInfo = JSONObject().apply {
+                put("paths", JSONArray().apply { files.forEach { put(it.remotePath) } })
+                put("expand", true)
+            }
+            val verified = postJson("https://huggingface.co/api/datasets/$repo/paths-info/main", token, pathsInfo)
+            val okPaths = HashSet<String>()
+            val failed = ArrayList<String>()
+            val array = verified.optJSONArray("paths") ?: verified
+            if (array is JSONArray) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val path = item.optString("path")
+                    val size = item.optLong("size", -1)
+                    val oid = item.optJSONObject("lfs")?.optString("oid")
+                    val match = files.firstOrNull { it.remotePath == path }
+                    if (match != null && size == match.size && (oid == null || oid == match.oid)) {
+                        okPaths.add(path)
+                    } else if (match != null) {
+                        failed.add(path)
+                    }
+                }
+            }
+            files.forEach { if (!okPaths.contains(it.remotePath) && !failed.contains(it.remotePath)) failed.add(it.remotePath) }
+
+            result.success(
+                mapOf(
+                    "uploaded" to okPaths.toList(),
+                    "failed" to failed,
+                    "bytes" to files.sumOf { it.size },
+                )
+            )
+        } catch (e: BackupException) {
+            result.error("backup-failed", e.stage, null)
+        } catch (e: Exception) {
+            // Deliberately no message: it can carry a URL or a token fragment.
+            Log.w(LOG_TAG, "upload batch failed")
+            result.error("backup-failed", "request-failed", null)
+        }
+    }
+
+    private class BackupException(val stage: String) : Exception(stage)
+
+    private fun sha256(path: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(path).use { input ->
+            val buffer = ByteArray(256 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sample(path: String): String {
+        val header = ByteArray(512)
+        val read = FileInputStream(path).use { it.read(header) }
+        val bytes = if (read > 0) header.copyOf(read) else ByteArray(0)
+        return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    }
+
+    private fun base64(path: String): String {
+        val file = File(path)
+        if (file.length() > MAX_INLINE_BYTES) throw BackupException("inline-too-large")
+        return android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+    }
+
+    private fun postJson(url: String, token: String, body: JSONObject): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 30000
+            connection.readTimeout = 120000
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Content-Type", "application/json")
+            val payload = body.toString().toByteArray(Charsets.UTF_8)
+            connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { it.write(payload) }
+            val code = connection.responseCode
+            if (code !in 200..299) throw BackupException("http-$code")
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            return if (text.isBlank()) JSONObject() else JSONObject(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun putStream(href: String, headers: Map<String, String>, path: String, size: Long) {
+        val connection = URL(href).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "PUT"
+            connection.connectTimeout = 30000
+            connection.readTimeout = 300000
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(size)
+            connection.setRequestProperty("Content-Type", "application/octet-stream")
+            headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+            connection.outputStream.use { output: OutputStream ->
+                FileInputStream(path).use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                    }
+                    output.flush()
+                }
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) throw BackupException("put-$code")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "deckers.thibault.aves/backup"
+        private const val LOG_TAG = "AvesBackup"
+        private const val MAX_INLINE_BYTES = 8L * 1024 * 1024
+    }
+}
