@@ -52,6 +52,9 @@ public class MediaRepo {
     /** how many files one load will open before handing the rest to the background */
     private static final int PROBE_BUDGET = 500;
     private static int probeBudget = PROBE_BUDGET;
+    /** keys confirmed on an earlier run, so a cold start does not open the same files again */
+    private static boolean seenLoaded = false;
+    private static final java.util.List<String> FRESH = new java.util.ArrayList<String>();
     public static volatile int IMAGE_COUNT = 0, VIDEO_COUNT = 0;
 
     private static Uri imagesUri() {
@@ -71,6 +74,7 @@ public class MediaRepo {
         DROPPED_LOGGED = 0;
         probeBudget = PROBE_BUDGET;
         PENDING.clear();
+        loadSeen(c);
         int before = out.size();
         try { queryImages(c, out); } catch (Throwable t) { LAST_ERROR = "images: " + t.getClass().getSimpleName() + " " + t.getMessage(); }
         IMAGE_COUNT = out.size() - before;
@@ -84,6 +88,7 @@ public class MediaRepo {
         ALL.addAll(out);
         // anything the budget did not reach is checked on its own thread, so the next load is right
         if (!PENDING.isEmpty()) finishProbing(c);
+        saveSeen(c);
         return out;
     }
 
@@ -265,19 +270,68 @@ public class MediaRepo {
         PENDING.clear();
         new Thread(new Runnable() {
             public void run() {
+                int since = 0;
                 for (MediaItem m : rest) {
                     if (CONFIRMED.contains(m.key()) || REJECTED.contains(m.key())) continue;
                     int probe = openProbe(c, m);
                     if (probe >= 0) confirm(m);
                     else reject(m);
+                    // saved as it goes: a killed app keeps what it had already proved
+                    if (++since >= 200) { since = 0; saveSeen(c); }
                 }
+                saveSeen(c);
             }
         }, "memoria-probe").start();
     }
 
     private static void confirm(MediaItem m) {
-        if (CONFIRMED.size() > 20000) CONFIRMED.clear();
-        CONFIRMED.add(m.key());
+        if (CONFIRMED.add(m.key())) FRESH.add(m.key());
+    }
+
+    private static java.io.File seenFile(Context c) { return new java.io.File(c.getFilesDir(), "seen_media.txt"); }
+
+    /** Loaded once per process: a confirmed photo stays confirmed across restarts. */
+    private static void loadSeen(Context c) {
+        if (seenLoaded) return;
+        seenLoaded = true;
+        java.io.BufferedReader r = null;
+        try {
+            java.io.File f = seenFile(c);
+            if (!f.exists()) return;
+            r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    new java.io.FileInputStream(f), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.length() > 0) CONFIRMED.add(line);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (r != null) try { r.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** Appends what this load confirmed. Nothing is written unless something new was proved. */
+    private static void saveSeen(Context c) {
+        if (FRESH.isEmpty()) return;
+        java.util.List<String> batch = new java.util.ArrayList<String>(FRESH);
+        FRESH.clear();
+        java.io.FileOutputStream out = null;
+        try {
+            java.io.File f = seenFile(c);
+            boolean trim = f.exists() && f.length() > 4000000;   // a few hundred thousand keys
+            out = new java.io.FileOutputStream(f, !trim);
+            StringBuilder b = new StringBuilder();
+            if (trim) {
+                // keep only what is still known, so the file cannot grow without end
+                for (String k : CONFIRMED) b.append(k).append('\n');
+            } else {
+                for (String k : batch) b.append(k).append('\n');
+            }
+            out.write(b.toString().getBytes("UTF-8"));
+        } catch (Throwable ignored) {
+        } finally {
+            if (out != null) try { out.close(); } catch (Throwable ignored) { }
+        }
     }
 
     private static void reject(MediaItem m) {
