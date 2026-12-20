@@ -107,15 +107,15 @@ same_as 02-viewer 03-editor
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
 # active, then run it and check that a PNG with new dimensions actually lands in
 # the gallery. The point is the file, not the progress row.
-curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/onnx/enhance/upscale/RealESRGAN-x4v3.ort"
+curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
 echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
 adb push /tmp/realesrgan.ort /data/local/tmp/realesrgan.ort > /dev/null
-printf '{"activeId":"realesrgan_x4v3"}' > /tmp/upscale-record.json
+printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale-record.json
 adb push /tmp/upscale-record.json /data/local/tmp/upscale-record.json > /dev/null
 # The manager reads getApplicationSupportDirectory()/models, which is files/models
 # on Android - not files/upscale_models, where earlier runs put it.
 adb shell "run-as $PKG mkdir -p files/models"
-adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/models/realesrgan_x4v3.onnx"
+adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/models/realesrgan_x4_anime.onnx"
 adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/models/upscale_models.json"
 adb shell "run-as $PKG ls -l files/models" || true
 adb logcat -c

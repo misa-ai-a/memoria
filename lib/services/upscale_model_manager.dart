@@ -55,16 +55,16 @@ class UpscaleModel {
 
 final List<UpscaleModel> upscaleCatalogue = [
   UpscaleModel(
-    id: 'realesrgan_x4v3',
-    title: 'RealESRGAN x4v3',
-    description: 'Fast, small, works on phones with 3 GB of RAM or more.',
+    id: 'realesrgan_x4_anime',
+    title: 'Real-ESRGAN x4 (fast)',
+    description: 'Small 4x model, quick on phones with 3 GB of RAM. Sharpest on anime and clean graphics.',
     url: Uri.parse(
-      'https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/onnx/enhance/upscale/RealESRGAN-x4v3.ort',
+      'https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx',
     ),
-    byteSize: 2621440,
-    sha256: '8dbd9c316f436c6e1d35a11ed29dbea0ce8f5b5b3ef082c9358ec93603a0398b',
+    byteSize: 5156099,
+    sha256: '2208c7ae8db793330abf1248fbce15585ad317e921c456265572836b92926c9a',
     declaredRamFloorGb: 3,
-    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang; 4-block conversion)',
     licenceShort: 'BSD-3-Clause',
   ),
 ];
