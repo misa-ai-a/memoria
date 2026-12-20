@@ -149,6 +149,8 @@ public class TrashStore {
     /** why it failed, in words the log can carry */
     public static volatile String lastReason = "";
     public static volatile boolean lastFileDelete = false;
+    /** what the plain File.delete() actually found, in words */
+    public static volatile String lastFileNote = "";
     public static volatile String lastError = "";
 
     /** Can this app remove a photo from the gallery on this phone? */
@@ -169,6 +171,7 @@ public class TrashStore {
         lastStillThere = false;
         lastBlocked = false;
         lastFileDelete = false;
+        lastFileNote = "";
         lastPath = "";
         lastError = "";
         lastCardBlocked = false;
@@ -307,22 +310,25 @@ public class TrashStore {
             String st = android.os.Environment.getExternalStorageState();
             sb.append(", storage ").append("mounted".equals(st) ? "mounted" : st);
         } catch (Throwable ignored) { }
-        // read-only now: it answered its question, and a gallery should not keep writing into his
-        // folders on every delete
-        sb.append(", Pictures ").append(look(android.os.Environment
-                .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)));
-        sb.append(", DCIM/Camera ").append(look(new File(android.os.Environment
-                .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM), "Camera")));
-        // the volume the work is actually on, which is the only one that matters
+        // read-only, and it looks at the folder the work is actually in first: the two fixed
+        // folders are only a fallback, because they are always on the phone's own storage
         if (samplePath != null && samplePath.length() > 0) {
             sb.append(", this item is ").append(Volumes.words(c, samplePath));
             File parent = new File(samplePath).getParentFile();
             sb.append(", its own folder ").append(look(parent));
+            boolean there = false;
+            try { there = new File(samplePath).exists(); } catch (Throwable ignored) { }
+            sb.append(", the file itself ").append(there ? "is there" : "is not there");
             if (Volumes.isRemovable(c, samplePath)) {
                 sb.append(", card access ").append(CardStore.has(c)
                         ? (CardStore.covers(c, samplePath) ? "allowed for this folder" : "allowed, but not this folder")
                         : "not allowed yet");
             }
+        } else {
+            sb.append(", Pictures ").append(look(android.os.Environment
+                    .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)));
+            sb.append(", DCIM/Camera ").append(look(new File(android.os.Environment
+                    .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM), "Camera")));
         }
         return sb.toString();
     }
@@ -373,8 +379,20 @@ public class TrashStore {
         if (path != null) {
             try {
                 File f = new File(path);
-                if (f.exists() && f.delete()) { rows++; lastFileDelete = true; }
-            } catch (Throwable t) { lastError += "file:" + t.getClass().getSimpleName() + " "; }
+                if (!f.exists()) {
+                    // the row delete already took the file with it: nothing left for this to do
+                    lastFileNote = "nothing left to delete";
+                } else if (f.delete()) {
+                    rows++;
+                    lastFileDelete = true;
+                    lastFileNote = "removed it";
+                } else {
+                    lastFileNote = "refused";
+                }
+            } catch (Throwable t) {
+                lastFileNote = "refused (" + t.getClass().getSimpleName() + ")";
+                lastError += "file:" + t.getClass().getSimpleName() + " ";
+            }
             try {
                 android.media.MediaScannerConnection.scanFile(c, new String[]{path}, null, null);
             } catch (Throwable ignored) { }
