@@ -246,23 +246,27 @@ class const _SectionSelectingLeading<T>({
         data: TooltipTheme.of(context).copyWith(
           preferBelow: false,
         ),
+        // A bare circle next to the section title reads as an unexplained control.
+        // This says what it does instead of relying on a tooltip nobody sees.
         child: Container(
-          width: SectionHeader.leadingSize.width,
           height: SectionHeader.leadingSize.height,
           margin: SectionHeader.leadingMargin,
           child: Theme(
             data: Theme.of(context).copyWith(
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: IconButton(
-              iconSize: 26,
+            child: TextButton.icon(
               onPressed: onPressed,
-              tooltip: isSelected ? context.l10n.collectionDeselectSectionTooltip : context.l10n.collectionSelectSectionTooltip,
+              icon: Icon(isSelected ? AIcons.selected : AIcons.unselected, size: 18),
+              label: Text(isSelected ? 'Clear' : 'Select all'),
               style: ButtonStyle(
-                padding: WidgetStateProperty.all<EdgeInsetsGeometry>(EdgeInsets.zero),
-                minimumSize: WidgetStateProperty.all<Size>(SectionHeader.leadingSize),
+                padding: WidgetStateProperty.all<EdgeInsetsGeometry>(const EdgeInsets.symmetric(horizontal: 10)),
+                minimumSize: WidgetStateProperty.all<Size>(const Size(0, 32)),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                foregroundColor: WidgetStateProperty.all<Color>(Theme.of(context).colorScheme.onSurface),
+                textStyle: WidgetStateProperty.all<TextStyle?>(Theme.of(context).textTheme.labelLarge),
               ),
-              icon: Icon(isSelected ? AIcons.selected : AIcons.unselected),
             ),
           ),
         ),

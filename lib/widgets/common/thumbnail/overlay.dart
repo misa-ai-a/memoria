@@ -82,36 +82,8 @@ class const ThumbnailZoomOverlay({
 
   @override
   Widget build(BuildContext context) {
-    final useTvLayout = context.select<GridThemeData, bool>((t) => t.useTvLayout);
-    if (useTvLayout) return const SizedBox();
-
-    final duration = context.select<DurationsData, Duration>((v) => v.formTransition);
-    final isSelecting = context.select<Selection<AvesEntry>, bool>((selection) => selection.isSelecting);
-    final interactiveDimension = context.select<GridThemeData, double>((t) => t.interactiveDimension);
-    return AnimatedSwitcher(
-      duration: duration,
-      child: isSelecting
-          ? Align(
-              alignment: alignment,
-              child: GestureDetector(
-                onTap: onZoom,
-                // use a `Container` with a dummy color to make it expand
-                // so that we can also detect taps around its child
-                child: Container(
-                  alignment: alignment,
-                  padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 2),
-                  color: Colors.transparent,
-                  width: interactiveDimension,
-                  height: interactiveDimension,
-                  child: Icon(
-                    AIcons.showFullscreenArrows,
-                    size: context.select<GridThemeData, double>((t) => t.iconSize),
-                    color: Colors.white70,
-                  ),
-                ),
-              ),
-            )
-          : const SizedBox(),
-    );
+    // While selecting, a tap on a tile means select, not expand, so the expand
+    // arrow is only noise there.
+    return const SizedBox();
   }
 }
