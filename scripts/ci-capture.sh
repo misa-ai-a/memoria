@@ -286,6 +286,20 @@ shot 20b-backup-expanded
 adb shell input tap $((W * 500 / 1000)) $((H * 820 / 1000))
 sleep 6
 shot 21-backup-page
+# The backup page: type the stub token and connect. CI builds point the client
+# at scripts/hf-stub.py through BACKUP_BASE_URL, so this exercises the connect
+# path against a stub, not against Hugging Face.
+adb shell input tap $((W * 500 / 1000)) $((H * 300 / 1000))
+sleep 2
+adb shell input text "hf-stub-token"
+sleep 2
+adb shell input keyevent 111
+sleep 2
+shot 24-token-typed
+adb shell input tap $((W * 500 / 1000)) $((H * 380 / 1000))
+sleep 8
+shot 25-after-connect
+
 # Fallback route: the settings search finds the tile by name.
 adb shell input keyevent KEYCODE_BACK
 sleep 3

@@ -38,12 +38,17 @@ class _SettingsTileBackup extends SettingsTile {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: const Icon(Icons.cloud_outlined),
-      title: const Text('Cloud backup'),
-      subtitle: const Text('Keep a private copy in your own Hugging Face account'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage())),
+    // Settings expansion children have no Material ancestor of their own, and
+    // a bare ListTile throws without one.
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        leading: const Icon(Icons.cloud_outlined),
+        title: const Text('Cloud backup'),
+        subtitle: const Text('Keep a private copy in your own Hugging Face account'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage())),
+      ),
     );
   }
 }
