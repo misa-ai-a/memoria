@@ -252,7 +252,10 @@ abstract class ImageProvider {
         val initialFileExists = file.exists()
         Log.d(LOG_TAG, "delete content at uri=$uri (exists=$initialContentExists), file at path=$file (exists=$initialFileExists)")
 
-        if (initialContentExists) {
+        // A `file://` URI (our own trash directory) cannot go through the ContentResolver:
+        // it throws `IllegalArgumentException: Unknown URL file://...`, which is what made
+        // permanent delete from the Recycle Bin fail. Delete those files directly instead.
+        if (initialContentExists && !uri.isFileScheme) {
             // the delete request may yield a `RecoverableSecurityException` when using scoped storage,
             // even if we have permissions on the tree document via SAF
             val scopedStorage = Build.VERSION.SDK_INT > Build.VERSION_CODES.Q
