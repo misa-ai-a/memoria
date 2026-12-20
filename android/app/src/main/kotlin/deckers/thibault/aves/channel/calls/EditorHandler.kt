@@ -39,7 +39,7 @@ class EditorHandler(private val context: Context) : MethodCallHandler {
         }
     }
 
-    private fun compress(call: MethodCall, result: MethodChannel.Result) {
+    private suspend fun compress(call: MethodCall, result: MethodChannel.Result) {
         val uriString = call.argument<String>("uri")
         if (uriString == null) {
             result.error("compress-args", "missing uri", null)
