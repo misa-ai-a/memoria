@@ -39,37 +39,20 @@ volume and `CardStore.covers()` holds, create the document in that folder throug
 `DocumentsContract.createDocument()`, write the bytes to its descriptor, then scan the path. When
 the grant is missing, keep the current fallback and say so on screen instead of only in the log.
 
-## 3. Emptying the Trash runs on the drawing thread, one item at a time, with no count and no stop
+## Resolved: emptying the Trash ran on the drawing thread
 
-**What happens.** `TrashActivity.confirmDeleteSelected()` loops over the selected entries inside the
-dialog's click listener, calling `TrashStore.deleteForever()` for each on the UI thread. The same
-screen calls `TrashStore.purge()` from `refresh()`, also on the UI thread, and purge removes every
-expired entry. This is the exact defect the delete job was built to fix - a loop of file work on the
-drawing thread, no numbers, no way to stop - still present in the one screen whose job is removal.
-On a phone with a few hundred trashed videos it will freeze, and a freeze during a permanent delete
-looks exactly like a crash.
+Fixed in 1.21.3. Permanent removal now runs through `PurgeJob` - its own thread, the shared sheet
+with "N of M", the current name and a Stop, a per-item log line, an end line that says how many went
+and how many stayed, and the list rebuilt when it ends. `TrashStore.list()` no longer purges as a
+side effect, which was the other half of the defect: every read of the bin deleted expired items on
+whatever thread happened to be reading. Expired items are now removed on their own thread from
+`onResume`, and the screen is rebuilt only if something went.
 
-**Why it is not fixed yet.** It is the Trash screen, not the gallery, and the delete job it should
-reuse already exists (`DeleteJob` / `JobSheet`), so the work is small; it simply has not been the
-bug he reported.
+## Resolved: the delete log wrote into Pictures and DCIM/Camera on every run
 
-**What the fix looks like.** A `PurgeJob` with the same shape as `DeleteJob`: its own thread, the
-shared sheet with "N of M" and Stop, a per-item log line, an honest end line ("12 removed for good,
-stopped - 4 still in Trash"), and the list reloaded when it ends. `purge()` moves behind the same
-job and out of `refresh()`.
-
-## 4. The delete log writes a file into Pictures and DCIM/Camera on every run
-
-**What happens.** `TrashStore.probe()` tests whether the app can write where photos live by creating
-a one-byte file and deleting it, in both `Pictures` and `DCIM/Camera`, at the start of every delete
-run. It was built to answer one question - is the permission effective - and that question is now
-answered. Leaving it in means the app touches two of his folders on every delete, which is not
-something a gallery should keep doing once it has learned what it needed to know.
-
-**Why it is not fixed yet.** It is a build change, and the next build is whatever he reports.
-
-**What the fix looks like.** Keep the read-only facts (permission, the phone's app-ops answer, the
-volume the item is on, whether the item's own folder is listable) and drop the two writes.
+Fixed in 1.21.3. The probe is read-only now: permission, the phone's app-ops answer, the storage
+state, the volume the item is on, and whether its own folder is there, readable and writable. It no
+longer creates or removes any file to find that out.
 
 ## Resolved: "nothing could be moved to Trash" on the Android 9 test phone
 

@@ -298,6 +298,23 @@ public class TrashActivity extends BaseActivity {
         RestoreJob.attach(this);
     }
 
+    /** Emptying the bin: its own thread, a count, the current name, and a Stop that means it. */
+    private void removeThrough(List<TrashStore.Entry> targets) {
+        if (targets == null || targets.isEmpty()) { snack("Nothing selected"); return; }
+        if (PurgeJob.busy()) { snack("A removal is still running"); return; }
+        PurgeJob job = new PurgeJob(targets);
+        PurgeJob.onFinished = new Runnable() {
+            public void run() {
+                MediaRepo.NEEDS_RELOAD = true;
+                if (isFinishing()) return;
+                if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
+                refresh();
+            }
+        };
+        job.start(this);
+        PurgeJob.attach(this);
+    }
+
     private void restoreAll() {
         restoreThrough(current());
     }
@@ -313,14 +330,11 @@ public class TrashActivity extends BaseActivity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete permanently (" + targets.size() + ")", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
-                        int gone = 0;
-                        for (TrashStore.Entry e : targets) if (TrashStore.deleteForever(TrashActivity.this, e)) gone++;
+                        // final removal is file work, so it goes through a job with a count and a
+                        // Stop, exactly like the delete that put these here
                         selected.clear();
                         selectionMode = false;
-                        refresh();
-                        int left = targets.size() - gone;
-                        snack(gone + (gone == 1 ? " item" : " items") + " deleted for good"
-                                + (left > 0 ? " \u00B7 " + left + " could not be removed and stayed in the trash" : ""));
+                        removeThrough(targets);
                     }
                 }).show();
     }

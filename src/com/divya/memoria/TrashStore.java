@@ -70,9 +70,9 @@ public class TrashStore {
         return d;
     }
 
+    /** Reads the bin. Removing what has expired happens off the drawing thread, never in here. */
     public static List<Entry> list(Context c) {
         readFailed = false;
-        purge(c);
         List<Entry> out = new ArrayList<Entry>();
         try {
             String raw = prefs(c).getString("items", "[]");
@@ -101,6 +101,18 @@ public class TrashStore {
     }
 
     public static int count(Context c) { return list(c).size(); }
+
+    /** Expired entries are removed on a thread of their own; the screen is told if anything went. */
+    public static void purgeAsync(final Context c, final android.os.Handler ui, final Runnable after) {
+        final Context app = c.getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                int removed = 0;
+                try { removed = purge(app); } catch (Throwable ignored) { }
+                if (removed > 0 && ui != null && after != null) ui.post(after);
+            }
+        }, "memoria-purge").start();
+    }
 
     public static long daysLeft(Context c, Entry e) {
         long keep = keepMs(c);
@@ -295,15 +307,17 @@ public class TrashStore {
             String st = android.os.Environment.getExternalStorageState();
             sb.append(", storage ").append("mounted".equals(st) ? "mounted" : st);
         } catch (Throwable ignored) { }
-        sb.append(", Pictures ").append(probeDir(android.os.Environment
+        // read-only now: it answered its question, and a gallery should not keep writing into his
+        // folders on every delete
+        sb.append(", Pictures ").append(look(android.os.Environment
                 .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)));
-        sb.append(", DCIM/Camera ").append(probeDir(new File(android.os.Environment
+        sb.append(", DCIM/Camera ").append(look(new File(android.os.Environment
                 .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM), "Camera")));
         // the volume the work is actually on, which is the only one that matters
         if (samplePath != null && samplePath.length() > 0) {
             sb.append(", this item is ").append(Volumes.words(c, samplePath));
             File parent = new File(samplePath).getParentFile();
-            sb.append(", its own folder ").append(probeDir(parent));
+            sb.append(", its own folder ").append(look(parent));
             if (Volumes.isRemovable(c, samplePath)) {
                 sb.append(", card access ").append(CardStore.has(c)
                         ? (CardStore.covers(c, samplePath) ? "allowed for this folder" : "allowed, but not this folder")
@@ -321,18 +335,17 @@ public class TrashStore {
         return "nothing about writes";
     }
 
-    private static String probeDir(File dir) {
-        if (dir == null || !dir.exists()) return "is not there";
-        File f = new File(dir, ".memoria-probe-" + System.currentTimeMillis());
+    /** What the app can see of a folder, without writing anything into it. */
+    private static String look(File dir) {
+        if (dir == null) return "cannot be named";
         try {
-            java.io.FileOutputStream o = new java.io.FileOutputStream(f);
-            o.write(1);
-            o.close();
+            if (!dir.exists()) return "is not there";
+            if (!dir.isDirectory()) return "is not a folder";
+            if (!dir.canRead()) return "cannot be read";
+            return dir.canWrite() ? "readable and writable" : "readable, not writable";
         } catch (Throwable t) {
-            return "cannot create a file (" + t.getClass().getSimpleName() + ")";
+            return "cannot be looked at (" + t.getClass().getSimpleName() + ")";
         }
-        boolean gone = f.delete();
-        return gone ? "can create and remove a file" : "can create but not remove";
     }
 
     public static boolean deleteFile(Context c, MediaItem m) {
