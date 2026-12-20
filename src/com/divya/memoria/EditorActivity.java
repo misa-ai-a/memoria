@@ -286,7 +286,7 @@ public class EditorActivity extends BaseActivity {
             row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             tabViews[i] = t;
         }
-        View search = Ui.iconButton(this, R.drawable.ic_search, Ui.DIM, 19, new View.OnClickListener() {
+        View search = Ui.iconButton(this, R.drawable.ic_search, Ui.DIM, 30, new View.OnClickListener() {
             public void onClick(View v) { searchSheet(); }
         });
         row.addView(search);
@@ -1301,9 +1301,33 @@ public class EditorActivity extends BaseActivity {
         final Runnable fill = new Runnable() {
             public void run() {
                 list.removeAllViews();
-                List<EditorTools.Tool> found = EditorTools.search(et.getText().toString());
+                String q = et.getText().toString().trim().toLowerCase();
+                List<EditorTools.Tool> found = EditorTools.search(q);
+                // Compress sits above the tabs, not under them: it is the first thing he looks for
+                // here, and it used to be the last row of the list, below Upscale.
+                boolean wantCompress = q.length() == 0 || "compress".startsWith(q) || q.startsWith("compress")
+                        || "shrink".startsWith(q) || q.startsWith("shrink") || q.startsWith("small");
+                boolean wantUpscale = q.length() == 0 || "upscale".startsWith(q) || q.startsWith("upscale")
+                        || q.startsWith("bigger") || q.startsWith("larger");
+                if (wantCompress || wantUpscale) {
+                    TextView head = Ui.text(EditorActivity.this, "Beyond the editor", 11, Ui.DIM, true);
+                    head.setPadding(0, Ui.dp(EditorActivity.this, 4), 0, Ui.dp(EditorActivity.this, 4));
+                    list.addView(head);
+                    if (wantCompress) {
+                        list.addView(otherRow("Compress", "Shrink this photo to a size you pick", new View.OnClickListener() {
+                            public void onClick(View v) { dlg.dismiss(); openOther(false); }
+                        }));
+                    }
+                    if (wantUpscale) {
+                        list.addView(otherRow("Upscale", "Make a bigger copy of this photo", new View.OnClickListener() {
+                            public void onClick(View v) { dlg.dismiss(); openOther(true); }
+                        }));
+                    }
+                }
                 if (found.isEmpty()) {
-                    list.addView(Ui.text(EditorActivity.this, "No tool by that name", 13, Ui.DIM, false));
+                    if (!wantCompress && !wantUpscale) {
+                        list.addView(Ui.text(EditorActivity.this, "No tool by that name", 13, Ui.DIM, false));
+                    }
                     return;
                 }
                 int lastTab = -1;
@@ -1328,17 +1352,6 @@ public class EditorActivity extends BaseActivity {
                         }
                     });
                     list.addView(row);
-                }
-                if (et.getText().toString().trim().length() == 0) {
-                    TextView head = Ui.text(EditorActivity.this, "Beyond the editor", 11, Ui.DIM, true);
-                    head.setPadding(0, Ui.dp(EditorActivity.this, 14), 0, Ui.dp(EditorActivity.this, 4));
-                    list.addView(head);
-                    list.addView(otherRow("Upscale", "Make a bigger copy of this photo", new View.OnClickListener() {
-                        public void onClick(View v) { openOther(true); }
-                    }));
-                    list.addView(otherRow("Compress", "Shrink this photo to a size you pick", new View.OnClickListener() {
-                        public void onClick(View v) { openOther(false); }
-                    }));
                 }
             }
         };
