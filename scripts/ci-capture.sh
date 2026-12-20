@@ -63,6 +63,30 @@ adb exec-out screencap -p > "$OUT/02-viewer.png"
 tap_by_needle "edit" 1 || adb shell input tap $((W * 100 / 1000)) $((H * 930 / 1000))
 sleep 8
 adb exec-out screencap -p > "$OUT/03-editor.png"
+
+# AI upscale proof: place the catalogue model where the app looks for it, mark it
+# active, then run it and check that a PNG with new dimensions actually lands in
+# the gallery. The point is the file, not the progress row.
+curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/onnx/enhance/upscale/RealESRGAN-x4v3.ort"
+echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
+adb push /tmp/realesrgan.ort /data/local/tmp/realesrgan.ort > /dev/null
+printf '{"activeId":"realesrgan_x4v3"}' > /tmp/upscale-record.json
+adb push /tmp/upscale-record.json /data/local/tmp/upscale-record.json > /dev/null
+adb shell "run-as $PKG mkdir -p files/upscale_models"
+adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/upscale_models/realesrgan_x4v3.onnx"
+adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/upscale_models/upscale_models.json"
+adb shell "run-as $PKG ls -l files/upscale_models" || true
+adb logcat -c
+tap_by_needle "upscale" 1 || true
+sleep 20
+adb exec-out screencap -p > "$OUT/11-upscale-running.png"
+sleep 90
+adb exec-out screencap -p > "$OUT/12-upscale-done.png"
+echo "--- gallery after upscale ---"
+adb shell ls -l /sdcard/Pictures/Aves || true
+adb shell content query --uri content://media/external/images/media --projection _display_name,_size,width,height 2>/dev/null | tail -5 || true
+adb logcat -d -v brief > "$OUT/logcat-upscale.txt" || true
+grep -iE "onnx|upscale|out of memory|OutOfMemory" "$OUT/logcat-upscale.txt" | tail -20 || echo "no onnx lines"
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb shell input keyevent KEYCODE_BACK
