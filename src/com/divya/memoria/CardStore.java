@@ -79,7 +79,9 @@ public final class CardStore {
         String prefix = "/storage/" + vol + "/";
         if (!path.startsWith(prefix)) return null;
         String rel = path.substring(prefix.length());
-        if (base.length() > 0 && !rel.equals(base) && !rel.startsWith(base + "/")) return null;
+        // a path can never leave the folder it was granted, however it is written
+        if (rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return null;
+        if (base.length() > 0 && !rel.startsWith(base + "/")) return null;   // the folder itself is not a file
         return vol + ":" + rel;
     }
 

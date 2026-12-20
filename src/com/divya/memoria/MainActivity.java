@@ -2168,10 +2168,18 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 MediaRepo.NEEDS_RELOAD = true;     // the grid reloads on resume even if this screen is gone
                 if (isFinishing()) return;
                 if (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
-                // nothing moved means nothing changed, so his selection stays and a retry is one tap;
-                // after a partial run the prune leaves exactly the ones that did not go
+                // after a delete, what is still selected is what still needs deleting - the same
+                // rule whether one item did not move or all of them did, so a retry is one tap
                 boolean nothingMoved = DeleteJob.LAST_DONE == 0;
-                if (!nothingMoved) exitSelection();
+                java.util.List<String> keep = DeleteJob.LAST_FAILED_KEYS;
+                if (keep == null || keep.isEmpty()) {
+                    exitSelection();
+                } else {
+                    selected.clear();
+                    selected.addAll(keep);
+                    selectionMode = true;
+                    updateSelectionUi();
+                }
                 loadMedia();
                 if (nothingMoved && DeleteJob.LAST_BLOCKED) {
                     // a dialog over a screen he has already left would wait for him in the wrong place

@@ -25,6 +25,8 @@ public class DeleteJob {
     public static volatile DeleteJob CURRENT;
     /** what the last run ended with, so the gallery can decide what to do with the selection */
     public static volatile int LAST_DONE = 0, LAST_FAILED = 0, LAST_ON_CARD = 0;
+    /** the keys of the items that did not move: what stays selected, so a retry is one tap */
+    public static volatile java.util.List<String> LAST_FAILED_KEYS = new java.util.ArrayList<String>();
     public static volatile boolean LAST_BLOCKED = false;
     /** set by the gallery, so a finished job can refresh the grid */
     public static Runnable onFinished;
@@ -38,6 +40,8 @@ public class DeleteJob {
     public volatile boolean blocked = false;
     /** failures that are only waiting for him to allow the memory card once */
     public volatile int onCard = 0;
+    /** written on the worker thread, read once it has finished */
+    public final java.util.List<String> failedKeys = new java.util.ArrayList<String>();
 
     private static JobSheet sheet;
     private static DeleteJob showing;
@@ -67,7 +71,8 @@ public class DeleteJob {
                     currentName = m.name == null ? (m.video ? "video" : "photo") : m.name;
                     boolean ok = false;
                     try { ok = TrashStore.moveToTrash(app, m); } catch (Throwable t) { ok = false; }
-                    if (ok) done++; else failed++;
+                    if (ok) done++;
+                    else { failed++; failedKeys.add(m.key()); }
                     // one line per item, written as it happens, so a run that is stopped or killed
                     // still says what it managed and what refused
                     if (!ok && TrashStore.lastBlocked) blocked = true;
@@ -154,10 +159,12 @@ public class DeleteJob {
         LAST_FAILED = j.failed;
         LAST_BLOCKED = j.blocked;
         LAST_ON_CARD = j.onCard;
+        LAST_FAILED_KEYS = new java.util.ArrayList<String>(j.failedKeys);
         String msg;
         if (j.done == 0 && j.failed > 0 && j.onCard == j.failed) {
             // every one of them is on the card and the app has not been given the folder yet
-            msg = "These are on the memory card \u00B7 allow the folder once and they can go";
+            msg = "These are on the memory card \u00B7 " + j.failed + " still selected \u00B7 "
+                    + "allow the folder once and they can go";
             if (j.ctx != null) Ui.toast(j.ctx, msg);
             CURRENT = null;
             Runnable afterCard = onFinished;
@@ -166,7 +173,7 @@ public class DeleteJob {
         }
         if (j.done == 0 && j.failed > 0 && j.blocked) {
             // the permission is granted and the phone still refuses: name the block, not the symptom
-            msg = "Your phone is blocking Memoria from removing files";
+            msg = "Your phone is blocking Memoria from removing files \u00B7 " + j.failed + " still selected";
             if (j.ctx != null) Ui.toast(j.ctx, msg);
             CURRENT = null;
             Runnable after = onFinished;
@@ -175,14 +182,15 @@ public class DeleteJob {
         }
         if (j.stopping) {
             msg = Ui.count(j.done, "item", "items") + " deleted, stopped";
+        } else if (j.done == 0 && j.failed > 0) {
+            msg = "Nothing could be moved to Trash";
         } else {
-            msg = j.done + " moved to Trash \u00B7 30 days to put back";
+            msg = j.done + " moved to Trash" + (j.failed == 0 ? " \u00B7 30 days to put back" : "");
         }
-        if (j.failed > 0) msg += " \u00B7 " + Ui.count(j.failed, "item", "item") + " could not be moved";
-        if (j.done == 0 && j.failed > 0) msg = "Nothing could be moved to Trash";
-        else if (j.blocked && j.failed > 0) msg += " \u00B7 your phone is blocking the rest";
-        else if (j.onCard > 0) msg += " \u00B7 " + j.onCard
-                + (j.onCard == 1 ? " on the memory card needs access" : " on the memory card need access");
+        // two numbers, never one he has to subtract: what moved, and what is still selected
+        if (j.failed > 0) msg += " \u00B7 " + j.failed + " still selected";
+        if (j.failed > 0 && j.blocked && !(j.done == 0)) msg += " \u00B7 your phone is blocking the rest";
+        if (j.failed > 0 && j.onCard > 0 && j.onCard < j.failed) msg += " (" + j.onCard + " on the memory card)";
         if (j.ctx != null) Ui.toast(j.ctx, msg);
         CURRENT = null;
         Runnable done = onFinished;
