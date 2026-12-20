@@ -6,6 +6,7 @@ import 'package:aves/widgets/aves_app.dart';
 import 'package:aves/widgets/common/basic/font_size_icon_theme.dart';
 import 'package:aves/widgets/common/basic/gestures/ink_well.dart';
 import 'package:aves/widgets/common/basic/insets.dart';
+import 'package:aves/view/refra/refra_theme.dart';
 import 'package:aves/widgets/common/identity/aves_page_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,11 +45,12 @@ class const AvesAppBar({
     Widget _title = FontSizeIconTheme(
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final actionWidgets = actions(context, max(0, constraints.maxWidth - _titleMinWidth));
           return Row(
             key: ValueKey(transitionKey),
             children: [
               Expanded(child: title),
-              ...(actions(context, max(0, constraints.maxWidth - _titleMinWidth))),
+              if (actionWidgets.isNotEmpty) _RefraActionGroup(children: actionWidgets),
             ],
           );
         },
@@ -117,8 +119,8 @@ class const AvesAppBar({
                         children: [
                           _leading != null
                               ? Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: _leading,
+                                  padding: const EdgeInsets.only(left: 8, right: 4),
+                                  child: _RefraChromeButton(child: _leading),
                                 )
                               : const SizedBox(width: 16),
                           Expanded(
@@ -174,6 +176,62 @@ class const AvesAppBar({
   }
 
   static double appBarHeightForContentHeight(double contentHeight) => margin.vertical + contentHeight;
+}
+
+/// ReFra's joined top-bar action group: the actions share one chrome surface,
+/// separated by a hairline of the page colour, rounded only on the outside.
+/// Mirrors `GalleryPageTopBar` + `GallerySegmentedActionGroup`.
+class const _RefraActionGroup({
+  required final List<Widget> children,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radius.circular(RefraChrome.toolbarCornerRadius)),
+        child: Material(
+          type: MaterialType.canvas,
+          color: scheme.surfaceContainerHigh,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  SizedBox(
+                    width: RefraChrome.actionSegmentGap,
+                    height: RefraChrome.toolbarButtonSize,
+                    child: ColoredBox(color: scheme.surfaceContainerLowest),
+                  ),
+                children[i],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A round chrome button on the page colour, the shape ReFra gives the leading
+/// button of a page top bar.
+class const _RefraChromeButton({
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: RefraChrome.toolbarButtonSize,
+        height: RefraChrome.toolbarButtonSize,
+        child: Center(child: child),
+      ),
+    );
+  }
 }
 
 class const _SliverAppBarDelegate({
