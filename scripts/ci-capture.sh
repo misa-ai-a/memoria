@@ -59,11 +59,21 @@ adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
 adb exec-out screencap -p > "$OUT/02-viewer.png"
 
-# Editor: on a video the Edit action lives in the overflow menu, so open the menu
-# first and tap the item by its label instead of guessing a pixel.
-tap_by_needle "more options" 1 || tap_by_needle "entry-menu" 1 || true
+# Editor, reached from a PHOTO: the video viewer offers no Edit action, which is why
+# earlier captures kept showing the video viewer here. Back out, open the second
+# tile (a photo), then use the overflow menu at the known button position.
+adb shell input keyevent KEYCODE_BACK
 sleep 3
-tap_by_needle "edit" 1 || tap_by_needle "Edit" 1 || true
+adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
+sleep 6
+adb exec-out screencap -p > "$OUT/02b-photo-viewer.png"
+adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+sleep 3
+adb shell uiautomator dump /sdcard/ui-menu.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-menu.xml > /tmp/ui-menu.xml 2>/dev/null || true
+echo "--- overflow menu entries ---"
+grep -o 'text="[^"]*"' /tmp/ui-menu.xml 2>/dev/null | sort -u | head -20 || echo "no menu dump"
+tap_by_needle "edit" 1 || true
 sleep 8
 adb exec-out screencap -p > "$OUT/03-editor.png"
 
