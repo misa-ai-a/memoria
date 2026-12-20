@@ -1,44 +1,88 @@
 // Part of the Aves-based gallery fork.
 //
-// Manages the bundled on-device upscaling model (RealESRGAN x4v3).
+// Model manager for on-device upscaling.
 //
-// The APK asset is the master copy: the model is copied out of the APK into app
-// storage on first use, and deleting it removes only that working copy. Restore
-// copies it back from the APK, so restore never needs a network connection.
+// No model ships inside the APK. The catalogue below is what the app offers; the
+// user downloads, deletes and chooses the active model from settings. Plain
+// upscaling (high quality resampling) always works, with no model and no
+// network, so upscaling is never gated on a download.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+/// One downloadable upscaling model.
+class UpscaleModel {
+  /// Stable id, used as the on-disk file name.
+  final String id;
+  final String title;
+  final String description;
+  final Uri url;
+
+  /// Expected size in bytes, shown before downloading and checked after.
+  final int byteSize;
+  final String sha256;
+
+  /// RAM floor the model's own author/source declares, in GB. Used to warn, not
+  /// to block: the user decides, and a slow run is still a run.
+  final int declaredRamFloorGb;
+
+  /// Licence of the model itself, shown in the manager.
+  final String licence;
+
+  const UpscaleModel({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.url,
+    required this.byteSize,
+    required this.sha256,
+    required this.declaredRamFloorGb,
+    required this.licence,
+  });
+}
+
+const List<UpscaleModel> upscaleCatalogue = [
+  UpscaleModel(
+    id: 'realesrgan_x4v3',
+    title: 'RealESRGAN x4v3',
+    description: 'Fast, small, works on phones with 3 GB of RAM or more.',
+    url: Uri(
+      scheme: 'https',
+      host: 'huggingface.co',
+      path: '/T8RIN/imagetoolbox-models/resolve/main/onnx/enhance/upscale/RealESRGAN-x4v3.ort',
+    ),
+    byteSize: 2621440,
+    sha256: '8dbd9c316f436c6e1d35a11ed29dbea0ce8f5b5b3ef082c9358ec93603a0398b',
+    declaredRamFloorGb: 3,
+    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+  ),
+];
+
 enum UpscaleModelStatus {
-  /// Working copy present, verified, and current with the bundled version.
+  /// Not downloaded. Upscaling falls back to resampling.
+  notDownloaded,
+  downloading,
   installed,
-
-  /// No working copy: upscaling is unavailable until it is restored.
-  missing,
-
-  /// Working copy present but older than the version bundled in this APK.
-  updateAvailable,
-
-  /// A copy or verification is running right now.
-  working,
-
-  /// The last copy or verification did not finish; the previous state is kept.
   failed,
 }
 
 class UpscaleModelState {
+  final String modelId;
   final UpscaleModelStatus status;
+
+  /// 0..1 while downloading, null when unknown.
+  final double? progress;
   final String? error;
 
-  const UpscaleModelState(this.status, {this.error});
+  const UpscaleModelState(this.modelId, this.status, {this.progress, this.error});
 
-  bool get canUpscale => status == UpscaleModelStatus.installed || status == UpscaleModelStatus.updateAvailable;
+  bool get installed => status == UpscaleModelStatus.installed;
 }
 
 class UpscaleModelManager {
@@ -46,25 +90,35 @@ class UpscaleModelManager {
 
   static final UpscaleModelManager instance = UpscaleModelManager._();
 
-  /// Asset inside the APK. This is the master copy and cannot be deleted.
-  static const String assetPath = 'assets/models/realesrgan_x4v3.ort';
+  static const String _recordFileName = 'upscale_models.json';
 
-  /// Version of the model bundled in this APK. Bump when the asset changes, so
-  /// an installed copy from an older APK is reported as an update.
-  static const int bundledVersion = 1;
+  final StreamController<Map<String, UpscaleModelState>> _states =
+      StreamController<Map<String, UpscaleModelState>>.broadcast();
 
-  static const String fileName = 'realesrgan_x4v3.ort';
-  static const String displayName = 'RealESRGAN x4v3';
-  static const int bundledByteSize = 2621440;
-  static const String bundledSha256 = '8dbd9c316f436c6e1d35a11ed29dbea0ce8f5b5b3ef082c9358ec93603a0398b';
+  final Map<String, UpscaleModelState> _state = {};
 
-  static const String _recordFileName = 'upscale_model.json';
+  Stream<Map<String, UpscaleModelState>> get states => _states.stream;
+  Map<String, UpscaleModelState> get state => Map.unmodifiable(_state);
 
-  final StreamController<UpscaleModelState> _states = StreamController<UpscaleModelState>.broadcast();
-  UpscaleModelState _state = const UpscaleModelState(UpscaleModelStatus.missing);
+  /// Id of the model the user chose, or null for the resampling fallback.
+  String? _activeId;
+  String? get activeId => _activeId;
 
-  Stream<UpscaleModelState> get states => _states.stream;
-  UpscaleModelState get state => _state;
+  UpscaleModel? get activeModel {
+    final id = _activeId;
+    if (id == null) {
+      return null;
+    }
+    for (final model in upscaleCatalogue) {
+      if (model.id == id) {
+        return model;
+      }
+    }
+    return null;
+  }
+
+  /// True when upscaling runs on a downloaded model rather than resampling.
+  bool get usesModel => activeModel != null && (_state[_activeId]?.installed ?? false);
 
   Future<Directory> _modelDir() async {
     final base = await getApplicationSupportDirectory();
@@ -75,104 +129,128 @@ class UpscaleModelManager {
     return dir;
   }
 
-  Future<File> modelFile() async => File(p.join((await _modelDir()).path, fileName));
+  Future<File> fileFor(UpscaleModel model) async => File(p.join((await _modelDir()).path, '${model.id}.onnx'));
 
   Future<File> _recordFile() async => File(p.join((await _modelDir()).path, _recordFileName));
 
-  void _emit(UpscaleModelState state) {
-    _state = state;
+  void _emit(String id, UpscaleModelState state) {
+    _state[id] = state;
     if (!_states.isClosed) {
-      _states.add(state);
+      _states.add(Map.unmodifiable(_state));
     }
   }
 
-  /// Reads the installed state. Verifies the working copy against the recorded
-  /// checksum; a working copy that fails verification counts as missing, because
-  /// upscaling on a truncated model would fail at the end of a long run.
-  Future<UpscaleModelState> refresh() async {
-    try {
-      final file = await modelFile();
+  /// Reads what is on disk. A file that does not match its checksum counts as
+  /// not downloaded, because a truncated model fails at the end of a long run.
+  Future<void> refresh() async {
+    for (final model in upscaleCatalogue) {
+      final file = await fileFor(model);
       if (!await file.exists()) {
-        _emit(const UpscaleModelState(UpscaleModelStatus.missing));
-        return _state;
+        _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.notDownloaded));
+        continue;
       }
-      final record = await _readRecord();
-      if (record == null) {
-        // Copy exists without a record: treat as unusable rather than trusting it.
-        _emit(const UpscaleModelState(UpscaleModelStatus.missing));
-        return _state;
+      final length = await file.length();
+      if (length != model.byteSize) {
+        _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.notDownloaded, error: 'size mismatch'));
+        continue;
       }
-      final digest = await _sha256Of(file);
-      if (digest != record.sha256) {
-        _emit(const UpscaleModelState(UpscaleModelStatus.missing, error: 'checksum mismatch'));
-        return _state;
-      }
-      if (record.version < bundledVersion) {
-        _emit(const UpscaleModelState(UpscaleModelStatus.updateAvailable));
-        return _state;
-      }
-      _emit(const UpscaleModelState(UpscaleModelStatus.installed));
-      return _state;
-    } catch (e) {
-      _emit(UpscaleModelState(UpscaleModelStatus.failed, error: e.toString()));
-      return _state;
+      _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.installed));
+    }
+    final record = await _readRecord();
+    _activeId = record?.activeId;
+    if (_activeId != null && !(_state[_activeId]?.installed ?? false)) {
+      // The chosen model is gone: fall back to resampling rather than a broken state.
+      _activeId = null;
+      await _writeRecord();
     }
   }
 
-  /// Copies the model out of the APK. Works offline. Safe to call when the model
-  /// is already installed and current: it does nothing.
-  Future<UpscaleModelState> ensureInstalled({bool force = false}) async {
-    final current = await refresh();
-    if (!force && current.status == UpscaleModelStatus.installed) {
-      return current;
-    }
-    _emit(const UpscaleModelState(UpscaleModelStatus.working));
-    final file = await modelFile();
-    final temp = File('${file.path}.part');
+  /// Downloads [model] and verifies it. A failed or mismatched download leaves
+  /// nothing behind and leaves the previous state untouched.
+  Future<UpscaleModelState> download(UpscaleModel model) async {
+    _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.downloading, progress: 0));
+    final target = await fileFor(model);
+    final temp = File('${target.path}.part');
     try {
-      final data = await rootBundle.load(assetPath);
-      await temp.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
-      final digest = await _sha256Of(temp);
-      if (digest != bundledSha256) {
-        await temp.delete();
-        _emit(const UpscaleModelState(UpscaleModelStatus.failed, error: 'bundled asset checksum mismatch'));
-        return _state;
+      final client = http.Client();
+      try {
+        final response = await client.send(http.Request('GET', model.url));
+        if (response.statusCode != 200) {
+          throw HttpException('HTTP ${response.statusCode}');
+        }
+        final sink = temp.openWrite();
+        var received = 0;
+        final expected = response.contentLength ?? model.byteSize;
+        await for (final chunk in response.stream) {
+          sink.add(chunk);
+          received += chunk.length;
+          _emit(
+            model.id,
+            UpscaleModelState(
+              model.id,
+              UpscaleModelStatus.downloading,
+              progress: expected > 0 ? (received / expected).clamp(0.0, 1.0) : null,
+            ),
+          );
+        }
+        await sink.flush();
+        await sink.close();
+        final digest = await _sha256Of(temp);
+        if (digest != model.sha256) {
+          await temp.delete();
+          _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.failed, error: 'checksum mismatch'));
+          return _state[model.id]!;
+        }
+        await temp.rename(target.path);
+        _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.installed));
+        if (_activeId == null) {
+          _activeId = model.id;
+          await _writeRecord();
+        }
+        return _state[model.id]!;
+      } finally {
+        client.close();
       }
-      await temp.rename(file.path);
-      await _writeRecord(_ModelRecord(version: bundledVersion, sha256: bundledSha256));
-      _emit(const UpscaleModelState(UpscaleModelStatus.installed));
-      return _state;
     } catch (e) {
       if (await temp.exists()) {
         await temp.delete();
       }
-      // The previous working copy, if any, is untouched.
-      final previous = await refresh();
-      _emit(UpscaleModelState(
-        previous.status == UpscaleModelStatus.missing ? UpscaleModelStatus.failed : previous.status,
-        error: e.toString(),
-      ));
-      return _state;
+      // Whatever was installed before this attempt is still there and still usable.
+      final stillInstalled = await target.exists() && await target.length() == model.byteSize;
+      _emit(
+        model.id,
+        UpscaleModelState(
+          model.id,
+          stillInstalled ? UpscaleModelStatus.installed : UpscaleModelStatus.failed,
+          error: e.toString(),
+        ),
+      );
+      return _state[model.id]!;
     }
   }
 
-  /// Removes the working copy only. The model inside the APK is untouched, so
-  /// [ensureInstalled] can always bring it back without a network.
-  Future<UpscaleModelState> delete() async {
-    try {
-      final file = await modelFile();
-      if (await file.exists()) {
-        await file.delete();
-      }
-      final record = await _recordFile();
-      if (await record.exists()) {
-        await record.delete();
-      }
-      _emit(const UpscaleModelState(UpscaleModelStatus.missing));
-      return _state;
-    } catch (e) {
-      _emit(UpscaleModelState(UpscaleModelStatus.failed, error: e.toString()));
-      return _state;
+  /// Removes a downloaded model. The resampling fallback keeps working.
+  Future<void> delete(UpscaleModel model) async {
+    final file = await fileFor(model);
+    if (await file.exists()) {
+      await file.delete();
+    }
+    if (_activeId == model.id) {
+      _activeId = null;
+      await _writeRecord();
+    }
+    _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.notDownloaded));
+  }
+
+  /// Chooses the model used for upscaling, or null for the resampling fallback.
+  Future<void> setActive(String? modelId) async {
+    if (modelId != null && !(_state[modelId]?.installed ?? false)) {
+      return;
+    }
+    _activeId = modelId;
+    await _writeRecord();
+    if (!_states.isClosed) {
+      _states.add(Map.unmodifiable(_state));
     }
   }
 
@@ -186,20 +264,16 @@ class UpscaleModelManager {
       if (json is! Map) {
         return null;
       }
-      final version = json['version'];
-      final sha = json['sha256'];
-      if (version is! int || sha is! String) {
-        return null;
-      }
-      return _ModelRecord(version: version, sha256: sha);
+      final active = json['activeId'];
+      return _ModelRecord(activeId: active is String ? active : null);
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> _writeRecord(_ModelRecord record) async {
+  Future<void> _writeRecord() async {
     final file = await _recordFile();
-    await file.writeAsString(jsonEncode({'version': record.version, 'sha256': record.sha256}), flush: true);
+    await file.writeAsString(jsonEncode({'activeId': _activeId}), flush: true);
   }
 
   Future<String> _sha256Of(File file) async {
@@ -209,8 +283,7 @@ class UpscaleModelManager {
 }
 
 class _ModelRecord {
-  final int version;
-  final String sha256;
+  final String? activeId;
 
-  const _ModelRecord({required this.version, required this.sha256});
+  const _ModelRecord({required this.activeId});
 }
