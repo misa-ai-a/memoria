@@ -24,7 +24,7 @@ public class DeleteJob {
 
     public static volatile DeleteJob CURRENT;
     /** what the last run ended with, so the gallery can decide what to do with the selection */
-    public static volatile int LAST_DONE = 0, LAST_FAILED = 0;
+    public static volatile int LAST_DONE = 0, LAST_FAILED = 0, LAST_ON_CARD = 0;
     public static volatile boolean LAST_BLOCKED = false;
     /** set by the gallery, so a finished job can refresh the grid */
     public static Runnable onFinished;
@@ -36,6 +36,8 @@ public class DeleteJob {
     public volatile String currentName = "";
     /** set once a per-item failure shows the phone refusing while the permission looks granted */
     public volatile boolean blocked = false;
+    /** failures that are only waiting for him to allow the memory card once */
+    public volatile int onCard = 0;
 
     private static JobSheet sheet;
     private static DeleteJob showing;
@@ -55,7 +57,8 @@ public class DeleteJob {
         ctx = app;
         CURRENT = this;
         MemoriaLog.log("delete", "start: " + total + " items, canDelete=" + TrashStore.canDelete(app));
-        MemoriaLog.log("delete", "probe: " + TrashStore.probe(app));
+        MemoriaLog.log("delete", "probe: " + TrashStore.probe(app,
+                this.items.isEmpty() ? null : this.items.get(0).path));
         new Thread(new Runnable() {
             public void run() {
                 for (int i = 0; i < items.size(); i++) {
@@ -68,6 +71,7 @@ public class DeleteJob {
                     // one line per item, written as it happens, so a run that is stopped or killed
                     // still says what it managed and what refused
                     if (!ok && TrashStore.lastBlocked) blocked = true;
+                    if (!ok && TrashStore.lastCardBlocked) onCard++;
                     MemoriaLog.log("delete", (i + 1) + "/" + total + (ok ? " moved " : " FAILED ")
                             + (m.name == null ? "(no name)" : m.name)
                             + " | " + (m.uri == null ? "no uri" : m.uri.toString())
@@ -77,12 +81,15 @@ public class DeleteJob {
                             + " | plain file delete=" + (TrashStore.lastFileDelete ? "worked" : "failed")
                             + " | phone says " + TrashStore.opWriteWords(TrashStore.lastOpWrite)
                             + (TrashStore.lastPath.length() > 0 ? " | path=" + TrashStore.lastPath : "")
+                            + " | " + Volumes.words(app, m.path)
+                            + (TrashStore.lastReason.length() > 0 ? " | why=" + TrashStore.lastReason : "")
                             + (TrashStore.lastError.length() > 0 ? " | error=" + TrashStore.lastError.trim() : "")
                             + (TrashStore.lastBlocked ? " | the phone is refusing a permitted delete" : ""));
                     ui.post(new Runnable() { public void run() { refresh(); } });
                 }
                 running = false;
                 MemoriaLog.log("delete", "end: " + done + " ok, " + failed + " failed"
+                        + (onCard > 0 ? ", " + onCard + " on the memory card with no access" : "")
                         + (blocked ? ", phone blocking deletes" : "")
                         + (stopping ? ", stopped by him" : ", ran to the end"));
                 ui.post(new Runnable() {
@@ -146,7 +153,17 @@ public class DeleteJob {
         LAST_DONE = j.done;
         LAST_FAILED = j.failed;
         LAST_BLOCKED = j.blocked;
+        LAST_ON_CARD = j.onCard;
         String msg;
+        if (j.done == 0 && j.failed > 0 && j.onCard == j.failed) {
+            // every one of them is on the card and the app has not been given the folder yet
+            msg = "These are on the memory card \u00B7 allow the folder once and they can go";
+            if (j.ctx != null) Ui.toast(j.ctx, msg);
+            CURRENT = null;
+            Runnable afterCard = onFinished;
+            if (afterCard != null) afterCard.run();
+            return;
+        }
         if (j.done == 0 && j.failed > 0 && j.blocked) {
             // the permission is granted and the phone still refuses: name the block, not the symptom
             msg = "Your phone is blocking Memoria from removing files";
@@ -164,6 +181,8 @@ public class DeleteJob {
         if (j.failed > 0) msg += " \u00B7 " + Ui.count(j.failed, "item", "item") + " could not be moved";
         if (j.done == 0 && j.failed > 0) msg = "Nothing could be moved to Trash";
         else if (j.blocked && j.failed > 0) msg += " \u00B7 your phone is blocking the rest";
+        else if (j.onCard > 0) msg += " \u00B7 " + j.onCard
+                + (j.onCard == 1 ? " on the memory card needs access" : " on the memory card need access");
         if (j.ctx != null) Ui.toast(j.ctx, msg);
         CURRENT = null;
         Runnable done = onFinished;

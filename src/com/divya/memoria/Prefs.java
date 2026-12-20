@@ -35,6 +35,10 @@ public class Prefs {
     public static boolean dark(Context c) { return sp(c).getBoolean("dark", true); }
     public static void setDark(Context c, boolean v) { sp(c).edit().putBoolean("dark", v).apply(); }
     public static int columns(Context c) { return sp(c).getInt("cols", 4); }
+    public static String cardTree(Context c) { return sp(c).getString("card_tree", ""); }
+    public static void setCardTree(Context c, String v) { sp(c).edit().putString("card_tree", v == null ? "" : v).apply(); }
+    public static boolean cardDeclined(Context c) { return sp(c).getBoolean("card_declined", false); }
+    public static void setCardDeclined(Context c, boolean v) { sp(c).edit().putBoolean("card_declined", v).apply(); }
 
     /** Collage photos: true = Fit (whole photo, background around it), false = Fill (crop to cell). */
     public static boolean collageFit(Context c) { return sp(c).getBoolean("collage_fit", true); }

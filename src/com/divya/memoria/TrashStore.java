@@ -126,6 +126,10 @@ public class TrashStore {
     public static volatile boolean lastBlocked = false;
     /** what the last attempt did, field by field, so the log can be read without guessing */
     public static volatile String lastPath = "";
+    /** the item is on the memory card and the app has no access to that folder */
+    public static volatile boolean lastCardBlocked = false;
+    /** why it failed, in words the log can carry */
+    public static volatile String lastReason = "";
     public static volatile boolean lastFileDelete = false;
     public static volatile String lastError = "";
 
@@ -149,8 +153,21 @@ public class TrashStore {
         lastFileDelete = false;
         lastPath = "";
         lastError = "";
+        lastCardBlocked = false;
+        lastReason = "";
         lastOpWrite = opWrite(c);
         if (m == null || m.uri == null) { lastBlocked = false; return false; }
+        // The card is not ours to write, whatever the permission says, and a copy costs real bytes
+        // and real time. Find out before paying for it, not after.
+        boolean card = Volumes.isRemovable(c, m.path);
+        boolean cardAllowed = card && CardStore.covers(c, m.path);
+        if (card && !cardAllowed) {
+            lastCardBlocked = true;
+            lastStillThere = true;   // it is still there: we never got as far as removing it
+            lastReason = "on the memory card and the app has no access to that folder";
+            lastPath = m.path == null ? "" : m.path;
+            return false;
+        }
         String id = "t" + System.currentTimeMillis() + "_" + Math.abs(m.uri.hashCode());
         String ext = m.video ? ".mp4" : ".jpg";
         File target = new File(dir(c), id + ext);
@@ -184,11 +201,14 @@ public class TrashStore {
         save(c, e);
         // The original has to actually leave the phone. If it does not, the same photo would
         // sit in the gallery and in the bin at once, so the copy is dropped and we say so.
-        if (!deleteFile(c, m)) {
+        boolean gone = card ? CardStore.delete(c, m.path) : deleteFile(c, m);
+        if (!gone) {
             target.delete();
             remove(c, e);
+            if (card) lastReason = "the memory card refused the delete: " + CardStore.lastError;
             return false;
         }
+        lastPath = m.path == null ? "" : m.path;
         return true;
     }
 
@@ -216,7 +236,9 @@ public class TrashStore {
      * write where other apps keep their photos. Reading the failure is not the same as reading the
      * permission, and this tells the two apart without a second guess.
      */
-    public static String probe(Context c) {
+    public static String probe(Context c) { return probe(c, null); }
+
+    public static String probe(Context c, String samplePath) {
         StringBuilder sb = new StringBuilder();
         sb.append("permission ").append(canDelete(c) ? "granted" : "NOT granted");
         sb.append(", phone says ").append(opWriteWords(opWrite(c)));
@@ -228,6 +250,17 @@ public class TrashStore {
                 .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)));
         sb.append(", DCIM/Camera ").append(probeDir(new File(android.os.Environment
                 .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DCIM), "Camera")));
+        // the volume the work is actually on, which is the only one that matters
+        if (samplePath != null && samplePath.length() > 0) {
+            sb.append(", this item is ").append(Volumes.words(c, samplePath));
+            File parent = new File(samplePath).getParentFile();
+            sb.append(", its own folder ").append(probeDir(parent));
+            if (Volumes.isRemovable(c, samplePath)) {
+                sb.append(", card access ").append(CardStore.has(c)
+                        ? (CardStore.covers(c, samplePath) ? "allowed for this folder" : "allowed, but not this folder")
+                        : "not allowed yet");
+            }
+        }
         return sb.toString();
     }
 

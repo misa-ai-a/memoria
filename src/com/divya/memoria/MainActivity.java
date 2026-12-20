@@ -48,6 +48,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     private static final int REQ_DELETE = 102;
     private static final int REQ_VIEW = 103;
     private static final int REQ_WRITE = 104;
+    private static final int REQ_CARD = 105;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private List<MediaItem> items = new ArrayList<MediaItem>();
@@ -141,6 +142,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
 
     private boolean resumedNow;
     private boolean pendingBlockedDialog;
+    private int pendingCardDialog = 0;
 
     private void openAppSettings() {
         try {
@@ -2105,6 +2107,34 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
      * froze the screen: he had no numbers and no way to stop.
      */
     /**
+     * Android does not let an app write to the memory card, however granted its storage permission
+     * is. The one way through is the folder picker, and it is worth one explanation before it opens.
+     */
+    void showCardOffer(int n) {
+        // asked once, declined once, then the toast and the Settings row carry it: no nagging
+        if (Prefs.cardDeclined(this) && !CardStore.has(this)) return;
+        boolean already = CardStore.has(this);
+        String msg = already
+                ? "The folder you allowed does not include " + (n == 1 ? "this photo" : "these photos")
+                        + ". Pick the card again and Memoria can remove them."
+                : "Allow Memoria to remove photos from the memory card. Android will ask you to pick "
+                        + "the card once, and it is remembered. Photos on the phone's own storage are "
+                        + "not affected.";
+        new AlertDialog.Builder(this)
+                .setTitle(n == 1 ? "1 photo is on the memory card" : n + " photos are on the memory card")
+                .setMessage(msg)
+                .setNegativeButton("Not now", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) { Prefs.setCardDeclined(MainActivity.this, true); }
+                })
+                .setPositiveButton(already ? "Pick again" : "Allow", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        try { startActivityForResult(CardStore.picker(), REQ_CARD); }
+                        catch (Throwable t) { Ui.toast(MainActivity.this, "This phone has no folder picker"); }
+                    }
+                }).show();
+    }
+
+    /**
      * The permission is granted and the phone still refuses to remove files - the maker's own
      * storage switch. Saying "nothing could be moved" again and stopping there is a wall.
      */
@@ -2146,6 +2176,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
                 if (nothingMoved && DeleteJob.LAST_BLOCKED) {
                     // a dialog over a screen he has already left would wait for him in the wrong place
                     if (resumedNow) showBlockedByPhone(); else pendingBlockedDialog = true;
+                } else if (DeleteJob.LAST_ON_CARD > 0) {
+                    if (resumedNow) showCardOffer(DeleteJob.LAST_ON_CARD); else pendingCardDialog = DeleteJob.LAST_ON_CARD;
                 }
             }
         };
@@ -2159,6 +2191,16 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         if (req == REQ_DELETE) {
             if (res == RESULT_OK) { Ui.toast(this, "Deleted"); loadMedia(); }
             exitSelection();
+        }
+        if (req == REQ_CARD) {
+            Uri picked = (res == RESULT_OK && data != null) ? data.getData() : null;
+            if (picked == null) {
+                Ui.toast(this, "Nothing was allowed. Card photos stay where they are.");
+            } else if (CardStore.take(this, picked)) {
+                Ui.toast(this, "Memory card allowed \u00B7 your selection is still there");
+            } else {
+                Ui.toast(this, "That folder could not be kept. Nothing changed.");
+            }
         }
         if (req == REQ_VIEW && MediaRepo.NEEDS_RELOAD) {
             MediaRepo.NEEDS_RELOAD = false;
@@ -2804,6 +2846,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         }
         resumedNow = true;
         if (pendingBlockedDialog) { pendingBlockedDialog = false; showBlockedByPhone(); }
+        if (pendingCardDialog > 0) { int n = pendingCardDialog; pendingCardDialog = 0; showCardOffer(n); }
         Thumbs.onStats = new Runnable() {
             public void run() { updateDiag(); }
         };

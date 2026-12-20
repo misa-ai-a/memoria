@@ -24,7 +24,25 @@ public class SettingsActivity extends BaseActivity {
         build();
     }
 
+    private static final int REQ_CARD = 106;
     private TextView trashCountText;
+    private TextView cardText;
+
+    private String cardLine() {
+        if (CardStore.has(this)) return "Allowed \u00B7 tap to pick a different folder";
+        return "Allow Memoria to remove photos from the memory card";
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_CARD) {
+            android.net.Uri picked = (res == RESULT_OK && data != null) ? data.getData() : null;
+            if (picked != null && CardStore.take(this, picked)) Ui.toast(this, "Memory card allowed");
+            else Ui.toast(this, "Nothing changed");
+            if (cardText != null) cardText.setText(cardLine());
+        }
+    }
 
     private String trashLine() {
         return Ui.count(TrashStore.count(this), "item", "items") + " waiting · "
@@ -205,6 +223,25 @@ public class SettingsActivity extends BaseActivity {
             public void onClick(View v) { startActivity(new android.content.Intent(SettingsActivity.this, TrashActivity.class)); }
         });
         trashCard.addView(trashRow);
+        trashCard.addView(divider());
+
+        // Android will not let an app write to the memory card, so the one way through is his pick
+        LinearLayout cardRow = new LinearLayout(this);
+        cardRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout cardTexts = new LinearLayout(this);
+        cardTexts.setOrientation(LinearLayout.VERTICAL);
+        cardTexts.addView(Ui.text(this, "Memory card", 15, Ui.TEXT, true));
+        cardText = Ui.text(this, cardLine(), 12, Ui.DIM, false);
+        cardTexts.addView(cardText);
+        cardRow.addView(cardTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cardRow.addView(Ui.icon(this, R.drawable.ic_chevron, Ui.DIM, 16));
+        cardRow.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try { startActivityForResult(CardStore.picker(), REQ_CARD); }
+                catch (Throwable t) { Ui.toast(SettingsActivity.this, "This phone has no folder picker"); }
+            }
+        });
+        trashCard.addView(cardRow);
         trashCard.addView(divider());
 
         LinearLayout autoRow = new LinearLayout(this);
