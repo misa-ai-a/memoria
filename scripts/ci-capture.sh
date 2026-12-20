@@ -149,6 +149,14 @@ adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)
 sleep 4
 shot 05-selection
 same_as 04-home-again 05-selection
+# Selection mode must expose a delete action. If it does not, the long-press missed
+# and every screenshot after this one is worthless - say so instead of shipping it.
+adb shell uiautomator dump /sdcard/ui-sel.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-sel.xml > /tmp/ui-sel.xml 2>/dev/null || true
+if ! grep -qi 'delete' /tmp/ui-sel.xml 2>/dev/null; then
+  echo "::warning::long-press did not enter selection mode"
+  grep -o 'text="[^"]*"' /tmp/ui-sel.xml 2>/dev/null | sort -u | head -20 || true
+fi
 
 tap_by_desc() {
   local needle="$1"
