@@ -305,6 +305,7 @@ class EditorHandler(
             val buffer = java.nio.ByteBuffer.allocateDirect(maxBuffer.coerceAtLeast(1 shl 20))
             val info = MediaCodec.BufferInfo()
             var written = 0
+            val perTrack = HashMap<Int, Int>()
 
             while (true) {
                 val sampleTimeUs = extractor.sampleTime
@@ -318,6 +319,7 @@ class EditorHandler(
                     info.flags = extractor.sampleFlags
                     localMuxer.writeSampleData(trackIndex[track]!!, buffer, info)
                     written++
+                    perTrack[track] = (perTrack[track] ?: 0) + 1
                 }
                 if (!extractor.advance()) break
             }
@@ -329,7 +331,7 @@ class EditorHandler(
             try {
                 localMuxer.stop()
             } catch (e: Exception) {
-                result.error("trim-muxer", "stop failed after $written samples on $trackCount track(s): ${e.message}", null)
+                result.error("trim-muxer", "stop failed after $written samples on $trackCount track(s) $perTrack: ${e.message}", null)
                 return
             }
             localMuxer.release()
