@@ -1416,8 +1416,8 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
      */
     private void showSkippedLine() {
         if (checkLine == null) return;
-        int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY;
-        int unchecked = MediaRepo.SKIPPED_UNCONFIRMED + MediaRepo.SKIPPED_NO_PATH;
+        int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY + MediaRepo.SKIPPED_NO_PATH;
+        int unchecked = MediaRepo.SKIPPED_UNCONFIRMED;
         if (dropped == 0 && unchecked == 0) { checkLine.setVisibility(View.GONE); return; }
         // short enough to stay one line in the header; the detail is behind the tap
         StringBuilder b = new StringBuilder();
@@ -1432,16 +1432,17 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     }
 
     private void explainSkipped() {
-        int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY;
-        int unchecked = MediaRepo.SKIPPED_UNCONFIRMED + MediaRepo.SKIPPED_NO_PATH;
+        int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY + MediaRepo.SKIPPED_NO_PATH;
+        int unchecked = MediaRepo.SKIPPED_UNCONFIRMED;
         new AlertDialog.Builder(this)
                 .setTitle("What is not shown")
-                .setMessage(dropped + " " + (dropped == 1 ? "photo" : "photos") + " the phone lists but is not on "
-                        + "the phone any more. Their entries in the phone's photo index were removed, so they "
-                        + "stop appearing here.\n\n"
-                        + unchecked + " " + (unchecked == 1 ? "photo" : "photos") + " could not be checked: the phone "
-                        + "would not let the app look at the file or its folder. They are shown with a red tint "
-                        + "rather than hidden. If they are really gone, deleting them cleans the entry.\n\n"
+                .setMessage(dropped + " " + (dropped == 1 ? "entry" : "entries") + " the phone's photo index lists "
+                        + "could not be matched to a file that is there, so they are not shown. Their index entries "
+                        + "are left alone - hiding a wrong entry is safe, deleting one is not until we know what it "
+                        + "is.\n\n"
+                        + unchecked + " " + (unchecked == 1 ? "photo is" : "photos are") + " on a card the phone reports "
+                        + "but will not let the app read. Those are shown with a red tint, because there the file may "
+                        + "well exist behind a permission the app does not have.\n\n"
                         + "Nothing is hidden without being counted here.")
                 .setPositiveButton("Close", null)
                 .show();

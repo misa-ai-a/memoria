@@ -40,7 +40,7 @@ public class MediaRepo {
     /** what a load had to skip, counted so a phone where this drops real photos is visible */
     public static volatile int SKIPPED_NO_PATH = 0, SKIPPED_ABSENT = 0, SKIPPED_EMPTY = 0,
             SKIPPED_UNCONFIRMED = 0, CLEANED_ROWS = 0;
-    private static final java.util.List<String> MISSING = new java.util.ArrayList<String>();
+    private static int DROPPED_LOGGED = 0;
     public static volatile int IMAGE_COUNT = 0, VIDEO_COUNT = 0;
 
     private static Uri imagesUri() {
@@ -57,7 +57,7 @@ public class MediaRepo {
         List<MediaItem> out = new ArrayList<MediaItem>();
         LAST_ERROR = "";
         SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0; CLEANED_ROWS = 0;
-        MISSING.clear();
+        DROPPED_LOGGED = 0;
         int before = out.size();
         try { queryImages(c, out); } catch (Throwable t) { LAST_ERROR = "images: " + t.getClass().getSimpleName() + " " + t.getMessage(); }
         IMAGE_COUNT = out.size() - before;
@@ -69,8 +69,23 @@ public class MediaRepo {
         });
         ALL.clear();
         ALL.addAll(out);
-        cleanMissing(c);
         return out;
+    }
+
+    /**
+     * Other galleries ask the provider only for rows that are finished and not in the bin. This one
+     * used to ask for every row in the table and then decide afterwards, which is how half-written
+     * and binned entries reached the grid. The columns exist only on the versions that have them,
+     * so the selection is built for the phone it runs on rather than compiled in.
+     */
+    private static String selection() {
+        StringBuilder b = new StringBuilder();
+        if (Build.VERSION.SDK_INT >= 29) b.append(MediaStore.MediaColumns.IS_PENDING).append(" = 0");
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (b.length() > 0) b.append(" AND ");
+            b.append(MediaStore.MediaColumns.IS_TRASHED).append(" = 0");
+        }
+        return b.length() == 0 ? null : b.toString();
     }
 
     private static void queryImages(Context c, List<MediaItem> out) {
@@ -87,7 +102,7 @@ public class MediaRepo {
                 MediaStore.Images.Media.HEIGHT,
                 MediaStore.Images.Media.DATA
         };
-        Cursor cur = cr.query(imagesUri(), cols, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC");
+        Cursor cur = cr.query(imagesUri(), cols, selection(), null, MediaStore.Images.Media.DATE_ADDED + " DESC");
         if (cur == null) return;
         try {
             while (cur.moveToNext()) {
@@ -127,7 +142,7 @@ public class MediaRepo {
                 MediaStore.Video.Media.DURATION,
                 MediaStore.Video.Media.DATA
         };
-        Cursor cur = cr.query(videosUri(), cols, null, null, MediaStore.Video.Media.DATE_ADDED + " DESC");
+        Cursor cur = cr.query(videosUri(), cols, selection(), null, MediaStore.Video.Media.DATE_ADDED + " DESC");
         if (cur == null) return;
         try {
             while (cur.moveToNext()) {
@@ -162,7 +177,7 @@ public class MediaRepo {
             try {
                 java.io.File f = new java.io.File(m.path);
                 if (f.exists()) {
-                    if (f.length() <= 0) { SKIPPED_EMPTY++; return false; }
+                    if (f.length() <= 0) { SKIPPED_EMPTY++; dropped(m, "the file is empty"); return false; }
                     return true;
                 }
                 // absent - but absence is only proof when the folder it should be in is right there
@@ -172,13 +187,14 @@ public class MediaRepo {
                 boolean listable = parent != null && parent.exists() && parent.canRead();
                 if (listable) {
                     SKIPPED_ABSENT++;
-                    remember(m.path);
+                    dropped(m, "the file is not there and its folder is listable");
                     return false;
                 }
                 SKIPPED_UNCONFIRMED++;
                 m.unconfirmed = true;
                 return true;
             } catch (Throwable t) {
+                // could not look at all: the folder is there but cannot be read - shown and marked
                 SKIPPED_UNCONFIRMED++;
                 m.unconfirmed = true;
                 return true;
@@ -188,28 +204,37 @@ public class MediaRepo {
         java.io.InputStream in = null;
         try {
             in = c.getContentResolver().openInputStream(m.uri);
-            if (in == null) { SKIPPED_NO_PATH++; m.unconfirmed = true; return true; }
+            if (in == null) { SKIPPED_NO_PATH++; dropped(m, "no path, provider returned nothing"); return false; }
             try { in.read(); } catch (Throwable ignored) { }
             m.path = pathFor(c, m.id);
             m.pathFromRow = false;
             return true;
         } catch (Throwable t) {
-            // the provider could not open it: shown and marked, not hidden
+            // the provider could not resolve it to a file at all. Other gallery apps do not show
+            // these either, so neither does this one - counted on screen, not turned into a tile.
             SKIPPED_NO_PATH++;
-            m.unconfirmed = true;
-            return true;
+            dropped(m, "no path, provider could not open it (" + t.getClass().getSimpleName() + ")");
+            return false;
         } finally {
             if (in != null) try { in.close(); } catch (Throwable ignored) { }
         }
     }
 
-    /** A path whose absence is proven - its folder is right there and listable - is worth cleaning. */
-    private static void remember(String path) {
-        try {
-            java.io.File f = new java.io.File(path);
-            java.io.File parent = f.getParentFile();
-            if (parent != null && parent.exists() && parent.canRead()) MISSING.add(path);
-        } catch (Throwable ignored) { }
+    /**
+     * Records what was dropped and why, one log line per row up to a cap, so his phone can say what
+     * these rows actually are. Nothing is deleted here: hiding is enough, and a row that turns out
+     * to be legitimate is not worth destroying to tidy a list.
+     */
+    private static void dropped(MediaItem m, String why) {
+        if (DROPPED_LOGGED >= 20) return;
+        DROPPED_LOGGED++;
+        MemoriaLog.log("media", "not listed: id=" + m.id
+                + " name=" + (m.name == null ? "(none)" : m.name)
+                + " mime=" + (m.mime == null ? "(none)" : m.mime)
+                + " size=" + m.size
+                + " path=" + (m.path == null ? "(none)" : m.path)
+                + " fromRow=" + m.pathFromRow
+                + " | " + why);
     }
 
     private static String pathFor(Context c, long id) {
@@ -226,16 +251,7 @@ public class MediaRepo {
         return null;
     }
 
-    /** One scan for every proven-missing path: the provider drops those rows, and no bytes move. */
-    static void cleanMissing(Context c) {
-        if (MISSING.isEmpty()) return;
-        String[] paths = MISSING.toArray(new String[0]);
-        try {
-            android.media.MediaScannerConnection.scanFile(c, paths, null, null);
-            CLEANED_ROWS = paths.length;
-        } catch (Throwable ignored) { }
-        MISSING.clear();
-    }
+
 
     /** One place that decides which day a photo belongs to. */
     /** Whole calendar days between then and now, counted from local midnight so a year boundary works. */
