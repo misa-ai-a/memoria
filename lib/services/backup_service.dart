@@ -41,6 +41,11 @@ class BackupService {
   static const datasetRepo = 'anuragw088/gallery-backup-private';
   static const datasetOwner = 'anuragw088';
 
+  /// Empty in every normal build. A CI build can point the client at a stub
+  /// server with --dart-define=BACKUP_BASE_URL=http://10.0.2.2:8000, which is
+  /// the only way the upload path is exercised before a real token exists.
+  static const String baseUrlOverride = String.fromEnvironment('BACKUP_BASE_URL');
+
   static const _tokenKey = 'backup.hf.token';
   static const _repoKey = 'backup.hf.repo';
   static const _enabledKey = 'backup.enabled';
@@ -108,7 +113,10 @@ class BackupService {
 
   Future<String?> _whoami(String token) async {
     try {
-      final result = await _channel.invokeMethod<String>('whoami', {'token': token});
+      final result = await _channel.invokeMethod<String>('whoami', {
+        'token': token,
+        if (baseUrlOverride.isNotEmpty) 'baseUrl': baseUrlOverride,
+      });
       if (result == null || result.isEmpty) {
         return null;
       }
@@ -139,6 +147,7 @@ class BackupService {
         'token': token,
         'summary': summary,
         'files': payload,
+        if (baseUrlOverride.isNotEmpty) 'baseUrl': baseUrlOverride,
       });
       if (raw == null) {
         throw const BackupException('request-failed');

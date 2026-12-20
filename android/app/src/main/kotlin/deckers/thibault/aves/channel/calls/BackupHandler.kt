@@ -57,12 +57,13 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
     /** Returns the account name the token belongs to, or an error with a stage only. */
     private suspend fun whoami(call: MethodCall, result: MethodChannel.Result) {
         val token = call.argument<String>("token")
+        val base = call.argument<String>("baseUrl")?.trimEnd('/') ?: DEFAULT_BASE
         if (token.isNullOrBlank()) {
             result.error("backup-args", "missing token", null)
             return
         }
         try {
-            val connection = URL("https://huggingface.co/api/whoami-v2").openConnection() as HttpURLConnection
+            val connection = URL("$base/api/whoami-v2").openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 30000
@@ -139,6 +140,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
     private suspend fun uploadBatch(call: MethodCall, result: MethodChannel.Result) {
         val repo = call.argument<String>("repo")
         val token = call.argument<String>("token")
+        val base = call.argument<String>("baseUrl")?.trimEnd('/') ?: DEFAULT_BASE
         val summary = call.argument<String>("summary") ?: "Backup"
         val rawFiles = call.argument<List<Map<String, Any?>>>("files")
         if (repo.isNullOrBlank() || token.isNullOrBlank() || rawFiles.isNullOrEmpty()) {
@@ -171,7 +173,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                     }
                 })
             }
-            val preuploadResponse = postJson("https://huggingface.co/api/datasets/$repo/preupload/main", token, preupload)
+            val preuploadResponse = postJson("$base/api/datasets/$repo/preupload/main", token, preupload)
             val modes = HashMap<String, String>()
             preuploadResponse.optJSONArray("files")?.let { array ->
                 for (i in 0 until array.length()) {
@@ -197,7 +199,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                         }
                     })
                 }
-                val batchResponse = postJson("https://huggingface.co/datasets/$repo.git/info/lfs/objects/batch", token, batch)
+                val batchResponse = postJson("$base/datasets/$repo.git/info/lfs/objects/batch", token, batch)
                 val objects = batchResponse.optJSONArray("objects")
                 val uploads = HashMap<String, JSONObject>()
                 if (objects != null) {
@@ -246,14 +248,14 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                     })
                 }
             }
-            postJson("https://huggingface.co/api/datasets/$repo/commit/main", token, commit)
+            postJson("$base/api/datasets/$repo/commit/main", token, commit)
 
             // Never report a file as done on a 200 alone.
             val pathsInfo = JSONObject().apply {
                 put("paths", JSONArray().apply { files.forEach { put(it.remotePath) } })
                 put("expand", true)
             }
-            val verified = postJson("https://huggingface.co/api/datasets/$repo/paths-info/main", token, pathsInfo)
+            val verified = postJson("$base/api/datasets/$repo/paths-info/main", token, pathsInfo)
             val okPaths = HashSet<String>()
             val failed = ArrayList<String>()
             val array = verified.optJSONArray("paths") ?: verified
@@ -370,5 +372,6 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         private const val CHANNEL = "deckers.thibault.aves/backup"
         private const val LOG_TAG = "AvesBackup"
         private const val MAX_INLINE_BYTES = 8L * 1024 * 1024
+        private const val DEFAULT_BASE = "https://huggingface.co"
     }
 }
