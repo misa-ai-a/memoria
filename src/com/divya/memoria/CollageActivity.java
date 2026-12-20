@@ -29,6 +29,12 @@ public class CollageActivity extends BaseActivity {
     private int bg = CollageView.BG_SURFACE;
     /** remembered across collages, so Fit stays on until he asks for Fill. */
     private boolean fit = true;
+    /** width/height of each photo as loaded, so the Fit hint measures his photos, not an assumption. */
+    private float[] aspects;
+    /** the bitmaps actually loaded, so adjust can open one of them */
+    private final List<Bitmap> loaded = new ArrayList<Bitmap>();
+    private FrameLayout rootFrame;
+    private View adjustOverlay;
     private int ratioW = 1, ratioH = 1;
     private TextView saveBtn;
     private boolean saving = false;
@@ -47,7 +53,7 @@ public class CollageActivity extends BaseActivity {
     }
 
     private void build() {
-        FrameLayout rootFrame = new FrameLayout(this);
+        rootFrame = new FrameLayout(this);
         rootFrame.setBackground(Ui.background(this));
 
         ScrollView sc = new ScrollView(this);
@@ -75,6 +81,9 @@ public class CollageActivity extends BaseActivity {
 
         preview = new CollageView(this);
         preview.setFit(fit);
+        preview.setOnCellTap(new CollageView.CellTap() {
+            public void onCellTap(int index) { openAdjust(index); }
+        });
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.setMargins(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 6));
         preview.setLayoutParams(plp);
@@ -118,6 +127,7 @@ public class CollageActivity extends BaseActivity {
         rootFrame.addView(saveBtn, alp);
 
         setContentView(rootFrame);
+        applyTemplateUsability(Math.min(9, ITEMS.size()));
         styleTemplates();
         updateTemplateNote();
     }
@@ -156,6 +166,7 @@ public class CollageActivity extends BaseActivity {
                     preview.setTemplate(t);
                     styleTemplates();
                     updateTemplateNote();
+                    updateHint();
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -169,11 +180,30 @@ public class CollageActivity extends BaseActivity {
         templateNote = Ui.text(this, "", 11, Ui.DIM, false);
         templateNote.setPadding(0, Ui.dp(this, 8), Ui.dp(this, 20), 0);
         box.addView(templateNote);
+
+        // one line, one suggestion, tappable. It only appears when Fit is leaving a cell mostly empty.
+        fitHint = Ui.text(this, "", 12, Ui.ACCENT, true);
+        // a tap target, not just a line of text: 12 sp plus 10 dp above and below
+        fitHint.setPadding(0, Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 10));
+        fitHint.setVisibility(View.GONE);
+        fitHint.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (hintTemplate < 0) return;
+                layout = hintTemplate;
+                preview.setTemplate(hintTemplate);
+                styleTemplates();
+                updateTemplateNote();
+                updateHint();
+            }
+        });
+        box.addView(fitHint);
         return box;
     }
 
     private LinearLayout templateRow;
     private TextView templateNote;
+    private TextView fitHint;
+    private int hintTemplate = -1;
 
     /** Only the chosen arrangement carries the accent, so the strip has one answer, not eight. */
     private void styleTemplates() {
@@ -202,6 +232,131 @@ public class CollageActivity extends BaseActivity {
         } else {
             templateNote.setText("Holds up to " + cells + " photos");
         }
+    }
+
+    /**
+     * A drawn arrangement is only offered when it holds exactly the photos he has. Two of its five
+     * cells would leave an empty hole, and a shape that leaves a hole is not a choice worth making.
+     */
+    private void applyTemplateUsability(int n) {
+        if (templateRow == null || n < 1) return;
+        boolean currentOk = true;
+        for (int i = 0; i < templateRow.getChildCount(); i++) {
+            View item = templateRow.getChildAt(i);
+            Object[] tag = (Object[]) item.getTag();
+            TextView label = (TextView) tag[1];
+            int cells = CollageView.cellCount(i);
+            boolean ok = cells == 0 || cells == n;
+            item.setEnabled(ok);
+            item.setClickable(ok);
+            item.setAlpha(ok ? 1f : 0.38f);
+            label.setText(ok ? CollageView.TEMPLATE_NAMES[i]
+                    : CollageView.TEMPLATE_NAMES[i] + "\nneeds " + cells);
+            if (i == layout && !ok) currentOk = false;
+        }
+        if (!currentOk) {
+            layout = CollageView.LAYOUT_GRID;      // the one shape that always holds what he brought
+            preview.setTemplate(layout);
+            styleTemplates();
+            updateTemplateNote();
+        }
+    }
+
+    /**
+     * One cell, full screen: pinch to zoom, drag to place, the cell's edges as the crop window,
+     * Reset for the whole photo, Done to keep it. It covers the page, so no gesture here can
+     * fight the page scroll.
+     */
+    private void openAdjust(int index) {
+        if (adjustOverlay != null || index < 0 || index >= loaded.size()) return;
+        final Bitmap b = loaded.get(index);
+        if (b == null) return;
+        final int cell = index;
+
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0xF507070B);
+        overlay.setClickable(true);                 // nothing behind it takes a touch
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), Ui.dp(this, 16));
+
+        TextView title = Ui.heading(this, "Adjust photo " + (index + 1) + " of " + loaded.size());
+        col.addView(title);
+        TextView sub = Ui.text(this, "Pinch to zoom, drag to place. The outline is what the cell keeps.", 12, Ui.DIM, false);
+        sub.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 10));
+        col.addView(sub);
+
+        final CellAdjustView view = new CellAdjustView(this, b, preview.cellAspect(index));
+        float[] shown = preview.shownFrame(index);
+        if (shown != null) view.setFraming(shown);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        col.addView(view, vlp);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, Ui.dp(this, 12), 0, 0);
+        TextView reset = Ui.pillButton(this, "Reset", false);
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { view.resetToWhole(); }
+        });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.setMargins(0, 0, Ui.dp(this, 10), 0);
+        buttons.addView(reset, rlp);
+        TextView done = Ui.pillButton(this, "Done", true);
+        done.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                preview.setFraming(cell, view.isWhole(), view.visibleRect());
+                closeAdjust();
+            }
+        });
+        buttons.addView(done, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(buttons);
+
+        overlay.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootFrame.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        adjustOverlay = overlay;
+    }
+
+    private void closeAdjust() {
+        if (adjustOverlay == null) return;
+        rootFrame.removeView(adjustOverlay);
+        adjustOverlay = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (adjustOverlay != null) { closeAdjust(); return; }
+        super.onBackPressed();
+    }
+
+    /**
+     * Says one thing, once: when Fit leaves the emptiest cell under 60% of itself, name the one
+     * other arrangement that fits these photos better and let a tap switch to it. Every number
+     * here comes from CollageView's own cell geometry over the photos actually loaded, at the
+     * canvas he has chosen - nothing is assumed about portrait or landscape.
+     */
+    private void updateHint() {
+        if (fitHint == null) return;
+        hintTemplate = -1;
+        if (!fit || aspects == null || aspects.length < 2) { fitHint.setVisibility(View.GONE); return; }
+        int n = aspects.length;
+        if (CollageView.cellCountAt(layout, n) < n) { fitHint.setVisibility(View.GONE); return; }   // it drops photos; the note above already says so
+        float w = 1080f, h = w * ratioH / (float) ratioW;
+        float spacing = 6f * getResources().getDisplayMetrics().density * (w / 1080f);
+        float now = CollageView.worstShare(layout, n, aspects, w, h, spacing);
+        if (now >= 0.60f) { fitHint.setVisibility(View.GONE); return; }
+        int better = CollageView.betterTemplate(layout, n, aspects, w, h, spacing);
+        if (better < 0) { fitHint.setVisibility(View.GONE); return; }
+        float then = CollageView.worstShare(better, n, aspects, w, h, spacing);
+        hintTemplate = better;
+        fitHint.setText(CollageView.TEMPLATE_NAMES[better] + " fits these "
+                + Ui.count(n, "photo", "photos") + " better: " + Math.round(then * 100)
+                + "% of each cell instead of " + Math.round(now * 100) + "%. Tap to switch.");
+        fitHint.setVisibility(View.VISIBLE);
     }
 
     /** One arrangement, drawn as the cells it will make. */
@@ -318,6 +473,7 @@ public class CollageActivity extends BaseActivity {
                         else { ratioW = 9; ratioH = 16; }
                         preview.setRatio(ratioW, ratioH);
                     } else preview.setBackground(values[idx]);
+                    if (kind == 1 || kind == 3) updateHint();
                 }
             });
             row.addView(chip);
@@ -368,8 +524,15 @@ public class CollageActivity extends BaseActivity {
                 }
                 ui.post(new Runnable() {
                     public void run() {
+                        loaded.clear();
+                        loaded.addAll(bmps);
                         preview.setBitmaps(bmps);
                         preview.setRatio(ratioW, ratioH);
+                        aspects = new float[bmps.size()];
+                        for (int i = 0; i < bmps.size(); i++) {
+                            aspects[i] = bmps.get(i).getWidth() / (float) bmps.get(i).getHeight();
+                        }
+                        updateHint();
                         // an empty collage is not a collage: saving waits for the photos
                         ready = !bmps.isEmpty();
                         if (saveBtn != null) {
