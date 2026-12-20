@@ -117,15 +117,17 @@ adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/upscale_models/re
 adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/upscale_models/upscale_models.json"
 adb shell "run-as $PKG ls -l files/upscale_models" || true
 adb logcat -c
-# Tap the row by its subtitle: the section label "Upscale" above it is not clickable
-# and would swallow the tap.
-tap_by_needle "with a downloaded model" 1 || tap_by_needle "upscale" 2 || true
+# The editor is a Flutter surface with no text nodes in the accessibility dump, so the
+# row cannot be found by label: tap the Upscale row by its measured position instead
+# (screenshot 804x1429, row centre 402,945).
+adb shell input tap $((W * 500 / 1000)) $((H * 661 / 1000))
 adb shell uiautomator dump /sdcard/ui-up.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui-up.xml > /tmp/ui-up.xml 2>/dev/null || true
 echo "--- editor after upscale tap ---"
 grep -o 'text="[^"]*"' /tmp/ui-up.xml 2>/dev/null | sort -u | head -20 || true
 sleep 20
 shot 11-upscale-running
+same_as 03-editor 11-upscale-running
 sleep 90
 shot 12-upscale-done
 echo "--- gallery after upscale ---"
