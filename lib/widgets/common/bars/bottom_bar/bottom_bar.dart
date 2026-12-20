@@ -57,6 +57,7 @@ class const AppBottomBar._private({
           removeBottom: true,
           child: AvesPageBar(
             margin: barMargin,
+            rounded: true,
             builder: (context, child) {
               child = SizedBox(
                 height: barHeight,

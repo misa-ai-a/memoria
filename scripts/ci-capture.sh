@@ -103,7 +103,7 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
-tap_by_needle "trash" 1 || true
+tap_by_needle "recycle bin" 1 || tap_by_needle "trash" 1 || true
 sleep 6
 adb exec-out screencap -p > "$OUT/07-trash.png"
 adb logcat -c

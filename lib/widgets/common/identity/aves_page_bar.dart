@@ -13,8 +13,11 @@ class const AvesPageBar({
   required final EdgeInsetsGeometry margin,
   required final Widget Function(BuildContext context, Widget? child) builder,
   final Widget? child,
+  // The top bar is plain; the bottom navigation keeps ReFra's contained pill.
+  final bool rounded = false,
 }) extends StatefulWidget {
-  static const borderRadius = BorderRadius.zero;
+  static const plainRadius = BorderRadius.zero;
+  static const pillRadius = BorderRadius.all(Radius.circular(28));
 
   @override
   State<AvesPageBar> createState() => _AvesPageBarState();
@@ -73,11 +76,18 @@ class _AvesPageBarState extends State<AvesPageBar> with RouteAware {
         final blurred = isBlurAllowed && context.select<Settings, bool>((v) => v.enableBlurEffect);
         final effectiveBackgroundColor = blurred ? backgroundColor.withValues(alpha: .85) : backgroundColor;
 
+        final radius = widget.rounded ? AvesPageBar.pillRadius : AvesPageBar.plainRadius;
         return Container(
+          foregroundDecoration: widget.rounded
+              ? BoxDecoration(
+                  border: Border.all(color: theme.dividerColor),
+                  borderRadius: radius,
+                )
+              : null,
           margin: widget.margin,
           child: BlurredRRect(
             enabled: blurred,
-            borderRadius: AvesPageBar.borderRadius,
+            borderRadius: radius,
             child: ColoredBox(
               color: effectiveBackgroundColor,
               child: widget.builder(context, widget.child),
