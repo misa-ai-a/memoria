@@ -130,6 +130,10 @@ public class TrashStore {
     public static volatile boolean lastCardBlocked = false;
     /** the item names a volume that is not in the phone at all */
     public static volatile boolean lastVolumeGone = false;
+    /** the file was not there and its gallery entry was removed: a clean, not a failure */
+    public static volatile boolean lastCleaned = false;
+    /** the file was not there and the entry could not be removed */
+    public static volatile boolean lastCleanFailed = false;
     /** why it failed, in words the log can carry */
     public static volatile String lastReason = "";
     public static volatile boolean lastFileDelete = false;
@@ -157,11 +161,33 @@ public class TrashStore {
         lastError = "";
         lastCardBlocked = false;
         lastVolumeGone = false;
+        lastCleaned = false;
+        lastCleanFailed = false;
         lastReason = "";
         lastOpWrite = opWrite(c);
         if (m == null || m.uri == null) { lastBlocked = false; return false; }
         // The card is not ours to write, whatever the permission says, and a copy costs real bytes
         // and real time. Find out before paying for it, not after.
+        // Proven absence first: the folder is there and listable, the file is not. Nothing to copy
+        // and nothing to delete - the entry is what is wrong, and the entry is what gets removed.
+        if (m.path != null && m.path.length() > 0) {
+            File f = new File(m.path);
+            File parent = f.getParentFile();
+            boolean listable = parent != null && parent.exists() && parent.canRead();
+            boolean there = false;
+            try { there = f.exists(); } catch (Throwable ignored) { }
+            if (listable && !there) {
+                lastPath = m.path;
+                lastStillThere = true;
+                boolean gone = cleanRow(c, m);
+                lastCleaned = gone;
+                lastCleanFailed = !gone;
+                lastReason = gone
+                        ? "the file is not there; its gallery entry was removed"
+                        : "the file is not there; its gallery entry could not be removed";
+                return false;
+            }
+        }
         boolean card = Volumes.isRemovable(c, m.path);
         boolean cardAllowed = card && CardStore.covers(c, m.path);
         // A path on neither the phone's storage nor a card the phone reports names a volume that is
@@ -207,6 +233,10 @@ public class TrashStore {
         }
         if (!copied) {
             if (target.exists()) target.delete();
+            // the source could not be read at all. Absence is not proven here, so the entry is left
+            // alone: removing a row for a photo that is merely unreadable would hide a real photo.
+            lastPath = m.path == null ? "" : m.path;
+            lastReason = "the file could not be read";
             return false;
         }
         Entry e = new Entry();
@@ -363,6 +393,38 @@ public class TrashStore {
             if (cur != null) cur.close();
         }
         return null;
+    }
+
+    /**
+     * Removes the gallery's entry for a file that is not there. The row delete is synchronous, so
+     * the result can be checked; the scan afterwards is for the file index. "I asked" is not
+     * "it happened", so the answer is a query.
+     */
+    static boolean cleanRow(Context c, MediaItem m) {
+        try { c.getContentResolver().delete(m.uri, null, null); } catch (Throwable ignored) { }
+        if (rowGone(c, m)) {
+            try {
+                if (m.path != null) android.media.MediaScannerConnection.scanFile(c, new String[]{m.path}, null, null);
+            } catch (Throwable ignored) { }
+            return true;
+        }
+        try {
+            if (m.path != null) android.media.MediaScannerConnection.scanFile(c, new String[]{m.path}, null, null);
+        } catch (Throwable ignored) { }
+        return rowGone(c, m);
+    }
+
+    private static boolean rowGone(Context c, MediaItem m) {
+        if (m.uri == null) return false;
+        android.database.Cursor cur = null;
+        try {
+            cur = c.getContentResolver().query(m.uri, new String[]{MediaStore.MediaColumns._ID}, null, null, null);
+            return cur == null || cur.getCount() == 0;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (cur != null) cur.close();
+        }
     }
 
     /** True when the photo can still be found, by row or by file. Any doubt counts as still there. */

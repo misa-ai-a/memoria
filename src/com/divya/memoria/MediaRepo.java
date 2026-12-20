@@ -37,6 +37,10 @@ public class MediaRepo {
         }
     }
     public static volatile String LAST_ERROR = "";
+    /** what a load had to skip, counted so a phone where this drops real photos is visible */
+    public static volatile int SKIPPED_NO_PATH = 0, SKIPPED_ABSENT = 0, SKIPPED_EMPTY = 0,
+            SKIPPED_UNCONFIRMED = 0, CLEANED_ROWS = 0;
+    private static final java.util.List<String> MISSING = new java.util.ArrayList<String>();
     public static volatile int IMAGE_COUNT = 0, VIDEO_COUNT = 0;
 
     private static Uri imagesUri() {
@@ -52,6 +56,8 @@ public class MediaRepo {
     public static synchronized List<MediaItem> load(Context c) {
         List<MediaItem> out = new ArrayList<MediaItem>();
         LAST_ERROR = "";
+        SKIPPED_NO_PATH = 0; SKIPPED_ABSENT = 0; SKIPPED_EMPTY = 0; SKIPPED_UNCONFIRMED = 0; CLEANED_ROWS = 0;
+        MISSING.clear();
         int before = out.size();
         try { queryImages(c, out); } catch (Throwable t) { LAST_ERROR = "images: " + t.getClass().getSimpleName() + " " + t.getMessage(); }
         IMAGE_COUNT = out.size() - before;
@@ -63,6 +69,7 @@ public class MediaRepo {
         });
         ALL.clear();
         ALL.addAll(out);
+        cleanMissing(c);
         return out;
     }
 
@@ -95,10 +102,11 @@ public class MediaRepo {
                 m.width = cur.getInt(7);
                 m.height = cur.getInt(8);
                 try { m.path = cur.getString(9); } catch (Throwable ignored) { }
+                m.pathFromRow = m.path != null && m.path.length() > 0;
                 m.uri = ContentUris.withAppendedId(imagesUri(), m.id);
                 m.video = false;
                 // a row whose file is gone, or empty, is not a photo we can show
-                if (!readable(m)) continue;
+                if (!present(c, m)) continue;
                 out.add(m);
             }
         } finally { cur.close(); }
@@ -135,23 +143,98 @@ public class MediaRepo {
                 m.height = cur.getInt(8);
                 m.durationMs = cur.getLong(9);
                 try { m.path = cur.getString(10); } catch (Throwable ignored) { }
+                m.pathFromRow = m.path != null && m.path.length() > 0;
                 m.uri = ContentUris.withAppendedId(videosUri(), m.id);
                 m.video = true;
-                if (!readable(m)) continue;
+                if (!present(c, m)) continue;
                 out.add(m);
             }
         } finally { cur.close(); }
     }
 
-    /** The phone listed it, so it should be there: if the file is gone or empty, skip the row. */
-    private static boolean readable(MediaItem m) {
-        if (m.path == null || m.path.length() == 0) return true;   // nothing to check against
-        try {
-            java.io.File f = new java.io.File(m.path);
-            return f.exists() && f.length() > 0;
-        } catch (Throwable t) {
-            return true;
+    /**
+     * Listed only when the file is confirmed to be there. "I could not look" is not "it is fine":
+     * the old version returned true when the row carried no path and when the check itself failed,
+     * which is how rows for files that no longer exist reached the grid and could never be deleted.
+     */
+    private static boolean present(Context c, MediaItem m) {
+        if (m.path != null && m.path.length() > 0) {
+            try {
+                java.io.File f = new java.io.File(m.path);
+                if (f.exists()) {
+                    if (f.length() <= 0) { SKIPPED_EMPTY++; return false; }
+                    return true;
+                }
+                // absent - but absence is only proof when the folder it should be in is right there
+                // and listable. If the volume cannot be read, the photo is shown and marked instead
+                // of hidden: a hidden real photo is worse than a visible ghost.
+                java.io.File parent = f.getParentFile();
+                boolean listable = parent != null && parent.exists() && parent.canRead();
+                if (listable) {
+                    SKIPPED_ABSENT++;
+                    remember(m.path);
+                    return false;
+                }
+                SKIPPED_UNCONFIRMED++;
+                m.unconfirmed = true;
+                return true;
+            } catch (Throwable t) {
+                SKIPPED_UNCONFIRMED++;
+                m.unconfirmed = true;
+                return true;
+            }
         }
+        // no path on the row: ask the provider to open it, which stats the file for us
+        java.io.InputStream in = null;
+        try {
+            in = c.getContentResolver().openInputStream(m.uri);
+            if (in == null) { SKIPPED_NO_PATH++; m.unconfirmed = true; return true; }
+            try { in.read(); } catch (Throwable ignored) { }
+            m.path = pathFor(c, m.id);
+            m.pathFromRow = false;
+            return true;
+        } catch (Throwable t) {
+            // the provider could not open it: shown and marked, not hidden
+            SKIPPED_NO_PATH++;
+            m.unconfirmed = true;
+            return true;
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** A path whose absence is proven - its folder is right there and listable - is worth cleaning. */
+    private static void remember(String path) {
+        try {
+            java.io.File f = new java.io.File(path);
+            java.io.File parent = f.getParentFile();
+            if (parent != null && parent.exists() && parent.canRead()) MISSING.add(path);
+        } catch (Throwable ignored) { }
+    }
+
+    private static String pathFor(Context c, long id) {
+        android.database.Cursor cur = null;
+        try {
+            android.net.Uri external = MediaStore.Files.getContentUri("external");
+            cur = c.getContentResolver().query(external, new String[]{MediaStore.MediaColumns.DATA},
+                    MediaStore.MediaColumns._ID + "=?", new String[]{String.valueOf(id)}, null);
+            if (cur != null && cur.moveToFirst()) return cur.getString(0);
+        } catch (Throwable ignored) {
+        } finally {
+            if (cur != null) cur.close();
+        }
+        return null;
+    }
+
+    /** One scan for every proven-missing path: the provider drops those rows, and no bytes move. */
+    static void cleanMissing(Context c) {
+        if (MISSING.isEmpty()) return;
+        String[] paths = MISSING.toArray(new String[0]);
+        try {
+            android.media.MediaScannerConnection.scanFile(c, paths, null, null);
+            CLEANED_ROWS = paths.length;
+        } catch (Throwable ignored) { }
+        MISSING.clear();
     }
 
     /** One place that decides which day a photo belongs to. */

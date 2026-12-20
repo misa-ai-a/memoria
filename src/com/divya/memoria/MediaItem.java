@@ -11,6 +11,8 @@ public class MediaItem {
     public String mime;
     public String name;
     public String path;   // where the file really lives, when the phone will tell us
+    public boolean pathFromRow;   // true when the path came from the row itself, not a lookup
+    public boolean unconfirmed;   // shown, but the app could not check whether the file is there
     public boolean video;
     public long durationMs;
     public int width, height;

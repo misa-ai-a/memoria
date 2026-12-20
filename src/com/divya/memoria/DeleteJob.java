@@ -24,7 +24,8 @@ public class DeleteJob {
 
     public static volatile DeleteJob CURRENT;
     /** what the last run ended with, so the gallery can decide what to do with the selection */
-    public static volatile int LAST_DONE = 0, LAST_FAILED = 0, LAST_ON_CARD = 0, LAST_VOLUME_GONE = 0;
+    public static volatile int LAST_DONE = 0, LAST_FAILED = 0, LAST_ON_CARD = 0, LAST_VOLUME_GONE = 0,
+            LAST_CLEANED = 0, LAST_CLEAN_FAILED = 0;
     /** the keys of the items that did not move: what stays selected, so a retry is one tap */
     public static volatile java.util.List<String> LAST_FAILED_KEYS = new java.util.ArrayList<String>();
     public static volatile boolean LAST_BLOCKED = false;
@@ -39,7 +40,7 @@ public class DeleteJob {
     /** set once a per-item failure shows the phone refusing while the permission looks granted */
     public volatile boolean blocked = false;
     /** failures that are only waiting for him to allow the memory card once */
-    public volatile int onCard = 0, volumeGone = 0;
+    public volatile int onCard = 0, volumeGone = 0, cleaned = 0, cleanFailed = 0;
     /** written on the worker thread, read once it has finished */
     public final java.util.List<String> failedKeys = new java.util.ArrayList<String>();
 
@@ -72,12 +73,18 @@ public class DeleteJob {
                     boolean ok = false;
                     try { ok = TrashStore.moveToTrash(app, m); } catch (Throwable t) { ok = false; }
                     if (ok) done++;
-                    else { failed++; failedKeys.add(m.key()); }
+                    else {
+                        failed++;
+                        // a row whose file is gone is not something he still needs to delete
+                        if (!TrashStore.lastCleaned) failedKeys.add(m.key());
+                    }
                     // one line per item, written as it happens, so a run that is stopped or killed
                     // still says what it managed and what refused
                     if (!ok && TrashStore.lastBlocked) blocked = true;
                     if (!ok && TrashStore.lastCardBlocked) onCard++;
                     if (!ok && TrashStore.lastVolumeGone) volumeGone++;
+                    if (!ok && TrashStore.lastCleaned) cleaned++;
+                    if (!ok && TrashStore.lastCleanFailed) cleanFailed++;
                     MemoriaLog.log("delete", (i + 1) + "/" + total + (ok ? " moved " : " FAILED ")
                             + (m.name == null ? "(no name)" : m.name)
                             + " | " + (m.uri == null ? "no uri" : m.uri.toString())
@@ -98,6 +105,7 @@ public class DeleteJob {
                 MemoriaLog.log("delete", "end: " + done + " moved, " + failed + " did not"
                         + (onCard > 0 ? ", " + onCard + " on the memory card with no access" : "")
                         + (volumeGone > 0 ? ", " + volumeGone + " on a card that is not in the phone" : "")
+                        + (cleaned > 0 ? ", " + cleaned + " entries cleaned" : "")
                         + (blocked ? ", phone blocking deletes" : "")
                         + (stopping ? ", stopped by him" : ", ran to the end"));
                 ui.post(new Runnable() {
@@ -163,8 +171,31 @@ public class DeleteJob {
         LAST_BLOCKED = j.blocked;
         LAST_ON_CARD = j.onCard;
         LAST_VOLUME_GONE = j.volumeGone;
+        LAST_CLEANED = j.cleaned;
+        LAST_CLEAN_FAILED = j.cleanFailed;
         LAST_FAILED_KEYS = new java.util.ArrayList<String>(j.failedKeys);
         String msg;
+        if (j.cleanFailed > 0 && j.done == 0) {
+            // the photo is not on the phone and the entry would not go: say that, not something tidy
+            msg = j.cleanFailed + (j.cleanFailed == 1
+                    ? " photo is not on the phone \u00B7 its entry could not be removed"
+                    : " photos are not on the phone \u00B7 their entries could not be removed");
+            if (j.ctx != null) Ui.toast(j.ctx, msg);
+            CURRENT = null;
+            Runnable afterFail = onFinished;
+            if (afterFail != null) afterFail.run();
+            return;
+        }
+        if (j.done == 0 && j.failed > 0 && j.cleaned == j.failed) {
+            msg = j.cleaned + (j.cleaned == 1
+                    ? " entry was not on the phone any more \u00B7 its entry was cleaned"
+                    : " entries were not on the phone any more \u00B7 their entries were cleaned");
+            if (j.ctx != null) Ui.toast(j.ctx, msg);
+            CURRENT = null;
+            Runnable afterClean = onFinished;
+            if (afterClean != null) afterClean.run();
+            return;
+        }
         if (j.done == 0 && j.failed > 0 && j.volumeGone == j.failed) {
             // they are not here: the volume they name is not in the phone
             msg = "These were on a memory card that is not in the phone";
@@ -203,6 +234,8 @@ public class DeleteJob {
         // two numbers, never one he has to subtract: what moved, and what is still selected
         if (j.failed > 0) msg += " \u00B7 " + j.failed + " still selected";
         if (j.failed > 0 && j.blocked && !(j.done == 0)) msg += " \u00B7 your phone is blocking the rest";
+        if (j.cleaned > 0) msg += " \u00B7 " + j.cleaned + " entries cleaned";
+        if (j.cleanFailed > 0) msg += " \u00B7 " + j.cleanFailed + " entries could not be removed";
         if (j.failed > 0 && j.onCard > 0 && j.onCard < j.failed) msg += " (" + j.onCard + " on the memory card)";
         if (j.failed > 0 && j.volumeGone > 0 && j.volumeGone < j.failed) {
             msg += " (" + j.volumeGone + " on a card that is not in the phone)";

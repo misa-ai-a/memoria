@@ -116,7 +116,8 @@ public class CellView extends FrameLayout {
         index = idx;
         thumb.setImageResource(R.drawable.ic_photos);
         thumb.setColorFilter(Ui.dark ? 0x66FFFFFF : 0x66000000);
-        thumb.setBackgroundColor(Ui.dark ? 0xFF23222E : 0xFFE7E4F2);
+        // a row the app could not check is shown, and shown differently, never hidden
+        thumb.setBackgroundColor(m.unconfirmed ? 0x33FF4D6D : (Ui.dark ? 0xFF23222E : 0xFFE7E4F2));
         Thumbs.load(getContext(), m, thumb);
         dur.setVisibility(m.video ? VISIBLE : GONE);
         if (m.video) dur.setText(Ui.duration(m.durationMs));

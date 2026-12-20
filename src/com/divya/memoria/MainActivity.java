@@ -66,7 +66,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
 
     private LinearLayout root;
     private LinearLayout topBar;
-    private TextView titleView, subtitleView;
+    private TextView titleView, subtitleView, checkLine;
     private FrameLayout content;
     private ListView grid;
     private ListView albums;
@@ -400,6 +400,12 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         subtitleView = Ui.text(this, "", 13, Ui.DIM, false);
         titles.addView(titleView);
         titles.addView(subtitleView);
+        checkLine = Ui.text(this, "", 11, Ui.danger(), false);
+        checkLine.setVisibility(View.GONE);
+        checkLine.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { explainSkipped(); }
+        });
+        titles.addView(checkLine);
         topBar.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // 24 dp glyphs in 48 dp targets, the same as every other action icon in the app
         topBar.addView(Ui.actionIcon(this, R.drawable.ic_compress, Ui.TEXT, Ui.ICON_ACTION, new View.OnClickListener() {
@@ -1404,6 +1410,43 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
 
     private String albumCountLabel(int n) { return n + (n == 1 ? " album" : " albums"); }
 
+    /**
+     * A gallery that hides a real photo is worse than one that shows a ghost, so nothing is dropped
+     * without being counted on the screen he is looking at.
+     */
+    private void showSkippedLine() {
+        if (checkLine == null) return;
+        int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY;
+        int unchecked = MediaRepo.SKIPPED_UNCONFIRMED + MediaRepo.SKIPPED_NO_PATH;
+        if (dropped == 0 && unchecked == 0) { checkLine.setVisibility(View.GONE); return; }
+        // short enough to stay one line in the header; the detail is behind the tap
+        StringBuilder b = new StringBuilder();
+        if (dropped > 0) b.append(dropped).append(" not on the phone");
+        if (unchecked > 0) {
+            if (b.length() > 0) b.append(" \u00B7 ");
+            b.append(unchecked).append(" could not be checked");
+        }
+        b.append(" \u00B7 tap");
+        checkLine.setText(b.toString());
+        checkLine.setVisibility(View.VISIBLE);
+    }
+
+    private void explainSkipped() {
+        int dropped = MediaRepo.SKIPPED_ABSENT + MediaRepo.SKIPPED_EMPTY;
+        int unchecked = MediaRepo.SKIPPED_UNCONFIRMED + MediaRepo.SKIPPED_NO_PATH;
+        new AlertDialog.Builder(this)
+                .setTitle("What is not shown")
+                .setMessage(dropped + " " + (dropped == 1 ? "photo" : "photos") + " the phone lists but is not on "
+                        + "the phone any more. Their entries in the phone's photo index were removed, so they "
+                        + "stop appearing here.\n\n"
+                        + unchecked + " " + (unchecked == 1 ? "photo" : "photos") + " could not be checked: the phone "
+                        + "would not let the app look at the file or its folder. They are shown with a red tint "
+                        + "rather than hidden. If they are really gone, deleting them cleans the entry.\n\n"
+                        + "Nothing is hidden without being counted here.")
+                .setPositiveButton("Close", null)
+                .show();
+    }
+
     private String countLabel(int n) {
         return n + (n == 1 ? " item" : " items");
     }
@@ -1453,6 +1496,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         updateSelectionUi();   // the count follows whatever is on screen, every time the screen changes
         titleView.setText(tab == 1 ? "Albums" : (tab == 3 ? "Backup" : (tab == 2 ? "Favourites"
                 : (query.length() > 0 ? "\"" + query + "\"" : (albumName == null ? "Memoria" : albumName)))));
+        showSkippedLine();
         if (!hasPermission()) subtitleView.setText("Photo access needed");
         else if (!loaded && shown.isEmpty()) subtitleView.setText("");   // no count before the scan
         else if (MediaRepo.LAST_ERROR.length() > 0 && shown.isEmpty()) subtitleView.setText("");
