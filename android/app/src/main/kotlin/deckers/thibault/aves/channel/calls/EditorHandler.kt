@@ -297,7 +297,15 @@ class EditorHandler(
             }
             localMuxer.start()
 
+            // A fresh MediaExtractor has no track selected, so readSampleData
+            // returns nothing until every track we mux is selected.
+            for (i in 0 until trackCount) {
+                extractor.selectTrack(i)
+            }
             extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            if (extractor.sampleTime < 0) {
+                extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            }
 
             val maxBuffer = formats.values.maxOf { format ->
                 if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 1 shl 20
@@ -325,7 +333,7 @@ class EditorHandler(
             }
 
             if (written == 0) {
-                result.error("trim-empty", "no samples between ${startMs}ms and ${endMs}ms (tracks=$trackCount)", null)
+                result.error("trim-empty", "no samples between ${startMs}ms and ${endMs}ms (tracks=$trackCount, first=${extractor.sampleTime}, size=${extractor.readSampleData(java.nio.ByteBuffer.allocateDirect(1 shl 16), 0)})", null)
                 return
             }
             try {

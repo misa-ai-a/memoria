@@ -247,5 +247,5 @@ adb shell input tap $((W * 500 / 1000)) $((H * 480 / 1000))
 sleep 15
 shot 15-video-trimmed
 adb logcat -d > /tmp/logcat-trim.txt 2>&1 || true
-grep -i -E "trim|muxer|MediaExtractor|MediaMuxer" /tmp/logcat-trim.txt | tail -40 > /tmp/logcat-trim-grep.txt || true
+grep -i -E "trim|muxer|MediaExtractor|MediaMuxer" /tmp/logcat-trim.txt | tail -40 > logcat-trim-grep.txt || true
 adb shell content query --uri content://media/external/video/media --projection _display_name,_size,duration,relative_path 2>&1 | tail -6 | tee /tmp/trim-media.txt
