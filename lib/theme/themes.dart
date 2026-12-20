@@ -26,9 +26,10 @@ class Themes {
 
   static Color firstLayerColor(BuildContext context) => _schemeFirstLayer(Theme.of(context).colorScheme);
 
-  static Color _schemeFirstLayer(ColorScheme colors) => _isDarkTheme(colors) ? colors.surfaceContainer : colors.surface;
+  // ReFra's page surface: the lowest container, so cards have something to sit against.
+  static Color _schemeFirstLayer(ColorScheme colors) => colors.surfaceContainerLowest;
 
-  static Color _schemeCardLayer(ColorScheme colors) => _isDarkTheme(colors) ? _schemeSecondLayer(colors) : colors.surfaceContainerLow;
+  static Color _schemeCardLayer(ColorScheme colors) => colors.surfaceContainer;
 
   static Color secondLayerColor(BuildContext context) => _schemeSecondLayer(Theme.of(context).colorScheme);
 
@@ -60,6 +61,31 @@ class Themes {
       iconTheme: _iconTheme(colors),
       typography: _typography,
       // COMPONENT THEMES
+      // ReFra shapes: 4/8/12/16/28 dp roles, applied app-wide.
+      cardTheme: CardThemeData(
+        color: _schemeCardLayer(colors),
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _schemeCardLayer(colors),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
       bottomNavigationBarTheme: _bottomNavigationBarTheme(colors),
       checkboxTheme: _checkboxTheme(colors),
       drawerTheme: _drawerTheme(colors),
@@ -106,6 +132,7 @@ class Themes {
   );
 
   static const _listTileTheme = ListTileThemeData(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
     contentPadding: EdgeInsets.symmetric(horizontal: 16),
   );
 
