@@ -710,6 +710,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         }
         if (index == 1 && showingBackup) { refreshBackupStatus(); }
         updateDiag();
+        updateSelectionUi();   // a tab change recounts: the bar never promises more than the screen holds
         measureGrid();
         for (int i = 0; i < tabItems.size(); i++) {
             View item = tabItems.get(i);
@@ -1387,6 +1388,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
         int w = getResources().getDisplayMetrics().widthPixels;
         int cell = Math.max(Ui.dp(this, 60), (w - Ui.dp(this, 16) - (cols - 1) * Ui.dp(this, 2)) / cols);
         adapter.setData(shown, cols, cell);
+        updateSelectionUi();   // the count follows whatever is on screen, every time the screen changes
         titleView.setText(tab == 1 ? "Albums" : (tab == 3 ? "Backup" : (tab == 2 ? "Favourites"
                 : (query.length() > 0 ? "\"" + query + "\"" : (albumName == null ? "Memoria" : albumName)))));
         if (!hasPermission()) subtitleView.setText("Photo access needed");
@@ -1802,6 +1804,7 @@ public class MainActivity extends BaseActivity implements PhotoGridAdapter.Liste
     public boolean isSelected(MediaItem m) { return selected.contains(m.key()); }
 
     private void updateSelectionUi() {
+        if (selectionBar == null) return;   // called while the screen is still being built
         selectionBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
         if (navWrap != null) navWrap.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
         if (searchPill != null) searchPill.setVisibility(selectionMode ? View.GONE
