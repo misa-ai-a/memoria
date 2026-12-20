@@ -7,7 +7,9 @@
 // after it is saved; the page only ever says which account it belongs to.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/services/backup_service.dart';
 import 'package:aves/view/refra/refra_theme.dart';
 
@@ -228,7 +230,16 @@ class _BackupPageState extends State<BackupPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // Pushed from Settings, which does not carry localizations onto the root
+    // navigator: without this the AppBar and TextField throw
+    // "No MaterialLocalizations found" and the page is an error screen.
+    return Localizations(
+      locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
+      delegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      child: Scaffold(
       appBar: AppBar(title: const Text('Backup')),
       body: ListView(
         padding: const EdgeInsets.only(top: RefraSpacing.large),
@@ -255,6 +266,7 @@ class _BackupPageState extends State<BackupPage> {
             ],
           ),
         ],
+      ),
       ),
     );
   }
