@@ -157,12 +157,17 @@ TAP 500 $ROW2; sleep 3
 shot 03a-edit-rotate-turned
 same_as 03a-edit-rotate 03a-edit-rotate-turned
 
-# Blur: its row opens the ruler too.
+# Blur: reset first so the blur is the only thing showing, then its single row
+# opens the ruler. One row sits right above the tabs, not at the first row of a
+# four-row list, so it is tapped where it actually is.
+TAP 644 69; sleep 2
 TAP 883 $TABY; sleep 3
 shot 03a-edit-blur
-TAP 500 $ROW1; sleep 3
-adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 700 / 1000)) $((H * RULER / 1000)) 500; sleep 3
+TAP 500 807; sleep 3
+shot 03a-edit-blur-scrubber
+adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 750 / 1000)) $((H * RULER / 1000)) 500; sleep 3
 shot 03a-edit-blur-changed
+same_as 03a-edit-blur-scrubber 03a-edit-blur-changed
 
 # The tab row must clear the gesture pill too, not only the three-button bar.
 adb shell input tap $((W * 918 / 1000)) $((H * LABEL / 1000)); sleep 2
