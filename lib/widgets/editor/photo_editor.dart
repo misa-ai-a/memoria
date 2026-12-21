@@ -87,6 +87,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   double _inkWidth = 6;
   final TextEditingController _textController = TextEditingController();
   double _textSize = 42;
+  String _subTab = 'basics';
   Size _previewSize = Size.zero;
 
   bool get _dirty =>
@@ -404,44 +405,175 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     );
   }
 
-  static const List<(_Tool, String)> _tabs = [
-    (_Tool.adjust, 'Light'),
-    (_Tool.filter, 'Filters'),
-    (_Tool.crop, 'Crop'),
-    (_Tool.rotate, 'Rotate'),
-    (_Tool.blur, 'Blur'),
-    (_Tool.draw, 'Draw'),
-    (_Tool.text, 'Text'),
+  static const List<(_Tool, String, IconData)> _tabs = [
+    (_Tool.none, 'Auto', Icons.auto_awesome),
+    (_Tool.adjust, 'Light', Icons.wb_sunny_outlined),
+    (_Tool.filter, 'Filters', Icons.filter_vintage_outlined),
+    (_Tool.crop, 'Crop', Icons.crop),
+    (_Tool.rotate, 'Rotate', Icons.rotate_90_degrees_ccw_outlined),
+    (_Tool.blur, 'Blur', Icons.blur_on),
+    (_Tool.draw, 'Draw', Icons.brush_outlined),
+    (_Tool.text, 'Text', Icons.text_fields),
   ];
 
-  /// ReFra's editor tabs are words in stadium chips, not an icon rail. With
-  /// seven of them the row scrolls, the same way ReFra's does.
+  /// The tool row: icon over label, the selected tool sitting on a soft
+  /// rounded chip, the way ReFra's row reads at a glance.
   Widget _tabBar() {
     final theme = _t;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
       child: Row(
         children: [
-          for (final (tool, label) in _tabs)
+          for (final (tool, label, icon) in _tabs) _toolButton(tool, label, icon),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolButton(_Tool tool, String label, IconData icon) {
+    final theme = _t;
+    final selected = tool != _Tool.none && _tool == tool;
+    return GestureDetector(
+      onTap: () {
+        if (tool == _Tool.none) {
+          _autoAdjust();
+          return;
+        }
+        setState(() {
+          _detail = null;
+          _tool = _tool == tool ? _Tool.none : tool;
+        });
+      },
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: 68,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              height: 40,
+              width: 46,
+              decoration: BoxDecoration(
+                color: selected ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                icon,
+                size: 22,
+                color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Auto is one tap: a modest lift in light, contrast and colour, which is
+  /// what the name promises without inventing a scene analysis we do not have.
+  void _autoAdjust() {
+    setState(() {
+      _brightness = (_brightness + 0.08).clamp(-1.0, 1.0);
+      _contrast = (_contrast + 0.10).clamp(-1.0, 1.0);
+      _saturation = (_saturation + 0.12).clamp(-1.0, 1.0);
+      _detail = null;
+      _tool = _Tool.adjust;
+      _subTab = 'basics';
+    });
+  }
+
+  /// ReFra's panels carry a row of sub-tabs above the values. Ours groups the
+  /// controls it actually has the same way.
+  Widget _subTabRow() {
+    final theme = _t;
+    final tabs = switch (_tool) {
+      _Tool.adjust => const [('basics', 'Basics'), ('colour', 'Colour')],
+      _Tool.rotate => const [('rotate', 'Rotate'), ('flip', 'Flip')],
+      _ => const <(String, String)>[],
+    };
+    if (tabs.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 46,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+        children: [
+          for (final (id, label) in tabs)
             GestureDetector(
-              onTap: () => setState(() {
-                _detail = null;
-                _tool = _tool == tool ? _Tool.none : tool;
-              }),
+              onTap: () => setState(() => _subTab = id),
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
                 decoration: BoxDecoration(
-                  color: _tool == tool ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
+                  color: _subTab == id ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   label,
-                  maxLines: 1,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: _tool == tool ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+                    color: _subTab == id ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+                    fontWeight: _subTab == id ? FontWeight.w600 : FontWeight.w500,
                   ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Every adjustment that is away from zero shows as a chip carrying a tick
+  /// and its live value, so the state of the photo is readable without opening
+  /// each control.
+  Widget _appliedChips() {
+    final theme = _t;
+    final chips = <(String, String, String)>[
+      if (_brightness != 0) ('light', 'Light', _pct(_brightness)),
+      if (_contrast != 0) ('contrast', 'Contrast', _pct(_contrast)),
+      if (_saturation != 0) ('colour', 'Colour', _pct(_saturation)),
+      if (_warmth != 0) ('warmth', 'Warmth', _pct(_warmth)),
+      if (_blur != 0) ('blur', 'Blur', '$_blur'),
+    ];
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 46,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+        children: [
+          for (final (id, label, value) in chips)
+            GestureDetector(
+              onTap: () => setState(() {
+                _tool = _Tool.adjust;
+                _detail = id;
+              }),
+              child: Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.check, size: 15, color: theme.colorScheme.primary),
+                    const SizedBox(width: 6),
+                    Text(label, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurface)),
+                    const SizedBox(width: 6),
+                    Text(value, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  ],
                 ),
               ),
             ),
@@ -489,14 +621,19 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       case _Tool.none:
         return const SizedBox(height: 12);
       case _Tool.adjust:
+        // The sub-tab above decides which half of the adjustment controls is
+        // showing, so the panel stays short on a 360dp screen.
         return Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            _row(Icons.wb_sunny_outlined, 'Light', value: _pct(_brightness), onTap: () => setState(() => _detail = 'light')),
-            _row(Icons.contrast, 'Contrast', value: _pct(_contrast), onTap: () => setState(() => _detail = 'contrast')),
-            _row(Icons.palette_outlined, 'Colour', value: _pct(_saturation), onTap: () => setState(() => _detail = 'colour')),
-            _row(Icons.thermostat_outlined, 'Warmth', value: _pct(_warmth), onTap: () => setState(() => _detail = 'warmth')),
-          ],
+          children: _subTab == 'basics'
+              ? [
+                  _row(Icons.wb_sunny_outlined, 'Light', value: _pct(_brightness), onTap: () => setState(() => _detail = 'light')),
+                  _row(Icons.contrast, 'Contrast', value: _pct(_contrast), onTap: () => setState(() => _detail = 'contrast')),
+                ]
+              : [
+                  _row(Icons.palette_outlined, 'Colour', value: _pct(_saturation), onTap: () => setState(() => _detail = 'colour')),
+                  _row(Icons.thermostat_outlined, 'Warmth', value: _pct(_warmth), onTap: () => setState(() => _detail = 'warmth')),
+                ],
         );
       case _Tool.blur:
         return Column(
@@ -508,12 +645,15 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       case _Tool.rotate:
         return Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            _row(Icons.rotate_left, 'Rotate left', onTap: () => setState(() => _rotate = (_rotate + 270) % 360)),
-            _row(Icons.rotate_right, 'Rotate right', onTap: () => setState(() => _rotate = (_rotate + 90) % 360)),
-            _row(Icons.flip, 'Mirror', active: _flipH, onTap: () => setState(() => _flipH = !_flipH)),
-            _row(Icons.flip_camera_android, 'Upside down', active: _flipV, onTap: () => setState(() => _flipV = !_flipV)),
-          ],
+          children: _subTab == 'rotate'
+              ? [
+                  _row(Icons.rotate_left, 'Rotate left', onTap: () => setState(() => _rotate = (_rotate + 270) % 360)),
+                  _row(Icons.rotate_right, 'Rotate right', onTap: () => setState(() => _rotate = (_rotate + 90) % 360)),
+                ]
+              : [
+                  _row(Icons.flip, 'Mirror', active: _flipH, onTap: () => setState(() => _flipH = !_flipH)),
+                  _row(Icons.flip_camera_android, 'Upside down', active: _flipV, onTap: () => setState(() => _flipV = !_flipV)),
+                ],
         );
       case _Tool.crop:
         final trimmed = _crop != const Rect.fromLTRB(0, 0, 1, 1);
@@ -763,74 +903,160 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     });
   }
 
-  /// ReFra's value control is a ruler you drag, not a Material slider: the
-  /// value sits above a strip of ticks with a marker in the middle.
+  /// ReFra's value control is a card, not a Material slider: the live value in
+  /// a pill, a strip of ticks with a marker, chevrons at each end and a colour
+  /// gradient track underneath with the range printed at its ends.
   Widget _scrubber({required String label, required double value, required double min, required double max, required ValueChanged<double> onChanged, String Function(double)? display}) {
     final theme = _t;
     final shown = display?.call(value) ?? _pct(value);
+    final span = max - min;
+    final fraction = span == 0 ? 0.0 : ((value - min) / span).clamp(0.0, 1.0);
+    final home = (min <= 0 && max >= 0) ? 0.0 : min;
+    String endLabel(double v) => display?.call(v) ?? _pct(v);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(label, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurface)),
-              const Spacer(),
-              Text(shown, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurface)),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: Material(
-                  color: theme.colorScheme.primaryContainer,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: IconButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: () => setState(() => _detail = null),
-                    icon: Icon(Icons.check, size: 20, color: theme.colorScheme.onPrimaryContainer),
-                  ),
+              Text(label, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(shown, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onPrimary, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () => setState(() => onChanged(home)),
+                      child: Icon(Icons.refresh, size: 15, color: theme.colorScheme.onPrimary),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                // A tap anywhere on the ruler jumps to that spot; a drag nudges
-                // it. Both are needed: the ruler is wide and a finger that lands
-                // without moving should still do something.
-                onTapDown: (details) {
-                  final fraction = (details.localPosition.dx / width).clamp(0.0, 1.0);
-                  onChanged((min + fraction * (max - min)).clamp(min, max));
-                },
-                onHorizontalDragUpdate: (details) {
-                  // Half a screen width of drag covers half the range, whatever
-                  // the range is, so a coarse control like blur moves as readily
-                  // as a fine one like brightness.
-                  final span = (max - min);
-                  final delta = details.delta.dx / 220 * span * 0.5;
-                  onChanged((value + delta).clamp(min, max));
-                },
-                child: SizedBox(
-                  height: 44,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: _RulerPainter(
-                      value: value,
-                      min: min,
-                      max: max,
-                      tickColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
-                      markColor: theme.colorScheme.primary,
-                    ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(2, 6, 2, 8),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 38,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: Icon(Icons.chevron_left, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                        onPressed: () => onChanged((value - span / 100).clamp(min, max)),
+                      ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth;
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapDown: (details) {
+                                final f = (details.localPosition.dx / width).clamp(0.0, 1.0);
+                                onChanged((min + f * span).clamp(min, max));
+                              },
+                              onHorizontalDragUpdate: (details) {
+                                final delta = details.delta.dx / 220 * span * 0.5;
+                                onChanged((value + delta).clamp(min, max));
+                              },
+                              child: SizedBox(
+                                height: 38,
+                                width: double.infinity,
+                                child: CustomPaint(
+                                  painter: _RulerPainter(
+                                    value: value,
+                                    min: min,
+                                    max: max,
+                                    tickColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+                                    markColor: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.chevron_right, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                        onPressed: () => onChanged((value + span / 100).clamp(min, max)),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            height: 5,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFF22D3EE),
+                                  Color(0xFF4ADE80),
+                                  Color(0xFFFDE047),
+                                  Color(0xFFFB7185),
+                                  Color(0xFFE879F9),
+                                  Color(0xFF818CF8),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: ((width - 3) * fraction).clamp(0.0, width - 3),
+                            top: -3,
+                            child: Container(
+                              width: 3,
+                              height: 11,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.onSurface,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(endLabel(min), style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      Text(endLabel(max), style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -924,6 +1150,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                 ),
               ),
               if (_detail != null) _detailContent() else ...[
+                if (_tool != _Tool.none) _subTabRow(),
+                if (_tool == _Tool.adjust) _appliedChips(),
                 _toolContent(),
                 _tabBar(),
               ],
