@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:aves/l10ngen/app_localizations.dart';
@@ -88,6 +89,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   final TextEditingController _textController = TextEditingController();
   double _textSize = 42;
   String _subTab = 'basics';
+
+  /// The tool row scrolls with momentum and keeps the chosen tool in view.
+  final ScrollController _toolScroll = ScrollController();
+  static const double _toolWidth = 68;
   Size _previewSize = Size.zero;
 
   bool get _dirty =>
@@ -260,13 +265,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: enabled ? theme.colorScheme.primaryContainer : Colors.white.withValues(alpha: 0.14),
+          color: enabled ? theme.colorScheme.primary : Colors.white.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           _saving ? 'Saving…' : 'Save copy',
           style: theme.textTheme.labelLarge?.copyWith(
-            color: enabled ? theme.colorScheme.onPrimaryContainer : Colors.white.withValues(alpha: 0.78),
+            color: enabled ? theme.colorScheme.onPrimary : Colors.white.withValues(alpha: 0.78),
           ),
         ),
       ),
@@ -443,31 +448,48 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   /// The tool row: icon over label, the selected tool sitting on a soft
   /// rounded chip, the way ReFra's row reads at a glance.
   Widget _tabBar() {
-    final theme = _t;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-      child: Row(
-        children: [
-          for (final (tool, label, icon) in _tabs) _toolButton(tool, label, icon),
-        ],
+    return SizedBox(
+      height: 74,
+      child: ListView.builder(
+        controller: _toolScroll,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+        itemCount: _tabs.length,
+        itemBuilder: (context, index) {
+          final (tool, label, icon) = _tabs[index];
+          return _toolButton(tool, label, icon, index);
+        },
       ),
     );
   }
 
-  Widget _toolButton(_Tool tool, String label, IconData icon) {
+  /// Bring the tool that was just chosen into view, animated, so a tool picked
+  /// from the far end of the row is never clipped at the edge.
+  void _revealTool(int index) {
+    if (!_toolScroll.hasClients) return;
+    final viewport = _toolScroll.position.viewportDimension;
+    final target = (index * _toolWidth) - (viewport / 2) + (_toolWidth / 2);
+    final clamped = target.clamp(0.0, _toolScroll.position.maxScrollExtent);
+    _toolScroll.animateTo(clamped, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+  }
+
+  Widget _toolButton(_Tool tool, String label, IconData icon, int index) {
     final theme = _t;
     final selected = tool != _Tool.none && _tool == tool;
     return GestureDetector(
       onTap: () {
+        HapticFeedback.selectionClick();
         if (tool == _Tool.none) {
           _autoAdjust();
+          _revealTool(index);
           return;
         }
         setState(() {
           _detail = null;
           _tool = _tool == tool ? _Tool.none : tool;
         });
+        _revealTool(index);
       },
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
@@ -480,13 +502,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               height: 40,
               width: 46,
               decoration: BoxDecoration(
-                color: selected ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
+                color: selected ? theme.colorScheme.primary.withValues(alpha: 0.20) : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 icon,
                 size: 22,
-                color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+                color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 5),
@@ -494,7 +516,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               label,
               maxLines: 1,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+                color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               ),
             ),
@@ -535,7 +557,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         children: [
           for (final (id, label) in tabs)
             GestureDetector(
-              onTap: () => setState(() => _subTab = id),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _subTab = id);
+              },
               child: Container(
                 margin: const EdgeInsets.only(right: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -548,7 +573,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 12,
                     letterSpacing: 0.2,
-                    color: _subTab == id ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+                    color: _subTab == id ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
                     fontWeight: _subTab == id ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -580,10 +605,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         children: [
           for (final (id, label, value) in chips)
             GestureDetector(
-              onTap: () => setState(() {
-                _tool = _Tool.adjust;
-                _detail = id;
-              }),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _tool = _Tool.adjust;
+                  _detail = id;
+                });
+              },
               child: Container(
                 margin: const EdgeInsets.only(right: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1100,7 +1128,35 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   /// with its content and it never moves the tool row: sub-tabs sit at the top,
   /// the controls scroll inside what is left. A tool that cannot fit its
   /// options here scrolls them, it does not spill over the photo.
+  /// The panel slides in and out and resizes smoothly instead of appearing. The
+  /// key is the tool plus the open value, so switching tools cross-fades and
+  /// opening a value slides the new content up inside the same frame.
   Widget _panel() {
+    if (_tool == _Tool.none) return const SizedBox.shrink();
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero).animate(animation),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(
+          key: ValueKey('panel-${_tool.name}-${_detail ?? ''}-${_subTab}'),
+          child: _panelContent(),
+        ),
+      ),
+    );
+  }
+
+  Widget _panelContent() {
     final theme = _t;
     if (_tool == _Tool.none) return const SizedBox.shrink();
     return Container(
@@ -1192,6 +1248,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   @override
   void dispose() {
     _textController.dispose();
+    _toolScroll.dispose();
     super.dispose();
   }
 
