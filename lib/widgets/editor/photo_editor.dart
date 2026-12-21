@@ -1067,7 +1067,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         ),
       );
       if (goToModels == true && mounted) {
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UpscaleModelsPage()));
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => UpscaleModelsPage()));
       }
       return;
     }
