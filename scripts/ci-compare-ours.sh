@@ -146,6 +146,11 @@ shot 14-editor
 same_as 13-photo-viewer 14-editor
 dump editor
 
+# Motion cannot be judged from a still, so the whole editor walk is recorded.
+adb shell rm -f /sdcard/editor-demo.mp4 > /dev/null 2>&1 || true
+adb shell screenrecord --time-limit 40 --bit-rate 6000000 --size 540x960 /sdcard/editor-demo.mp4 > /dev/null 2>&1 &
+sleep 2
+
 # The tool row is icon over label now: Auto first, then Light, Filters, Crop,
 # Rotate, Blur, with Draw and Text off the right edge until the row scrolls.
 TABY=880
@@ -172,6 +177,11 @@ adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000
 shot 25-editor-tabs-end
 TAP 630 $TABY; sleep 3; shot 26-editor-compress
 TAP 880 $TABY; sleep 3; shot 27-editor-upscale
+
+adb shell pkill -INT screenrecord > /dev/null 2>&1 || true
+sleep 3
+adb pull /sdcard/editor-demo.mp4 "$OUT/editor-demo.mp4" 2>&1 | tail -1 || true
+ls -l "$OUT/editor-demo.mp4" 2>/dev/null || echo "::warning::no editor recording".
 
 echo "=== SECTION C: video ==="
 restart
