@@ -179,7 +179,7 @@ class PhotoEditHandler(private val context: Context, messenger: BinaryMessenger)
         matrix.setSaturation(s)
         // contrast around mid grey
         val c = (1.0 + contrast).coerceIn(0.0, 3.0).toFloat()
-        val t = (1.0 - c) * 127.5f
+        val t = ((1.0 - c) * 127.5).toFloat()
         val contrastMatrix = ColorMatrix(
             floatArrayOf(
                 c, 0f, 0f, 0f, t,

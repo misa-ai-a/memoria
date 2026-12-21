@@ -112,7 +112,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       _error = null;
     });
     try {
-      final name = widget.entry.title.replaceAll(RegExp(r'\.[^.]+$'), '');
+      final name = widget.entry.fileNameWithoutExtension ?? widget.entry.bestTitle ?? 'photo';
       final result = await PhotoEditorChannel.apply(
         uri: widget.entry.uri,
         name: name.isEmpty ? 'photo' : name,
