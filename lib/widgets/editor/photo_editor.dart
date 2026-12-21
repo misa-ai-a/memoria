@@ -20,6 +20,7 @@ import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/services/photo_editor_channel.dart';
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
+import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 
 enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text, compress, upscale }
 
