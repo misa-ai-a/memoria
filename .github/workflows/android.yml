@@ -95,19 +95,32 @@ jobs:
         run: |
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
-          TAG="baseline-1.15.14-sdk36"
+          TAG="aves-fork-2026-12-21-2"
           cat > notes.md <<'NOTES'
-          Plain Aves 1.15.14, arm64, signed.
+          The editor's new look, for a phone running Android 9 and up.
 
-          Replace this note before publishing: say what is in the build, what is
-          not, and that runtime behaviour on a phone is unverified by the build.
+          In this build:
+          - The photo editor in ReFra's language: black stage, close and undo/redo,
+            one Save copy pill, and the tools as words along the bottom.
+          - Light, Contrast, Colour and Warmth on a ruler you drag or tap.
+          - Filters shown as the photo itself under each preset.
+          - Crop with corner handles, and rotate, mirror and flip.
+          - Blur, shown in the preview as you set it.
+          - Draw with six colours and three widths, and text, both saved into the copy.
+          - Undo and redo over those changes.
+
+          Not in this build: Compress and Upscale inside the editor, the bundled
+          upscaling model, and the video editor's new tools. Those come next.
+
+          Same package and signing key as the build you have, so it installs
+          straight over it. Do not uninstall first.
           NOTES
           printf '\nsize: %s bytes\nmd5: %s\n' "$SIZE_BYTES" "$MD5" >> notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" "$APK" --title "Aves baseline 1.15.14 (arm64)" --notes-file notes.md
+            gh release create "$TAG" "$APK" --title "Gallery fork - editor look (arm64)" --notes-file notes.md
           fi
 
   screenshots:
