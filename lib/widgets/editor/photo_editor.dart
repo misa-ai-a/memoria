@@ -13,6 +13,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'package:aves/theme/memoria_performance.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:aves/l10ngen/app_localizations.dart';
@@ -89,6 +91,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   final TextEditingController _textController = TextEditingController();
   double _textSize = 42;
   String _subTab = 'basics';
+
+  /// Every animation in this screen asks the performance profile how long it
+  /// may take, so the same code gives three speeds without a second version.
+  Duration _motion(int ms) => MPerformance.instance.motion(Duration(milliseconds: ms));
 
   /// The tool row scrolls with momentum and keeps the chosen tool in view.
   final ScrollController _toolScroll = ScrollController();
@@ -471,7 +477,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     final viewport = _toolScroll.position.viewportDimension;
     final target = (index * _toolWidth) - (viewport / 2) + (_toolWidth / 2);
     final clamped = target.clamp(0.0, _toolScroll.position.maxScrollExtent);
-    _toolScroll.animateTo(clamped, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+    _toolScroll.animateTo(clamped, duration: _motion(260), curve: Curves.easeOutCubic);
   }
 
   Widget _toolButton(_Tool tool, String label, IconData icon, int index) {
@@ -498,7 +504,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
+              duration: _motion(160),
               height: 40,
               width: 46,
               decoration: BoxDecoration(
@@ -1134,11 +1140,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   Widget _panel() {
     if (_tool == _Tool.none) return const SizedBox.shrink();
     return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
+      duration: _motion(220),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
+        duration: _motion(180),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
         transitionBuilder: (child, animation) => FadeTransition(
