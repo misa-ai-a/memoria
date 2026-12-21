@@ -18,6 +18,7 @@ import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
 import 'package:aves/view/refra/refra_theme.dart';
+import 'package:aves/widgets/editor/photo_editor.dart';
 import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 
 class EditorPage extends StatefulWidget {
@@ -338,6 +339,10 @@ class _EditorPageState extends State<EditorPage> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
+    // Photos get the full editor; the sections below are the video tools.
+    if (!entry.isVideo) {
+      return PhotoEditorPage(entry: entry);
+    }
     final theme = Theme.of(context);
     // The editor is pushed on the root navigator from the viewer, which does not
     // carry the app's localizations with it: without this the AppBar throws
