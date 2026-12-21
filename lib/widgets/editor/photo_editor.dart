@@ -192,35 +192,57 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   Widget _topBar() {
     final theme = _t;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Row(
         children: [
-          SizedBox(
-            width: 40,
-            height: 40,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              onPressed: _saving ? null : () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.close_outlined, color: Colors.white, size: 22),
+          // Close, undo and redo are one control, not three loose glyphs.
+          Container(
+            height: 44,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _barIcon(Icons.close_outlined, 'Close', onTap: _saving ? null : () => Navigator.of(context).maybePop()),
+                Container(width: 1, height: 18, color: theme.colorScheme.outlineVariant),
+                _barIcon(Icons.undo, 'Undo', onTap: _ops.isEmpty ? null : _undo),
+                _barIcon(Icons.redo, 'Redo', onTap: _redo.isEmpty ? null : _redoLast),
+              ],
             ),
           ),
-          const SizedBox(width: 2),
-          _quietIcon(Icons.undo, 'Undo', onTap: _ops.isEmpty ? null : _undo),
-          _quietIcon(Icons.redo, 'Redo', onTap: _redo.isEmpty ? null : _redoLast),
           const Spacer(),
           if (_dirty)
-            TextButton(
-              onPressed: _saving ? null : _reset,
-              style: TextButton.styleFrom(
-                shape: const StadiumBorder(),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            Container(
+              height: 44,
+              margin: const EdgeInsets.only(right: 8),
+              child: TextButton(
+                onPressed: _saving ? null : _reset,
+                style: TextButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  side: BorderSide(color: theme.colorScheme.outlineVariant),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                child: Text('Reset', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurface)),
               ),
-              child: const Text('Reset', style: TextStyle(color: Colors.white)),
             ),
-          const SizedBox(width: 4),
           _savePill(),
         ],
+      ),
+    );
+  }
+
+  Widget _barIcon(IconData icon, String tooltip, {VoidCallback? onTap}) {
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: Icon(icon, size: 21, color: Colors.white),
+        disabledColor: Colors.white.withValues(alpha: 0.3),
       ),
     );
   }
@@ -234,7 +256,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     return GestureDetector(
       onTap: enabled ? _save : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        height: 44,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
           color: enabled ? theme.colorScheme.primaryContainer : Colors.white.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(999),
@@ -471,7 +495,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               maxLines: 1,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               ),
             ),
           ],
@@ -513,17 +537,19 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             GestureDetector(
               onTap: () => setState(() => _subTab = id),
               child: Container(
-                margin: const EdgeInsets.only(right: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                 decoration: BoxDecoration(
-                  color: _subTab == id ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
+                  color: _subTab == id ? theme.colorScheme.primary.withValues(alpha: 0.22) : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   label,
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 12,
+                    letterSpacing: 0.2,
                     color: _subTab == id ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
-                    fontWeight: _subTab == id ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: _subTab == id ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -594,7 +620,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             Icon(icon, size: 22, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(label, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              child: Text(
+                label,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: 15.5,
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
             if (value != null)
               Text(value, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -1164,7 +1197,18 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               Expanded(
                 child: Stack(
                   children: [
-                    Positioned.fill(child: _preview()),
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: ColoredBox(
+                            color: theme.colorScheme.surfaceContainerLow,
+                            child: _preview(),
+                          ),
+                        ),
+                      ),
+                    ),
                     if (_error != null)
                       Positioned(
                         left: 16,
