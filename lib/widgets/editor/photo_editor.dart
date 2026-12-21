@@ -149,16 +149,50 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     }
   }
 
-  Widget _chromeButton({required IconData icon, required VoidCallback? onTap, String? tooltip}) {
+  Widget _chromeButton({required IconData icon, required VoidCallback? onTap, String? tooltip, bool filled = false}) {
     final theme = Theme.of(context);
     return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
+      color: filled ? theme.colorScheme.primary : Colors.black.withValues(alpha: 0.45),
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: IconButton(
-        icon: Icon(icon),
+        icon: Icon(icon, color: filled ? theme.colorScheme.onPrimary : Colors.white),
         tooltip: tooltip,
         onPressed: onTap,
+      ),
+    );
+  }
+
+  /// ReFra floats its controls over the photo instead of drawing a page under
+  /// it: a round back button, one chrome pill for actions, and one pill bar for
+  /// the tools.
+  Widget _topBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Row(
+        children: [
+          _chromeButton(icon: Icons.arrow_back, onTap: () => Navigator.of(context).maybePop()),
+          const Spacer(),
+          if (_dirty)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: TextButton(
+                onPressed: _reset,
+                child: const Text('Reset'),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: FilledButton(
+              onPressed: _saving || !_dirty ? null : _save,
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              ),
+              child: Text(_saving ? 'Saving…' : 'Save'),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -173,7 +207,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        // Rotating by 90 or 270 swaps the box the photo has to fit into.
         final quarterTurn = _rotate % 180 != 0;
         final inner = quarterTurn ? Size(size.height, size.width) : size;
         return ClipRect(
@@ -193,10 +226,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                       alignment: Alignment.center,
                       widthFactor: (_crop.right - _crop.left).clamp(0.05, 1.0),
                       heightFactor: (_crop.bottom - _crop.top).clamp(0.05, 1.0),
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: image,
-                      ),
+                      child: FittedBox(fit: BoxFit.contain, child: image),
                     ),
                   ),
                 ),
@@ -223,13 +253,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
           height: height,
           child: IgnorePointer(
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white, width: 2),
-              ),
+              decoration: BoxDecoration(border: Border.all(color: Colors.white, width: 2)),
             ),
           ),
         ),
-        // Corner handles: drag one to move that corner, clamped inside.
         for (final corner in const ['tl', 'tr', 'bl', 'br'])
           Positioned(
             left: corner.contains('l') ? left - 18 : left + width - 18,
@@ -267,79 +294,70 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     );
   }
 
+  /// A ReFra-style slider row: label on the left, the value in a pill on the
+  /// right, the track underneath.
   Widget _sliderRow(String label, double value, double min, double max, ValueChanged<double> onChanged, {String? valueLabel}) {
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(label, style: theme.textTheme.bodyMedium),
-            Text(valueLabel ?? value.toStringAsFixed(2), style: theme.textTheme.bodySmall),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(valueLabel ?? value.toStringAsFixed(2), style: theme.textTheme.labelMedium),
+            ),
           ],
         ),
-        Slider(value: value.clamp(min, max), min: min, max: max, onChanged: onChanged),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 3,
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+          ),
+          child: Slider(value: value.clamp(min, max), min: min, max: max, onChanged: onChanged),
+        ),
       ],
     );
   }
 
-  Widget _panel() {
+  Widget _panelContent() {
     final theme = Theme.of(context);
-    Widget child;
     switch (_tool) {
       case _Tool.none:
         return const SizedBox.shrink();
       case _Tool.crop:
-        child = Column(
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Drag the corner handles. Save keeps only the frame.', style: theme.textTheme.bodySmall),
             const SizedBox(height: RefraSpacing.small),
             Row(
               children: [
-                TextButton(
-                  onPressed: () => setState(() => _crop = const Rect.fromLTRB(0, 0, 1, 1)),
-                  child: const Text('Reset frame'),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _crop = const Rect.fromLTRB(0.1, 0.1, 0.9, 0.9)),
-                  child: const Text('Trim edges'),
-                ),
+                _pill('Reset frame', () => setState(() => _crop = const Rect.fromLTRB(0, 0, 1, 1))),
+                const SizedBox(width: RefraSpacing.small),
+                _pill('Trim edges', () => setState(() => _crop = const Rect.fromLTRB(0.1, 0.1, 0.9, 0.9))),
               ],
             ),
           ],
         );
-        break;
       case _Tool.rotate:
-        child = Row(
+        return Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            TextButton.icon(
-              onPressed: () => setState(() => _rotate = (_rotate + 270) % 360),
-              icon: const Icon(Icons.rotate_left),
-              label: const Text('Left'),
-            ),
-            TextButton.icon(
-              onPressed: () => setState(() => _rotate = (_rotate + 90) % 360),
-              icon: const Icon(Icons.rotate_right),
-              label: const Text('Right'),
-            ),
-            TextButton.icon(
-              onPressed: () => setState(() => _flipH = !_flipH),
-              icon: const Icon(Icons.flip),
-              label: const Text('Mirror'),
-            ),
-            TextButton.icon(
-              onPressed: () => setState(() => _flipV = !_flipV),
-              icon: const Icon(Icons.flip_camera_android),
-              label: const Text('Upside'),
-            ),
+            _iconPill(Icons.rotate_left, 'Left', () => setState(() => _rotate = (_rotate + 270) % 360)),
+            _iconPill(Icons.rotate_right, 'Right', () => setState(() => _rotate = (_rotate + 90) % 360)),
+            _iconPill(Icons.flip, 'Mirror', () => setState(() => _flipH = !_flipH), active: _flipH),
+            _iconPill(Icons.flip_camera_android, 'Upside', () => setState(() => _flipV = !_flipV), active: _flipV),
           ],
         );
-        break;
       case _Tool.adjust:
-        child = Column(
+        return Column(
           children: [
             _sliderRow('Light', _brightness, -1, 1, (v) => setState(() => _brightness = v)),
             _sliderRow('Contrast', _contrast, -1, 1, (v) => setState(() => _contrast = v)),
@@ -347,65 +365,127 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             _sliderRow('Warmth', _warmth, -1, 1, (v) => setState(() => _warmth = v)),
           ],
         );
-        break;
       case _Tool.filter:
-        child = SizedBox(
-          height: 44,
+        return SizedBox(
+          height: 48,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _presets.length,
             separatorBuilder: (_, __) => const SizedBox(width: RefraSpacing.small),
             itemBuilder: (context, index) {
               final selected = index == _preset;
-              return ChoiceChip(
-                label: Text(_presets[index].name),
-                selected: selected,
-                onSelected: (_) => _applyPreset(index),
+              return Center(
+                child: ChoiceChip(
+                  label: Text(_presets[index].name),
+                  selected: selected,
+                  shape: const StadiumBorder(),
+                  onSelected: (_) => _applyPreset(index),
+                ),
               );
             },
           ),
         );
-        break;
       case _Tool.blur:
-        child = _sliderRow('Blur', _blur.toDouble(), 0, 25, (v) => setState(() => _blur = v.round()));
-        break;
+        return _sliderRow('Blur', _blur.toDouble(), 0, 25, (v) => setState(() => _blur = v.round()), valueLabel: '$_blur');
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal, vertical: RefraSpacing.small),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: child,
+  }
+
+  Widget _pill(String label, VoidCallback onTap) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+      child: Text(label),
     );
   }
 
+  Widget _iconPill(IconData icon, String label, VoidCallback onTap, {bool active = false}) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: active ? theme.colorScheme.onPrimary : null),
+            const SizedBox(width: 6),
+            Text(label, style: theme.textTheme.labelMedium?.copyWith(color: active ? theme.colorScheme.onPrimary : null)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The tool sheet: glass, rounded top, grabber, and only the active tool's
+  /// controls. Nothing is shown when no tool is open.
+  Widget _panel() {
+    final theme = Theme.of(context);
+    if (_tool == _Tool.none) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+      padding: const EdgeInsets.fromLTRB(RefraSpacing.medium, 8, RefraSpacing.medium, RefraSpacing.small),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: RefraSpacing.small),
+          _panelContent(),
+        ],
+      ),
+    );
+  }
+
+  /// One floating bar of tool icons, the active one in a filled circle.
   Widget _rail() {
-    final tools = <(_Tool, IconData, String)>[
-      (_Tool.crop, Icons.crop, 'Crop'),
-      (_Tool.rotate, Icons.rotate_right, 'Rotate'),
-      (_Tool.adjust, Icons.tune, 'Adjust'),
-      (_Tool.filter, Icons.filter_vintage_outlined, 'Filters'),
-      (_Tool.blur, Icons.blur_on, 'Blur'),
+    final theme = Theme.of(context);
+    final tools = <(_Tool, IconData)>[
+      (_Tool.crop, Icons.crop),
+      (_Tool.rotate, Icons.rotate_right),
+      (_Tool.adjust, Icons.tune),
+      (_Tool.filter, Icons.filter_vintage_outlined),
+      (_Tool.blur, Icons.blur_on),
     ];
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: RefraSpacing.small, horizontal: RefraSpacing.small),
+      margin: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          for (final (tool, icon, label) in tools)
-            InkWell(
+          for (final (tool, icon) in tools)
+            GestureDetector(
               onTap: () => setState(() => _tool = _tool == tool ? _Tool.none : tool),
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, color: _tool == tool ? Theme.of(context).colorScheme.primary : null),
-                    const SizedBox(height: 2),
-                    Text(label, style: Theme.of(context).textTheme.labelSmall),
-                  ],
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _tool == tool ? theme.colorScheme.primary : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
+                  color: _tool == tool ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
@@ -425,44 +505,44 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       child: Scaffold(
-        appBar: AppBar(
-          leadingWidth: 64,
-          leading: Padding(
-            padding: const EdgeInsets.only(left: 8, right: 4),
-            child: _chromeButton(icon: Icons.arrow_back, onTap: () => Navigator.of(context).maybePop()),
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _topBar(),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: _preview()),
+                    if (_error != null)
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 12,
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: theme.colorScheme.error),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    if (_last != null)
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 12,
+                        child: Text(
+                          'Saved ${_last!.width} × ${_last!.height} to Pictures/Aves',
+                          style: const TextStyle(color: Colors.white70),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              _panel(),
+              _rail(),
+            ],
           ),
-          title: const Text('Edit'),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: FilledButton(
-                  onPressed: _saving || !_dirty ? null : _save,
-                  child: Text(_saving ? 'Saving…' : 'Save copy'),
-                ),
-              ),
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Expanded(child: Padding(padding: const EdgeInsets.all(8), child: _preview())),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal),
-                child: Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-              ),
-            if (_last != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: RefraSpacing.screenHorizontal, vertical: 4),
-                child: Text(
-                  'Saved ${_last!.width} × ${_last!.height} to Pictures/Aves',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            _panel(),
-            SafeArea(top: false, child: _rail()),
-          ],
         ),
       ),
     );
