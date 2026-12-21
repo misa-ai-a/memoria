@@ -158,8 +158,9 @@ class BackupService {
         bytes: (raw['bytes'] as num?)?.toInt() ?? 0,
       );
     } on PlatformException catch (e) {
-      // The platform side sends a stage name only, never a message with a URL.
-      throw BackupException(e.code);
+      // The platform side sends a stage name only, never a message with a URL
+      // and never any part of the token.
+      throw BackupException(e.message ?? e.code);
     } on MissingPluginException {
       throw const BackupException('unavailable');
     }
@@ -195,7 +196,7 @@ class BackupException implements Exception {
       case 'unavailable':
         return 'Backup is not available in this build.';
       default:
-        return 'The request failed. Nothing was marked as backed up.';
+        return 'The request failed ($stage). Nothing was marked as backed up.';
     }
   }
 

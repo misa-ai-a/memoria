@@ -305,8 +305,8 @@ shot 25-after-connect
 adb shell input tap $((W * 500 / 1000)) $((H * 350 / 1000))
 sleep 30
 shot 26-backup-ran
-curl -s http://127.0.0.1:8000/stub/state > stub-state.json || true
-head -c 400 stub-state.json || true
+curl -s http://127.0.0.1:8000/stub/state > screenshots/stub-state.json || true
+head -c 400 screenshots/stub-state.json || true
 echo
 
 # Fallback route: the settings search finds the tile by name.
