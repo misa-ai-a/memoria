@@ -11,12 +11,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class BackupFile {
   final String remotePath;
-  final String localPath;
+
+  /// The MediaStore content uri, not a file path: on a modern Android the app
+  /// cannot open a gallery file by path, but the resolver always can.
+  final String contentUri;
   final int byteSize;
 
   const BackupFile({
     required this.remotePath,
-    required this.localPath,
+    required this.contentUri,
     required this.byteSize,
   });
 }
@@ -137,7 +140,7 @@ class BackupService {
     final payload = files
         .map((f) => {
               'path': f.remotePath,
-              'localPath': f.localPath,
+              'contentUri': f.contentUri,
               'size': f.byteSize,
             })
         .toList();

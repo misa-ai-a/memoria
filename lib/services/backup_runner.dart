@@ -17,13 +17,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:aves/services/backup_service.dart';
 
 class BackupItem {
-  final String localPath;
+  final String contentUri;
   final String name;
   final int byteSize;
   final int dateMs;
 
   const BackupItem({
-    required this.localPath,
+    required this.contentUri,
     required this.name,
     required this.byteSize,
     required this.dateMs,
@@ -97,12 +97,12 @@ class BackupRunner {
     }
     return raw.map((m) {
       return BackupItem(
-        localPath: m['path'] as String? ?? '',
+        contentUri: m['contentUri'] as String? ?? '',
         name: m['name'] as String? ?? '',
         byteSize: (m['size'] as num?)?.toInt() ?? 0,
         dateMs: (m['dateMs'] as num?)?.toInt() ?? 0,
       );
-    }).where((i) => i.localPath.isNotEmpty && i.byteSize > 0).toList();
+    }).where((i) => i.contentUri.isNotEmpty && i.byteSize > 0).toList();
   }
 
   /// Remote path keeps year and month folders, so no folder grows past the
@@ -158,7 +158,7 @@ class BackupRunner {
         skipped++;
         continue;
       }
-      batch.add(BackupFile(remotePath: remotePathFor(item), localPath: item.localPath, byteSize: item.byteSize));
+      batch.add(BackupFile(remotePath: remotePathFor(item), contentUri: item.contentUri, byteSize: item.byteSize));
       batchBytes += item.byteSize;
       if (batchBytes >= maxBatchBytes || batch.length >= maxBatchFiles) {
         await flush();

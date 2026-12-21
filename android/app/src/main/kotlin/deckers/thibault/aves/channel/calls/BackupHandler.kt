@@ -94,6 +94,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
     private suspend fun listMedia(call: MethodCall, result: MethodChannel.Result) {
         val items = ArrayList<Map<String, Any?>>()
         val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DATA,
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.SIZE,
@@ -106,6 +107,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             )) {
                 context.contentResolver.query(collection, projection, null, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                     val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
                     val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                     val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
@@ -117,8 +119,10 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                         if (size <= 0) continue
                         val taken = cursor.getLong(takenColumn)
                         val modified = cursor.getLong(modifiedColumn) * 1000
+                        val contentUri = android.content.ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
                         items.add(
                             mapOf(
+                                "contentUri" to contentUri.toString(),
                                 "path" to path,
                                 "name" to (cursor.getString(nameColumn) ?: File(path).name),
                                 "size" to size,
@@ -135,7 +139,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         }
     }
 
-    private class RemoteFile(val remotePath: String, val localPath: String, val size: Long, var oid: String? = null)
+    private class RemoteFile(val remotePath: String, val uri: String, val size: Long, var oid: String? = null)
 
     private suspend fun uploadBatch(call: MethodCall, result: MethodChannel.Result) {
         val repo = call.argument<String>("repo")
@@ -150,9 +154,9 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
 
         val files = rawFiles.mapNotNull { map ->
             val remote = map["path"] as? String
-            val local = map["localPath"] as? String
-            if (remote.isNullOrBlank() || local.isNullOrBlank()) null
-            else RemoteFile(remote, local, File(local).length())
+            val uri = map["contentUri"] as? String
+            if (remote.isNullOrBlank() || uri.isNullOrBlank()) null
+            else RemoteFile(remote, uri, (map["size"] as? Number)?.toLong() ?: -1L)
         }
         if (files.isEmpty()) {
             result.error("backup-args", "no readable files", null)
@@ -160,7 +164,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         }
 
         try {
-            files.forEach { it.oid = sha256(it.localPath) }
+            files.forEach { it.oid = sha256(it.uri) }
 
             val preupload = JSONObject().apply {
                 put("files", JSONArray().apply {
@@ -168,7 +172,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                         put(JSONObject().apply {
                             put("path", f.remotePath)
                             put("size", f.size)
-                            put("sample", sample(f.localPath))
+                            put("sample", sample(f.uri))
                         })
                     }
                 })
@@ -218,7 +222,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                     upload.optJSONObject("header")?.let { h ->
                         h.keys().forEach { key -> headers[key] = h.optString(key) }
                     }
-                    putStream(href, headers, f.localPath, f.size)
+                    putStream(href, headers, f.uri, f.size)
                 }
             }
 
@@ -241,7 +245,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                         regularFiles.forEach { f ->
                             put(JSONObject().apply {
                                 put("path", f.remotePath)
-                                put("content", base64(f.localPath))
+                                put("content", base64(f.uri))
                                 put("encoding", "base64")
                             })
                         }
@@ -295,9 +299,9 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
 
     private class BackupException(val stage: String) : Exception(stage)
 
-    private fun sha256(path: String): String {
+    private fun sha256(uri: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(path).use { input ->
+        openStream(uri).use { input ->
             val buffer = ByteArray(256 * 1024)
             while (true) {
                 val read = input.read(buffer)
@@ -308,17 +312,22 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun sample(path: String): String {
+    private fun openStream(uri: String): java.io.InputStream {
+        return context.contentResolver.openInputStream(android.net.Uri.parse(uri))
+            ?: throw java.io.FileNotFoundException("cannot open $uri")
+    }
+
+    private fun sample(uri: String): String {
         val header = ByteArray(512)
-        val read = FileInputStream(path).use { it.read(header) }
+        val read = openStream(uri).use { it.read(header) }
         val bytes = if (read > 0) header.copyOf(read) else ByteArray(0)
         return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     }
 
-    private fun base64(path: String): String {
-        val file = File(path)
-        if (file.length() > MAX_INLINE_BYTES) throw BackupException("inline-too-large")
-        return android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+    private fun base64(uri: String): String {
+        val bytes = openStream(uri).use { it.readBytes() }
+        if (bytes.size > MAX_INLINE_BYTES) throw BackupException("inline-too-large")
+        return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     }
 
     private fun postJson(url: String, token: String, body: JSONObject): JSONObject {
@@ -342,7 +351,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         }
     }
 
-    private fun putStream(href: String, headers: Map<String, String>, path: String, size: Long) {
+    private fun putStream(href: String, headers: Map<String, String>, uri: String, size: Long) {
         val connection = URL(href).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "PUT"
@@ -353,7 +362,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
             connection.setRequestProperty("Content-Type", "application/octet-stream")
             headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
             connection.outputStream.use { output: OutputStream ->
-                FileInputStream(path).use { input ->
+                openStream(uri).use { input ->
                     val buffer = ByteArray(256 * 1024)
                     while (true) {
                         val read = input.read(buffer)
