@@ -112,49 +112,56 @@ sleep 8
 shot 03-editor
 # The photo editor, built on ReFra's own editor structure: a black stage, a top
 # bar (close, undo, redo, Save copy), a row of word tabs along the bottom, and
-# a list of tool rows above them. Tabs sit at H-20dp; the first tool row at
-# H-66dp. Each tool is opened, photographed, and its value actually changed so
-# the picture and the Save pill prove the edit ran.
-TABY=$(Y 20)
-ROW1=$(Y 66)
-ROW2=$(Y 118)
-FILT=$(Y 108)
-DONE_X=$(X 90)
-SCRUB_Y=$(Y 30)
+# a list of tool rows above them. Positions are fractions of the screen read off
+# a real capture, not dp guesses: the emulator's navigation bar sits under the
+# tabs and swallowed a dp-based tap once already.
+TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
+TABY=894
+ROW1=830
+ROW2=758
+CROP2=769
+THUMB=783
+LABEL=828
+RULER=892
 
-# Light: open the tab, then open Light's scrubber and drag it.
-adb shell input tap $(X 10) $TABY; sleep 3
+# Light: open the tab, then open Light's value and drag the ruler.
+TAP 113 $TABY; sleep 3
 shot 03a-edit-light
-adb shell input tap $(X 50) $ROW1; sleep 3
+same_as 03-editor 03a-edit-light
+TAP 500 $ROW1; sleep 3
 shot 03a-edit-light-scrubber
-adb shell input swipe $(X 30) $SCRUB_Y $(X 75) $SCRUB_Y 500; sleep 3
+adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 780 / 1000)) $((H * RULER / 1000)) 500; sleep 3
 shot 03a-edit-light-changed
-adb shell input tap $DONE_X $(Y 76); sleep 2
+same_as 03a-edit-light-scrubber 03a-edit-light-changed
+TAP 906 $LABEL; sleep 2
 shot 03a-edit-light-applied
 
 # Filters: the photo itself under each filter, the chosen one ringed.
-adb shell input tap $(X 30) $TABY; sleep 3
+TAP 303 $TABY; sleep 3
 shot 03a-edit-filters
-adb shell input tap $(X 37) $FILT; sleep 4
+TAP 367 $THUMB; sleep 4
 shot 03a-edit-filter-applied
+same_as 03a-edit-filters 03a-edit-filter-applied
 
-# Crop: handles on the photo plus its two rows.
-adb shell input tap $(X 50) $TABY; sleep 3
+# Crop: handles on the photo plus its rows.
+TAP 494 $TABY; sleep 3
 shot 03a-edit-crop
-adb shell input tap $(X 50) $(Y 86); sleep 3
+TAP 500 $CROP2; sleep 3
 shot 03a-edit-crop-trimmed
+same_as 03a-edit-crop 03a-edit-crop-trimmed
 
 # Rotate: rotate right is the second row.
-adb shell input tap $(X 70) $TABY; sleep 3
+TAP 694 $TABY; sleep 3
 shot 03a-edit-rotate
-adb shell input tap $(X 50) $ROW2; sleep 3
+TAP 500 $ROW2; sleep 3
 shot 03a-edit-rotate-turned
+same_as 03a-edit-rotate 03a-edit-rotate-turned
 
-# Blur: row opens the ruler.
-adb shell input tap $(X 90) $TABY; sleep 3
+# Blur: its row opens the ruler too.
+TAP 883 $TABY; sleep 3
 shot 03a-edit-blur
-adb shell input tap $(X 50) $ROW1; sleep 3
-adb shell input swipe $(X 30) $SCRUB_Y $(X 70) $SCRUB_Y 500; sleep 3
+TAP 500 $ROW1; sleep 3
+adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 700 / 1000)) $((H * RULER / 1000)) 500; sleep 3
 shot 03a-edit-blur-changed
 
 same_as 02-viewer 03-editor
