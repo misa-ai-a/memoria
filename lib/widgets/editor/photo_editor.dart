@@ -572,7 +572,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                     const SizedBox(width: 6),
                     Text(label, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurface)),
                     const SizedBox(width: 6),
-                    Text(value, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    Text(value, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurface, fontWeight: FontWeight.w700)),
                   ],
                 ),
               ),
@@ -627,12 +627,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
           mainAxisSize: MainAxisSize.min,
           children: _subTab == 'basics'
               ? [
-                  _row(Icons.wb_sunny_outlined, 'Light', value: _pct(_brightness), onTap: () => setState(() => _detail = 'light')),
-                  _row(Icons.contrast, 'Contrast', value: _pct(_contrast), onTap: () => setState(() => _detail = 'contrast')),
+                  _row(Icons.wb_sunny_outlined, 'Light', onTap: () => setState(() => _detail = 'light')),
+                  _row(Icons.contrast, 'Contrast', onTap: () => setState(() => _detail = 'contrast')),
                 ]
               : [
-                  _row(Icons.palette_outlined, 'Colour', value: _pct(_saturation), onTap: () => setState(() => _detail = 'colour')),
-                  _row(Icons.thermostat_outlined, 'Warmth', value: _pct(_warmth), onTap: () => setState(() => _detail = 'warmth')),
+                  _row(Icons.palette_outlined, 'Colour', onTap: () => setState(() => _detail = 'colour')),
+                  _row(Icons.thermostat_outlined, 'Warmth', onTap: () => setState(() => _detail = 'warmth')),
                 ],
         );
       case _Tool.blur:
@@ -1063,6 +1063,43 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     );
   }
 
+  /// One panel component for every tool. It is a fixed height, it never grows
+  /// with its content and it never moves the tool row: sub-tabs sit at the top,
+  /// the controls scroll inside what is left. A tool that cannot fit its
+  /// options here scrolls them, it does not spill over the photo.
+  Widget _panel() {
+    final theme = _t;
+    if (_tool == _Tool.none) return const SizedBox.shrink();
+    return Container(
+      height: 232,
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          if (_detail == null) _subTabRow(),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _detail != null
+                  ? _detailContent()
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_tool == _Tool.adjust) _appliedChips(),
+                        _toolContent(),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _detailContent() {
     switch (_detail) {
       case 'light':
@@ -1149,12 +1186,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                   ],
                 ),
               ),
-              if (_detail != null) _detailContent() else ...[
-                if (_tool != _Tool.none) _subTabRow(),
-                if (_tool == _Tool.adjust) _appliedChips(),
-                _toolContent(),
-                _tabBar(),
-              ],
+              _panel(),
+              _tabBar(),
             ],
           ),
         ),

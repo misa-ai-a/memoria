@@ -42,6 +42,24 @@ tap_text() {
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
+
+# Tap the lowest matching node: wizard buttons sit at the bottom of the screen,
+# and the same word ("Continue") can appear more than once in the tree.
+tap_bottom_text() {
+  local needle="$1"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  local bounds
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i -- "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | awk -F'[][,]' '{ if ($3+0 > best) { best=$3+0; line=$0 } } END { print line }')
+  echo "tap_bottom_text $needle: ${bounds:-not found}"
+  if [ -z "$bounds" ]; then return 1; fi
+  local nums x1 y1 x2 y2
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode" | head -4
 
@@ -72,8 +90,16 @@ dump launch
 # First-run chrome. ReFra opens on its own welcome screen ("Hello, ReFra" with
 # a "Let's go" button), and the previous run proved that skipping it just taps
 # through to the launcher, so it is dismissed first and deliberately.
-for label in "Let's go" "Continue" "Get started" "While using the app" "Allow" "Next" "Done"; do
-  if tap_text "$label" 1; then sleep 5; fi
+# ReFra's first run is a five-step wizard ("Step 2 of 5 - Looks & feel" and so
+# on). Walk it to the end rather than guessing a single label.
+for i in 1 2 3 4 5 6 7 8; do
+  if tap_bottom_text "Let's go"; then sleep 7; continue; fi
+  if tap_bottom_text "Continue"; then sleep 7; continue; fi
+  if tap_text "While using the app" 1; then sleep 5; continue; fi
+  if tap_text "Allow" 1; then sleep 5; continue; fi
+  if tap_bottom_text "Skip"; then sleep 5; continue; fi
+  echo "no wizard control on step $i"
+  break
 done
 sleep 8
 
