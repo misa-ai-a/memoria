@@ -69,12 +69,24 @@ TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
 shot refra-01-launch
 dump launch
 
-# First-run chrome: permission sheet, onboarding, anything that has to be
-# dismissed before the grid shows.
-for label in "While using the app" "Allow" "Get started" "Continue" "Next" "Done" "Skip"; do
-  if tap_text "$label" 1; then sleep 4; fi
+# First-run chrome. ReFra opens on its own welcome screen ("Hello, ReFra" with
+# a "Let's go" button), and the previous run proved that skipping it just taps
+# through to the launcher, so it is dismissed first and deliberately.
+for label in "Let's go" "Continue" "Get started" "While using the app" "Allow" "Next" "Done"; do
+  if tap_text "$label" 1; then sleep 5; fi
 done
-sleep 6
+sleep 8
+
+# If a tap fell through to the launcher, bring the app back before capturing.
+if dump home-check | grep -q 'Apps list'; then
+  echo "app fell to the launcher, relaunching"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  sleep 12
+  for label in "Let's go" "While using the app" "Allow"; do
+    if tap_text "$label" 1; then sleep 5; fi
+  done
+  sleep 6
+fi
 shot refra-02-home
 dump home
 
