@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      Debug builds only. CI points the backup client at a stub server on the
+      build host (http://10.0.2.2:8000), and Android 9 refuses cleartext HTTP
+      without this. Release builds keep the platform default, so the app only
+      ever talks to Hugging Face over HTTPS.
+    -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
