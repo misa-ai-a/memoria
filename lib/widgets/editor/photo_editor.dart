@@ -328,7 +328,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   Widget _tabBar() {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
       child: Row(
         children: [
           for (final (tool, label) in _tabs)
@@ -374,7 +374,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             Icon(icon, size: 22, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(label, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurface)),
+              child: Text(label, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ),
             if (value != null)
               Text(value, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -438,7 +438,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Drag a corner handle. Save keeps only the frame.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -529,7 +529,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     final shown = display?.call(value) ?? _pct(value);
     const double step = 0.02;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

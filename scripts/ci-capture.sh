@@ -164,6 +164,16 @@ TAP 500 $ROW1; sleep 3
 adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 700 / 1000)) $((H * RULER / 1000)) 500; sleep 3
 shot 03a-edit-blur-changed
 
+# The tab row must clear the gesture pill too, not only the three-button bar.
+adb shell input tap $((W * 906 / 1000)) $((H * LABEL / 1000)); sleep 2
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 \
+  || adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 || true
+sleep 6
+adb shell input tap $((W * 113 / 1000)) $((H * TABY / 1000)); sleep 3
+shot 03b-edit-gesture-nav
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton > /dev/null 2>&1 || true
+sleep 3
+
 same_as 02-viewer 03-editor
 
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
