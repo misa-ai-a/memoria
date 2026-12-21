@@ -24,7 +24,12 @@ import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 class EditorPage extends StatefulWidget {
   final AvesEntry entry;
 
-  const EditorPage({super.key, required this.entry});
+  /// When true this page is opened from the photo editor for the tools the
+  /// editor itself does not carry (Compress, Upscale) and must not redirect
+  /// back to the editor.
+  final bool toolsOnly;
+
+  const EditorPage({super.key, required this.entry, this.toolsOnly = false});
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -340,7 +345,7 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     final entry = widget.entry;
     // Photos get the full editor; the sections below are the video tools.
-    if (!entry.isVideo) {
+    if (!entry.isVideo && !widget.toolsOnly) {
       return PhotoEditorPage(entry: entry);
     }
     final theme = Theme.of(context);

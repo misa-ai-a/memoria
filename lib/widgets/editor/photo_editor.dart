@@ -18,8 +18,9 @@ import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/services/photo_editor_channel.dart';
+import 'package:aves/widgets/editor/editor_page.dart';
 
-enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text }
+enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text, more }
 
 class _FilterPreset {
   final String name;
@@ -412,6 +413,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     (_Tool.blur, 'Blur'),
     (_Tool.draw, 'Draw'),
     (_Tool.text, 'Text'),
+    (_Tool.more, 'More'),
   ];
 
   /// ReFra's editor tabs are words in stadium chips, not an icon rail. With
@@ -532,6 +534,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             ),
             _row(Icons.crop_free, 'Whole photo', active: !trimmed, onTap: () => setState(() => _crop = const Rect.fromLTRB(0, 0, 1, 1))),
             _row(Icons.crop_square, 'Trim the edges', active: trimmed, onTap: () => setState(() => _crop = const Rect.fromLTRB(0.1, 0.1, 0.9, 0.9))),
+          ],
+        );
+      case _Tool.more:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _row(Icons.compress, 'Compress', onTap: _openTools),
+            _row(Icons.hd_outlined, 'Upscale', onTap: _openTools),
           ],
         );
       case _Tool.draw:
@@ -749,6 +759,16 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Compress and Upscale live on the older tools page; the editor links to it
+  /// instead of hiding them.
+  void _openTools() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => EditorPage(entry: widget.entry, toolsOnly: true),
       ),
     );
   }
