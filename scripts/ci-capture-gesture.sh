@@ -37,9 +37,10 @@ H=$(echo "$SIZE_STR" | cut -dx -f2)
 echo "device size: ${W}x${H}"
 TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
 
-# Terms screen, then the gallery.
-TAP 899 829; sleep 1
-TAP 498 882; sleep 25
+# Terms screen: the agree toggle, then Continue. Measured on this emulator,
+# where the toggle sits lower than it does on the API 28 image.
+TAP 915 846; sleep 1
+TAP 500 925; sleep 25
 shot 03c-gesture-home
 
 # First tile is the video; the second is a photo. Open it, then Edit from the

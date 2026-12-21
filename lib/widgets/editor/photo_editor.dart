@@ -193,19 +193,32 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               child: const Text('Reset', style: TextStyle(color: Colors.white)),
             ),
           const SizedBox(width: 4),
-          FilledButton(
-            onPressed: _saving || !_dirty ? null : _save,
-            style: FilledButton.styleFrom(
-              shape: const StadiumBorder(),
-              backgroundColor: theme.colorScheme.primaryContainer,
-              foregroundColor: theme.colorScheme.onPrimaryContainer,
-              disabledBackgroundColor: theme.colorScheme.primaryContainer.withValues(alpha: 0.38),
-              disabledForegroundColor: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.38),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            ),
-            child: Text(_saving ? 'Saving…' : 'Save copy', style: theme.textTheme.labelLarge),
-          ),
+          _savePill(),
         ],
+      ),
+    );
+  }
+
+  /// The Save pill. Its disabled state is a light label on a faint fill rather
+  /// than a tinted container, because a tinted container on a black stage comes
+  /// out as dark text on dark and reads as nothing at all.
+  Widget _savePill() {
+    final theme = _t;
+    final enabled = _dirty && !_saving;
+    return GestureDetector(
+      onTap: enabled ? _save : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        decoration: BoxDecoration(
+          color: enabled ? theme.colorScheme.primaryContainer : Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          _saving ? 'Saving…' : 'Save copy',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: enabled ? theme.colorScheme.onPrimaryContainer : Colors.white.withValues(alpha: 0.78),
+          ),
+        ),
       ),
     );
   }
