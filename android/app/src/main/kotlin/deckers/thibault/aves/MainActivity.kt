@@ -28,6 +28,7 @@ import androidx.core.view.WindowInsetsCompat
 import app.loup.streams_channel.StreamsChannel
 import deckers.thibault.aves.channel.calls.AccessibilityHandler
 import deckers.thibault.aves.channel.calls.BackupHandler
+import deckers.thibault.aves.channel.calls.PhotoEditHandler
 import deckers.thibault.aves.channel.calls.AnalysisHandler
 import deckers.thibault.aves.channel.calls.AppAdapterHandler
 import deckers.thibault.aves.channel.calls.AppProfileHandler
@@ -164,6 +165,7 @@ open class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, AppAdapterHandler.CHANNEL).setMethodCallHandler(AppAdapterHandler(this))
         // Registers its own channel in init.
         BackupHandler(this, messenger)
+        PhotoEditHandler(this, messenger)
         MethodChannel(messenger, DebugHandler.CHANNEL).setMethodCallHandler(DebugHandler(this))
         MethodChannel(messenger, DeviceHandler.CHANNEL).setMethodCallHandler(DeviceHandler(this))
         val editorChannel = MethodChannel(messenger, EditorHandler.CHANNEL)
