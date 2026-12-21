@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Release-mode captures of our own app, for a fair look comparison against ReFra.
-# The shipped look-only APK is built from this same code: release mode means no
-# debug banner, and the samples pushed here are real photographs, so the grid
-# looks like a gallery instead of a test pattern.
+# Full walk of our own app, in release mode with real photographs, so every
+# screen and every reachable state has a real capture: the grid, albums, the
+# viewer, every editor tool panel, the video editor, and the whole settings
+# tree. Release mode means no debug banner; the samples are photographs, not
+# generated test patterns.
 set -uo pipefail
 
 APK="build/app/outputs/flutter-apk/app-izzy-release.apk"
@@ -28,7 +29,7 @@ dump() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb shell cat /sdcard/ui.xml > "$OUT/dump-$1.xml" 2>/dev/null || true
   echo "--- dump $1"
-  grep -o 'text="[^"]*"' "$OUT/dump-$1.xml" 2>/dev/null | sort -u | head -30 || true
+  grep -o 'text="[^"]*"' "$OUT/dump-$1.xml" 2>/dev/null | sort -u | head -20 || true
 }
 
 tap_by_needle() {
@@ -36,8 +37,8 @@ tap_by_needle() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
   local bounds
-  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
-  echo "bounds for $needle (#$nth): $bounds"
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i -- "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  echo "bounds for $needle (#$nth): ${bounds:-not found}"
   if [ -z "$bounds" ]; then return 1; fi
   local nums x1 y1 x2 y2
   nums=$(echo "$bounds" | grep -o '[0-9]*')
@@ -57,47 +58,150 @@ done
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
 
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
-sleep 20
-
 SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
 W=$(echo "$SIZE_STR" | cut -dx -f1)
 H=$(echo "$SIZE_STR" | cut -dx -f2)
 echo "device size: ${W}x${H}"
 TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
 
-# First-run terms screen: accept, continue.
+# Every section starts from a cold app start so a missed tap cannot cascade.
+restart() {
+  adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
+  adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+  sleep 8
+}
+
+# First run only: the terms screen.
+adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+sleep 20
 TAP 899 829; sleep 1
-TAP 498 882; sleep 25
+TAP 498 882; sleep 20
 
-shot 01-home
-dump home
+echo "=== SECTION A: library ==="
+restart
+shot 01-grid
+dump grid
 
-# Drawer, so the chrome is on record.
-tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
+tap_by_needle "navigation menu" 1 || TAP 73 68 || true
 sleep 3
 shot 02-drawer
-adb shell input keyevent KEYCODE_BACK
-sleep 2
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
-sleep 4
+adb shell input keyevent KEYCODE_BACK; sleep 2
 
-# A photo, then its editor. The first tile is the video sample; the second is a photo.
-TAP 379 262; sleep 6
-shot 03-photo-viewer
-TAP 923 868; sleep 3
+# The overflow menu carries the view/layout switches.
+TAP 918 69; sleep 3
+shot 03-overflow-menu
+dump overflow-menu
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+# Bottom chrome: albums, videos, favourites.
+TAP 373 862; sleep 5
+shot 04-videos
+TAP 620 862; sleep 5
+shot 05-favourites
+TAP 125 862; sleep 5
+shot 06-collection
+
+# Albums, then one album.
+tap_by_needle "navigation menu" 1 || TAP 73 68 || true
+sleep 3
+tap_by_needle "albums" 1 || true
+sleep 6
+shot 07-albums
+TAP 250 250; sleep 6
+shot 08-album
+
+# Search.
+restart
+TAP 795 100; sleep 4
+shot 09-search
+adb shell input text "photo"; sleep 4
+shot 10-search-typed
+adb shell input keyevent 111; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 3
+
+# Selection mode and its action bar.
+restart
+adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
+sleep 4
+shot 11-selection
+adb shell input keyevent KEYCODE_BACK; sleep 3
+
+# Trash.
+restart
+tap_by_needle "navigation menu" 1 || TAP 73 68 || true
+sleep 3
+tap_by_needle "recycle bin" 1 || tap_by_needle "trash" 1 || true
+sleep 6
+shot 12-trash
+
+echo "=== SECTION B: viewer and photo editor ==="
+restart
+TAP 379 262; sleep 7
+shot 13-photo-viewer
+dump photo-viewer
+TAP 923 868; sleep 4
 tap_by_needle "edit" 1 || true
 sleep 8
-shot 04-editor
-same_as 03-photo-viewer 04-editor
+shot 14-editor
+same_as 13-photo-viewer 14-editor
 dump editor
 
-# Settings, top level.
-adb shell input keyevent KEYCODE_BACK; sleep 2
-adb shell input keyevent KEYCODE_BACK; sleep 3
-tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
-sleep 3
-tap_by_needle "Settings" 1 || true
-sleep 5
-shot 05-settings
-dump settings
+TABY=894
+TAP 113 $TABY; sleep 3; shot 15-editor-light
+TAP 500 606; sleep 3; shot 16-editor-light-open
+TAP 303 $TABY; sleep 3; shot 17-editor-filters
+TAP 494 $TABY; sleep 3; shot 18-editor-crop
+TAP 694 $TABY; sleep 3; shot 19-editor-rotate
+TAP 883 $TABY; sleep 3; shot 20-editor-blur
+
+# The tab row scrolls: push it along before the last four chips.
+adb shell input swipe $((W * 800 / 1000)) $((H * TABY / 1000)) $((W * 200 / 1000)) $((H * TABY / 1000)) 400; sleep 2
+shot 21-editor-tabs-scrolled
+TAP 740 $TABY; sleep 3; shot 22-editor-draw
+adb shell input swipe $((W * 300 / 1000)) $((H * 330 / 1000)) $((W * 700 / 1000)) $((H * 560 / 1000)) 600; sleep 3
+shot 23-editor-draw-stroke
+TAP 900 $TABY; sleep 3; shot 24-editor-text
+
+adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 400; sleep 2
+adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 400; sleep 2
+shot 25-editor-tabs-end
+TAP 630 $TABY; sleep 3; shot 26-editor-compress
+TAP 880 $TABY; sleep 3; shot 27-editor-upscale
+
+echo "=== SECTION C: video ==="
+restart
+TAP 373 862; sleep 5
+shot 28-video-grid
+TAP 125 280; sleep 8
+shot 29-video-viewer
+TAP 923 868; sleep 4
+tap_by_needle "edit" 1 || true
+sleep 8
+shot 30-video-editor
+
+echo "=== SECTION D: settings tree ==="
+# Drawer, then Settings. Each group is opened from a fresh settings screen so an
+# expanded section cannot shift the rows under the next tap.
+settings_fresh() {
+  adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
+  adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+  sleep 7
+  TAP 73 68; sleep 3
+  TAP 413 140; sleep 6
+}
+
+settings_fresh
+shot 31-settings-top
+dump settings-top
+
+for entry in "navigation:164" "thumbnails:246" "viewer:327" "video:409" "privacy:490" \
+             "accessibility:572" "display:653" "language:735" "cloud-backup:816"; do
+  name="${entry%%:*}"; y="${entry##*:}"
+  settings_fresh
+  TAP 300 "$y"; sleep 4
+  shot "32-settings-$name-expanded"
+  # The first row under an expanded header sits just below it.
+  TAP 500 $((y + 55)); sleep 6
+  shot "33-settings-$name-page"
+  dump "settings-$name"
+done
