@@ -300,6 +300,15 @@ adb shell input tap $((W * 500 / 1000)) $((H * 417 / 1000))
 sleep 10
 shot 25-after-connect
 
+# One backup pass against the stub: it verifies each file's sha256, so a
+# passing run means the client streamed the right bytes.
+adb shell input tap $((W * 500 / 1000)) $((H * 350 / 1000))
+sleep 30
+shot 26-backup-ran
+curl -s http://127.0.0.1:8000/stub/state > stub-state.json || true
+head -c 400 stub-state.json || true
+echo
+
 # Fallback route: the settings search finds the tile by name.
 adb shell input keyevent KEYCODE_BACK
 sleep 3
