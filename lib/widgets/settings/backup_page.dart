@@ -136,7 +136,7 @@ class _BackupPageState extends State<BackupPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Backup uses your own Hugging Face account. Paste a token that can write to one dataset, and this app creates that dataset as a private repo.',
+                'Backup keeps a private copy in your own Hugging Face account. Paste a token that can write to your backup dataset.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: RefraSpacing.medium),
