@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# ReFra's own app on the emulator, captured screen against screen so the
+# comparison is not made from marketing composites. Everything it does is
+# printed to the log and the accessibility dumps are kept in the artifact, so
+# an unknown screen can be read from the run instead of guessed at.
+set -uo pipefail
+
+APK="/tmp/refra.apk"
+PKG="com.dot.gallery"
+OUT="screenshots-refra"
+mkdir -p "$OUT"
+
+shot() {
+  adb exec-out screencap -p > "$OUT/$1.png"
+  local size
+  size=$(stat -c %s "$OUT/$1.png")
+  echo "$1 bytes: $size"
+  if [ "$size" -lt 20000 ]; then echo "::error::$1 is blank or black"; fi
+}
+
+dump() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "$OUT/dump-$1.xml" 2>/dev/null || true
+  echo "--- dump $1"
+  grep -oE '(text|content-desc)="[^"]+"' "$OUT/dump-$1.xml" 2>/dev/null | sort -u | head -80 || true
+}
+
+# Tap the centre of the first node whose text or content description matches,
+# read from the live dump rather than from a guessed pixel.
+tap_text() {
+  local needle="$1" nth="${2:-1}"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  local bounds
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i -- "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  echo "tap_text $needle (#$nth): ${bounds:-not found}"
+  if [ -z "$bounds" ]; then return 1; fi
+  local nums x1 y1 x2 y2
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
+adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
+adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode" | head -4
+
+adb shell mkdir -p /sdcard/Pictures
+for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
+for f in /tmp/samples/*; do
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$(basename "$f")" > /dev/null 2>&1 || true
+done
+
+for p in android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE \
+         android.permission.POST_NOTIFICATIONS android.permission.ACCESS_MEDIA_LOCATION \
+         android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VIDEO; do
+  adb shell pm grant "$PKG" "$p" 2>&1 | sed "s/^/grant $p: /" || true
+done
+
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 30
+
+SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
+W=$(echo "$SIZE_STR" | cut -dx -f1)
+H=$(echo "$SIZE_STR" | cut -dx -f2)
+echo "device size: ${W}x${H}"
+TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
+
+shot refra-01-launch
+dump launch
+
+# First-run chrome: permission sheet, onboarding, anything that has to be
+# dismissed before the grid shows.
+for label in "While using the app" "Allow" "Get started" "Continue" "Next" "Done" "Skip"; do
+  if tap_text "$label" 1; then sleep 4; fi
+done
+sleep 6
+shot refra-02-home
+dump home
+
+# Settings, top level.
+tap_text "More options" 1 || true
+sleep 2
+if ! tap_text "Settings" 1; then
+  tap_text "menu" 1 || true
+  sleep 2
+  tap_text "Settings" 1 || true
+fi
+sleep 6
+shot refra-03-settings
+dump settings
+
+adb shell input keyevent KEYCODE_BACK; sleep 3
+adb shell input keyevent KEYCODE_BACK; sleep 3
+shot refra-04-home-again
+
+# A photo, then the editor.
+TAP 170 560; sleep 6
+shot refra-05-viewer
+dump viewer
+tap_text "Edit" 1 || true
+sleep 8
+shot refra-06-editor
+dump editor
+
+# Inside the editor: the tool row is whatever the dump above names. Open the
+# adjustment tool so its sub-tabs, scrubber and Auto action are on record.
+for label in "Light" "Adjust" "Basics" "Colour" "Color"; do
+  if tap_text "$label" 1; then echo "opened tool: $label"; break; fi
+done
+sleep 6
+shot refra-07-tool-open
+dump tool-open
+
+# Change a value so an applied-adjustment chip appears, then go back to the
+# editor to see it.
+TAP 500 640; sleep 1
+adb shell input swipe $((W * 50 / 100)) $((H * 64 / 100)) $((W * 75 / 100)) $((H * 64 / 100)) 400
+sleep 3
+shot refra-08-tool-changed
+tap_text "Done" 1 || tap_text "Apply" 1 || true
+sleep 4
+shot refra-09-editor-after
+dump editor-after
