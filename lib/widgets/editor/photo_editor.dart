@@ -18,9 +18,11 @@ import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/services/photo_editor_channel.dart';
-import 'package:aves/widgets/editor/editor_page.dart';
+import 'package:aves/services/media/editor_channel.dart';
+import 'package:aves/services/upscale_model_manager.dart';
+import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 
-enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text, more }
+enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text, compress, upscale }
 
 class _FilterPreset {
   final String name;
@@ -89,6 +91,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   final TextEditingController _textController = TextEditingController();
   double _textSize = 42;
   Size _previewSize = Size.zero;
+
+  /// Compress and Upscale are the editor's own tools: they run here, show their
+  /// progress here and leave their result here, rather than opening a page.
+  int _targetBytes = 1000000;
+  bool _busy = false;
+  CompressResult? _compressed;
+  UpscaleResult? _upscaled;
+  double? _upscaleProgress;
 
   bool get _dirty =>
       _ops.isNotEmpty ||
@@ -413,7 +423,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     (_Tool.blur, 'Blur'),
     (_Tool.draw, 'Draw'),
     (_Tool.text, 'Text'),
-    (_Tool.more, 'More'),
+    (_Tool.compress, 'Compress'),
+    (_Tool.upscale, 'Upscale'),
   ];
 
   /// ReFra's editor tabs are words in stadium chips, not an icon rail. With
@@ -536,14 +547,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             _row(Icons.crop_square, 'Trim the edges', active: trimmed, onTap: () => setState(() => _crop = const Rect.fromLTRB(0.1, 0.1, 0.9, 0.9))),
           ],
         );
-      case _Tool.more:
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _row(Icons.compress, 'Compress', onTap: _openTools),
-            _row(Icons.hd_outlined, 'Upscale', onTap: _openTools),
-          ],
-        );
+      case _Tool.compress:
+        return _compressPanel();
+      case _Tool.upscale:
+        return _upscalePanel();
       case _Tool.draw:
         return _drawPanel();
       case _Tool.text:
@@ -763,14 +770,200 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     );
   }
 
-  /// Compress and Upscale live on the older tools page; the editor links to it
-  /// instead of hiding them.
-  void _openTools() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EditorPage(entry: widget.entry, toolsOnly: true),
+  String _sizeLabel(int bytes) => bytes < 1024 * 1024
+      ? '${(bytes / 1024).round()} KB'
+      : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
+  String _targetLabel(int bytes) => switch (bytes) {
+        500000 => 'Small · 500 KB',
+        1000000 => 'Balanced · 1 MB',
+        2000000 => 'High · 2 MB',
+        _ => 'Best · 4 MB',
+      };
+
+  /// A quiet progress line in the editor's own colours, not a Material bar.
+  Widget _progressLine(double? value) {
+    final theme = _t;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: SizedBox(
+          height: 4,
+          child: Stack(
+            children: [
+              Container(color: theme.colorScheme.surfaceContainerHighest),
+              FractionallySizedBox(
+                widthFactor: (value ?? 0).clamp(0.02, 1.0),
+                child: Container(color: theme.colorScheme.primary),
+              ),
+            ],
+          ),
+        ),
       ),
     );
+  }
+
+  /// The result of a tool, in place: what was written, how big it is and where.
+  Widget _resultCard({required String title, required String detail}) {
+    final theme = _t;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_outline, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurface)),
+                const SizedBox(height: 2),
+                Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compressPanel() {
+    final result = _compressed;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final size in const [500000, 1000000, 2000000, 4000000])
+          _row(Icons.crop_free, _targetLabel(size), active: size == _targetBytes, onTap: _busy ? null : () => setState(() => _targetBytes = size)),
+        if (_busy) _progressLine(null),
+        _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto),
+        if (result != null)
+          _resultCard(
+            title: 'Compressed copy saved',
+            detail: '${_sizeLabel(result.bytes)} · ${result.width} × ${result.height} · quality ${result.quality} · Pictures/Aves',
+          ),
+      ],
+    );
+  }
+
+  Widget _upscalePanel() {
+    final theme = _t;
+    final result = _upscaled;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _row(Icons.hd_outlined, 'Upscale', value: '4×', onTap: null),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _upscaleProgress != null
+                  ? 'Upscaling ${(_upscaleProgress! * 100).round()}%'
+                  : 'Needs a downloaded model. It runs on the phone, nothing is uploaded.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ),
+        if (_upscaleProgress != null) _progressLine(_upscaleProgress),
+        _row(Icons.auto_awesome, _busy ? 'Working…' : 'Upscale a copy', onTap: _busy ? null : _upscalePhoto),
+        if (result != null)
+          _resultCard(
+            title: 'Upscaled copy saved',
+            detail: '${result.width} × ${result.height} · ${_sizeLabel(result.bytes)} · ${result.scale}× · Pictures/Aves',
+          ),
+      ],
+    );
+  }
+
+  String get _baseName {
+    final title = widget.entry.bestTitle ?? widget.entry.mimeType;
+    final dot = title.lastIndexOf('.');
+    return dot > 0 ? title.substring(0, dot) : title;
+  }
+
+  Future<void> _compressPhoto() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await EditorChannel.compress(
+        uri: widget.entry.uri,
+        name: _baseName,
+        maxBytes: _targetBytes,
+      );
+      if (mounted) {
+        setState(() => _compressed = result);
+      }
+    } on EditorException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _upscalePhoto() async {
+    final manager = UpscaleModelManager.instance;
+    await manager.refresh();
+    if (!mounted) return;
+    if (!manager.hasUsableModel) {
+      final goToModels = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('A model is needed'),
+          content: const Text('Upscaling runs on a downloaded model. Download one, then come back.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Open models')),
+          ],
+        ),
+      );
+      if (goToModels == true && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UpscaleModelsPage()));
+      }
+      return;
+    }
+    final model = manager.activeModel!;
+    final modelFile = await manager.fileFor(model);
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _upscaleProgress = 0;
+      _error = null;
+    });
+    try {
+      final result = await EditorChannel.upscale(
+        uri: widget.entry.uri,
+        name: _baseName,
+        modelPath: modelFile.path,
+        scale: 4,
+        onProgress: (progress) {
+          if (mounted) setState(() => _upscaleProgress = progress);
+        },
+      );
+      if (mounted) {
+        setState(() => _upscaled = result);
+      }
+    } on EditorException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _upscaleProgress = null;
+        });
+      }
+    }
   }
 
   void _addText() {

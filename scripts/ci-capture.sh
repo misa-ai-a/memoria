@@ -199,22 +199,20 @@ sleep 3
 
 same_as 02-viewer 03-editor
 
-# Compress and Upscale: reachable from the photo editor's More tab, which opens
-# the tools page. Captured here so the two screens are on record.
-TAP 500 $TABY; sleep 2
-adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 150 / 1000)) $((H * TABY / 1000)) 400; sleep 2
+# Compress and Upscale are editor tools now: two more chips at the end of the
+# tab row. The row is pushed all the way along first, then the last two chips
+# sit at known fractions of the width.
+adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 400; sleep 2
+adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 400; sleep 2
 shot 10a-tabs-end
-TAP 900 $TABY; sleep 3
-shot 10b-editor-more
-TAP 500 830; sleep 4
-shot 10c-tools-page
-TAP 500 700; sleep 6
-shot 10d-compress-result
-adb shell input keyevent KEYCODE_BACK; sleep 3
-TAP 500 760; sleep 6
+TAP 630 $TABY; sleep 3
+shot 10b-editor-compress
+TAP 500 819; sleep 10
+shot 10c-compress-result
+TAP 880 $TABY; sleep 3
+shot 10d-editor-upscale
+TAP 500 790; sleep 25
 shot 10e-upscale-result
-adb shell input keyevent KEYCODE_BACK; sleep 3
-adb shell input keyevent KEYCODE_BACK; sleep 3
 
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
 # active, then run it and check that a PNG with new dimensions actually lands in
