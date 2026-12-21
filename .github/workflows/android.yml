@@ -12,6 +12,26 @@ permissions:
   contents: write
 
 jobs:
+  # A compile gate that costs about two minutes instead of a full build. Any
+  # error that would stop the app compiling shows up here first, so a broken
+  # push never reaches the emulator jobs.
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Analyze
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+
   apk:
     runs-on: ubuntu-latest
     steps:
