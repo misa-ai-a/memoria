@@ -23,6 +23,10 @@ for f in /tmp/samples/*.jpg; do
 done
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
+adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES || true
+adb shell pm grant --user 0 "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
+adb shell appops set "$PKG" READ_EXTERNAL_STORAGE allow || true
+adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
 # API 30 uses scoped storage, so the files have to be indexed again after the
 # push or the gallery comes up empty.
 adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true

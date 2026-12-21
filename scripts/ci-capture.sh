@@ -169,6 +169,24 @@ TAP 760 $RULER; sleep 4
 shot 03a-edit-blur-changed
 same_as 03a-edit-blur-scrubber 03a-edit-blur-changed
 
+# Draw: the tab row holds seven tools and scrolls, so the row is pushed along
+# before Draw is tapped. Then a finger stroke across the photo.
+adb shell input swipe $((W * 800 / 1000)) $((H * TABY / 1000)) $((W * 200 / 1000)) $((H * TABY / 1000)) 400; sleep 2
+shot 03a-edit-tabs-scrolled
+TAP 740 $TABY; sleep 3
+shot 03a-edit-draw
+adb shell input swipe $((W * 300 / 1000)) $((H * 330 / 1000)) $((W * 700 / 1000)) $((H * 560 / 1000)) 600; sleep 3
+shot 03a-edit-draw-stroke
+adb shell input swipe $((W * 650 / 1000)) $((H * 600 / 1000)) $((W * 320 / 1000)) $((H * 420 / 1000)) 600; sleep 3
+shot 03a-edit-draw-two-strokes
+# Undo once: the second stroke goes away and redo lights up.
+TAP 210 70; sleep 2
+shot 03a-edit-draw-undone
+
+# Text: the next chip along.
+TAP 900 $TABY; sleep 3
+shot 03a-edit-text
+
 # The tab row must clear the gesture pill too, not only the three-button bar.
 adb shell input tap $((W * 918 / 1000)) $((H * LABEL / 1000)); sleep 2
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 \
