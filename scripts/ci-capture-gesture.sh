@@ -45,7 +45,29 @@ TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
 # Terms screen: the agree toggle, then Continue. Measured on this emulator,
 # where the toggle sits lower than it does on the API 28 image.
 TAP 915 846; sleep 1
-TAP 500 925; sleep 25
+TAP 500 925; sleep 6
+
+# The storage permission dialog only appears on this API level, and an
+# unanswered dialog is why the gallery came up empty.
+tap_needle() {
+  local needle="$1"
+  adb shell uiautomator dump /sdcard/perm.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/perm.xml > /tmp/perm.xml 2>/dev/null || true
+  local b
+  b=$(tr '>' '\n' < /tmp/perm.xml | grep -iE "text=\"($needle)\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+  [ -z "$b" ] && return 1
+  local n x1 y1 x2 y2
+  n=$(echo "$b" | grep -o '[0-9]*')
+  x1=$(echo "$n" | sed -n 1p); y1=$(echo "$n" | sed -n 2p)
+  x2=$(echo "$n" | sed -n 3p); y2=$(echo "$n" | sed -n 4p)
+  echo "tapping $needle"
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+for i in 1 2 3; do
+  tap_needle "Allow" || tap_needle "While using the app" || break
+  sleep 2
+done
+sleep 12
 shot 03c-gesture-home
 
 # First tile is the video; the second is a photo. Open it, then Edit from the

@@ -575,29 +575,41 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             ],
           ),
           const SizedBox(height: 6),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragUpdate: (details) {
-              // Half a screen width of drag covers half the range, whatever the
-              // range is, so a coarse control like blur moves as readily as a
-              // fine one like brightness.
-              final span = (max - min);
-              final delta = details.delta.dx / 220 * span * 0.5;
-              onChanged((value + delta).clamp(min, max));
-            },
-            child: SizedBox(
-              height: 44,
-              width: double.infinity,
-              child: CustomPaint(
-                painter: _RulerPainter(
-                  value: value,
-                  min: min,
-                  max: max,
-                  tickColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
-                  markColor: theme.colorScheme.primary,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // A tap anywhere on the ruler jumps to that spot; a drag nudges
+                // it. Both are needed: the ruler is wide and a finger that lands
+                // without moving should still do something.
+                onTapDown: (details) {
+                  final fraction = (details.localPosition.dx / width).clamp(0.0, 1.0);
+                  onChanged((min + fraction * (max - min)).clamp(min, max));
+                },
+                onHorizontalDragUpdate: (details) {
+                  // Half a screen width of drag covers half the range, whatever
+                  // the range is, so a coarse control like blur moves as readily
+                  // as a fine one like brightness.
+                  final span = (max - min);
+                  final delta = details.delta.dx / 220 * span * 0.5;
+                  onChanged((value + delta).clamp(min, max));
+                },
+                child: SizedBox(
+                  height: 44,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _RulerPainter(
+                      value: value,
+                      min: min,
+                      max: max,
+                      tickColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+                      markColor: theme.colorScheme.primary,
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),

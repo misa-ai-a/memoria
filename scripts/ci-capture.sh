@@ -130,7 +130,7 @@ shot 03a-edit-light
 same_as 03-editor 03a-edit-light
 TAP 500 $ROW1; sleep 3
 shot 03a-edit-light-scrubber
-adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 780 / 1000)) $((H * RULER / 1000)) 500; sleep 3
+TAP 760 $RULER; sleep 3
 shot 03a-edit-light-changed
 same_as 03a-edit-light-scrubber 03a-edit-light-changed
 TAP 906 $LABEL; sleep 2
@@ -165,7 +165,7 @@ TAP 883 $TABY; sleep 3
 shot 03a-edit-blur
 TAP 500 807; sleep 3
 shot 03a-edit-blur-scrubber
-adb shell input swipe $((W * 300 / 1000)) $((H * RULER / 1000)) $((W * 750 / 1000)) $((H * RULER / 1000)) 500; sleep 3
+TAP 760 $RULER; sleep 4
 shot 03a-edit-blur-changed
 same_as 03a-edit-blur-scrubber 03a-edit-blur-changed
 
