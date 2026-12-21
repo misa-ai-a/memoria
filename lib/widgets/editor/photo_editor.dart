@@ -1116,10 +1116,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
+        // min, not max: the panel takes the height its controls need and no
+        // more, so a short tool never leaves a band of air under it.
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (_detail == null) _subTabRow(),
-          Expanded(
+          Flexible(
             child: SingleChildScrollView(
+              shrinkWrap: true,
               padding: const EdgeInsets.only(bottom: 8),
               child: _detail != null
                   ? _detailContent()
