@@ -348,12 +348,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         );
       case _Tool.rotate:
         return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _iconPill(Icons.rotate_left, 'Left', () => setState(() => _rotate = (_rotate + 270) % 360)),
-            _iconPill(Icons.rotate_right, 'Right', () => setState(() => _rotate = (_rotate + 90) % 360)),
-            _iconPill(Icons.flip, 'Mirror', () => setState(() => _flipH = !_flipH), active: _flipH),
-            _iconPill(Icons.flip_camera_android, 'Upside', () => setState(() => _flipV = !_flipV), active: _flipV),
+            _tile(Icons.rotate_left, 'Left', () => setState(() => _rotate = (_rotate + 270) % 360)),
+            const SizedBox(width: RefraSpacing.small),
+            _tile(Icons.rotate_right, 'Right', () => setState(() => _rotate = (_rotate + 90) % 360)),
+            const SizedBox(width: RefraSpacing.small),
+            _tile(Icons.flip, 'Mirror', () => setState(() => _flipH = !_flipH), active: _flipH),
+            const SizedBox(width: RefraSpacing.small),
+            _tile(Icons.flip_camera_android, 'Upside', () => setState(() => _flipV = !_flipV), active: _flipV),
           ],
         );
       case _Tool.adjust:
@@ -398,24 +400,28 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     );
   }
 
-  Widget _iconPill(IconData icon, String label, VoidCallback onTap, {bool active = false}) {
+  /// ReFra's action tile: a soft rounded block with the icon above a
+  /// sentence-case label, both centred.
+  Widget _tile(IconData icon, String label, VoidCallback onTap, {bool active = false}) {
     final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: active ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: active ? theme.colorScheme.onPrimary : null),
-            const SizedBox(width: 6),
-            Text(label, style: theme.textTheme.labelMedium?.copyWith(color: active ? theme.colorScheme.onPrimary : null)),
-          ],
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: active ? theme.colorScheme.secondaryContainer : theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 22, color: active ? theme.colorScheme.onSecondaryContainer : theme.colorScheme.onSurfaceVariant),
+              const SizedBox(height: 6),
+              Text(label, style: theme.textTheme.labelMedium, textAlign: TextAlign.center),
+            ],
+          ),
         ),
       ),
     );
@@ -467,8 +473,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       margin: const EdgeInsets.fromLTRB(24, 8, 24, 12),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
+        color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(28),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -478,14 +484,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               onTap: () => setState(() => _tool = _tool == tool ? _Tool.none : tool),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 decoration: BoxDecoration(
-                  color: _tool == tool ? theme.colorScheme.primary : Colors.transparent,
-                  shape: BoxShape.circle,
+                  color: _tool == tool ? theme.colorScheme.secondaryContainer : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
                 ),
                 child: Icon(
                   icon,
-                  color: _tool == tool ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
+                  color: _tool == tool ? theme.colorScheme.onSecondaryContainer : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
