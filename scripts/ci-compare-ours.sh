@@ -146,18 +146,23 @@ shot 14-editor
 same_as 13-photo-viewer 14-editor
 dump editor
 
-TABY=894
-TAP 113 $TABY; sleep 3; shot 15-editor-light
+# The tool row is icon over label now: Auto first, then Light, Filters, Crop,
+# Rotate, Blur, with Draw and Text off the right edge until the row scrolls.
+TABY=880
+TAP 259 $TABY; sleep 3; shot 15-editor-light
+# Opening the Light row is what proves the scrubber card.
 TAP 500 606; sleep 3; shot 16-editor-light-open
-TAP 303 $TABY; sleep 3; shot 17-editor-filters
-TAP 494 $TABY; sleep 3; shot 18-editor-crop
-TAP 694 $TABY; sleep 3; shot 19-editor-rotate
-TAP 883 $TABY; sleep 3; shot 20-editor-blur
+# A tap on the tick strip moves the value, which is what the applied chip reads.
+TAP 640 720; sleep 3; shot 16b-editor-scrubber-changed
+TAP 423 $TABY; sleep 3; shot 17-editor-filters
+TAP 592 $TABY; sleep 3; shot 18-editor-crop
+TAP 754 $TABY; sleep 3; shot 19-editor-rotate
+TAP 927 $TABY; sleep 3; shot 20-editor-blur
 
 # The tab row scrolls: push it along before the last four chips.
 adb shell input swipe $((W * 800 / 1000)) $((H * TABY / 1000)) $((W * 200 / 1000)) $((H * TABY / 1000)) 400; sleep 2
 shot 21-editor-tabs-scrolled
-TAP 740 $TABY; sleep 3; shot 22-editor-draw
+TAP 600 $TABY; sleep 3; shot 22-editor-draw
 adb shell input swipe $((W * 300 / 1000)) $((H * 330 / 1000)) $((W * 700 / 1000)) $((H * 560 / 1000)) 600; sleep 3
 shot 23-editor-draw-stroke
 TAP 900 $TABY; sleep 3; shot 24-editor-text
