@@ -7,6 +7,8 @@
 // Tools: Crop, Rotate & flip, Adjust (light, contrast, colour, warmth),
 // Filters (presets over the same values) and Blur. Draw and text come next.
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -268,7 +270,16 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                       alignment: Alignment.center,
                       widthFactor: (_crop.right - _crop.left).clamp(0.05, 1.0),
                       heightFactor: (_crop.bottom - _crop.top).clamp(0.05, 1.0),
-                      child: FittedBox(fit: BoxFit.contain, child: image),
+                      // What the native pass will write, shown while editing:
+                      // the same colour maths as the filter thumbnails, and a
+                      // blur at the same strength.
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: _blur * 0.5, sigmaY: _blur * 0.5, tileMode: TileMode.decal),
+                        child: ColorFiltered(
+                          colorFilter: ColorFilter.matrix(_presetMatrix(_FilterPreset('live', _brightness, _contrast, _saturation, _warmth))),
+                          child: FittedBox(fit: BoxFit.contain, child: image),
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -73,7 +73,8 @@ shot 03c-gesture-home
 # First tile is the video; the second is a photo. Open it, then Edit from the
 # overflow menu, the same route the API 28 capture uses.
 TAP 379 262; sleep 6
-TAP 923 868; sleep 3
+# On this layout the overflow sits at the bottom right of the action pill.
+TAP 913 897; sleep 3
 adb shell uiautomator dump /sdcard/ui-menu.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui-menu.xml > /tmp/ui-menu.xml 2>/dev/null || true
 BOUNDS=$(tr '>' '\n' < /tmp/ui-menu.xml | grep -i 'text="edit"' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
