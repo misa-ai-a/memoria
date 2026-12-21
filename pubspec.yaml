@@ -186,6 +186,9 @@ flutter:
     - assets/
     - assets/flags/
     - assets/map_samples/
+    # The upscaling model ships inside the app: upscaling works on a fresh
+    # install with no network at all.
+    - assets/models/realesrgan_x4_anime.onnx
   generate: true
   uses-material-design: true
 

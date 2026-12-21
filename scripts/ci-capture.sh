@@ -217,17 +217,8 @@ shot 10e-upscale-result
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
 # active, then run it and check that a PNG with new dimensions actually lands in
 # the gallery. The point is the file, not the progress row.
-curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
-echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
-adb push /tmp/realesrgan.ort /data/local/tmp/realesrgan.ort > /dev/null
-printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale-record.json
-adb push /tmp/upscale-record.json /data/local/tmp/upscale-record.json > /dev/null
-# The manager reads getApplicationSupportDirectory()/models, which is files/models
-# on Android - not files/upscale_models, where earlier runs put it.
-adb shell "run-as $PKG mkdir -p files/models"
-adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/models/realesrgan_x4_anime.onnx"
-adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/models/upscale_models.json"
-adb shell "run-as $PKG ls -l files/models" || true
+# The model now ships inside the APK, so the cold-install upscale below proves
+# the bundled path: nothing is pushed, nothing is downloaded, no network is used.
 adb logcat -c
 # The editor is a Flutter surface with no text nodes in the accessibility dump, so the
 # row cannot be found by label: tap the Upscale row by its measured position instead

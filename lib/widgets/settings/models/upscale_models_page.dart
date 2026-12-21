@@ -2,7 +2,7 @@
 //
 // Settings > Upscaling models.
 //
-// No model ships in the APK. This page lists what can be downloaded, shows the
+// The upscaling model ships in the APK. This page lists what the app carries
 // size before a download, and lets the user download, delete and choose the
 // active model. With no model installed the upscale action sends the user here.
 
@@ -95,6 +95,17 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     final summary = StringBuffer(_formatSize(model.byteSize));
     if (model.declaredRamFloorGb > 0) {
       summary.write(' · ${model.declaredRamFloorGb} GB RAM');
+    }
+
+    // A bundled model is part of the app: nothing to download, nothing to
+    // delete, and it is the one upscaling uses.
+    if (model.bundled) {
+      return RefraRow(
+        icon: Icons.auto_awesome_outlined,
+        title: model.title,
+        summary: '$summary · included with the app',
+        trailing: Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary),
+      );
     }
 
     Widget trailing;

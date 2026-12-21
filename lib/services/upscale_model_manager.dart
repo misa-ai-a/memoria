@@ -2,18 +2,19 @@
 //
 // Model manager for on-device upscaling.
 //
-// No model ships inside the APK. The catalogue below is what the app offers; the
-// user downloads, deletes and chooses the active model from settings.
+// The model ships inside the APK as an asset. On first use it is copied out of
+// the bundle into the app's support directory, where the native side reads it;
+// nothing is downloaded and upscaling works on a fresh install with no network.
 //
-// Upscaling is AI only: with no model installed, the upscale action tells the
-// user a model is needed and sends them to the model section in settings. There
-// is no silent non-AI fallback that would pretend to upscale.
+// Upscaling is AI only. There is no silent non-AI fallback that would pretend
+// to upscale.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -40,6 +41,12 @@ class UpscaleModel {
   /// Short licence label for tight rows.
   final String licenceShort;
 
+  /// True when the model ships inside the APK instead of being downloaded.
+  final bool bundled;
+
+  /// Where the asset lives inside the bundle, for a bundled model.
+  final String? assetPath;
+
   const UpscaleModel({
     required this.id,
     required this.title,
@@ -50,6 +57,8 @@ class UpscaleModel {
     required this.declaredRamFloorGb,
     required this.licence,
     required this.licenceShort,
+    this.bundled = false,
+    this.assetPath,
   });
 }
 
@@ -66,6 +75,8 @@ final List<UpscaleModel> upscaleCatalogue = [
     declaredRamFloorGb: 3,
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang; 4-block conversion)',
     licenceShort: 'BSD-3-Clause',
+    bundled: true,
+    assetPath: 'assets/models/realesrgan_x4_anime.onnx',
   ),
 ];
 
@@ -122,8 +133,14 @@ class UpscaleModelManager {
     return null;
   }
 
-  /// True when upscaling can run: a model is chosen and installed.
-  bool get hasUsableModel => activeModel != null && (_state[_activeId]?.installed ?? false);
+  /// True when upscaling can run: a model is chosen and installed. A bundled
+  /// model counts as installed as soon as it has been copied out of the bundle.
+  bool get hasUsableModel {
+    final model = activeModel;
+    if (model == null) return false;
+    if (model.bundled) return _state[model.id]?.status != UpscaleModelStatus.failed;
+    return _state[_activeId]?.installed ?? false;
+  }
 
   Future<Directory> _modelDir() async {
     final base = await getApplicationSupportDirectory();
@@ -150,6 +167,22 @@ class UpscaleModelManager {
   Future<void> refresh() async {
     for (final model in upscaleCatalogue) {
       final file = await fileFor(model);
+      if (model.bundled) {
+        // Straight out of the bundle, no network. Copying 5 MB once on first
+        // use is cheaper than reading it out of the asset bundle on every run.
+        if (!await file.exists() || await file.length() != model.byteSize) {
+          try {
+            final bytes = await rootBundle.load(model.assetPath!);
+            await file.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes), flush: true);
+          } catch (_) {
+            _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.failed, error: 'bundled model missing'));
+            continue;
+          }
+        }
+        _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.installed));
+        _activeId ??= model.id;
+        continue;
+      }
       if (!await file.exists()) {
         _emit(model.id, UpscaleModelState(model.id, UpscaleModelStatus.notDownloaded));
         continue;

@@ -1,3 +1,44 @@
+  Future<void> _upscalePhoto() async {
+    final manager = UpscaleModelManager.instance;
+    await manager.refresh();
+    if (!mounted) return;
+    final model = manager.activeModel;
+    if (model == null || !manager.hasUsableModel) {
+      setState(() => _error = 'The upscaling model is missing from this build.');
+      return;
+    }
+    final modelFile = await manager.fileFor(model);
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _upscaleProgress = 0;
+      _error = null;
+    });
+    try {
+      final result = await EditorChannel.upscale(
+        uri: widget.entry.uri,
+        name: _baseName,
+        modelPath: modelFile.path,
+        scale: 4,
+        onProgress: (progress) {
+          if (mounted) setState(() => _upscaleProgress = progress);
+        },
+      );
+      if (mounted) {
+        setState(() => _upscaled = result);
+      }
+    } on EditorException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _upscaleProgress = null;
+        });
+      }
+    }
+  }
+
 // Part of the Aves-based gallery fork.
 //
 // The photo editor. Full-frame preview, a tool rail at the bottom, and one
@@ -20,7 +61,6 @@ import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/services/photo_editor_channel.dart';
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
-import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 
 enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text, compress, upscale }
 
@@ -1003,7 +1043,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              'Runs on this phone with a downloaded model. Nothing is uploaded.',
+              'Runs on this phone. Nothing is uploaded.',
               style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
             ),
           ),
