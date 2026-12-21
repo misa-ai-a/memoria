@@ -547,7 +547,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   Widget _scrubber({required String label, required double value, required double min, required double max, required ValueChanged<double> onChanged, String Function(double)? display}) {
     final theme = _t;
     final shown = display?.call(value) ?? _pct(value);
-    const double step = 0.02;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
       child: Column(
@@ -579,8 +578,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onHorizontalDragUpdate: (details) {
+              // Half a screen width of drag covers half the range, whatever the
+              // range is, so a coarse control like blur moves as readily as a
+              // fine one like brightness.
               final span = (max - min);
-              final delta = details.delta.dx / 180 * span * step * 4;
+              final delta = details.delta.dx / 220 * span * 0.5;
               onChanged((value + delta).clamp(min, max));
             },
             child: SizedBox(

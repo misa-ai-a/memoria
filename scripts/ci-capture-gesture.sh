@@ -23,6 +23,11 @@ for f in /tmp/samples/*.jpg; do
 done
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
+# API 30 uses scoped storage, so the files have to be indexed again after the
+# push or the gallery comes up empty.
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true
+sleep 5
+adb shell am force-stop "$PKG" || true
 
 # Gesture navigation on: the pill, not the three buttons.
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
