@@ -224,12 +224,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             ),
           ),
           const Spacer(),
-          if (_dirty)
-            Container(
+          Container(
               height: 44,
               margin: const EdgeInsets.only(right: 8),
               child: TextButton(
-                onPressed: _saving ? null : _reset,
+                onPressed: (_dirty && !_saving) ? _reset : null,
                 style: TextButton.styleFrom(
                   shape: const StadiumBorder(),
                   side: BorderSide(color: theme.colorScheme.outlineVariant),
@@ -454,9 +453,20 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   /// The tool row: icon over label, the selected tool sitting on a soft
   /// rounded chip, the way ReFra's row reads at a glance.
   Widget _tabBar() {
+    final theme = _t;
     return SizedBox(
       height: 74,
-      child: ListView.builder(
+      child: ShaderMask(
+        // The row continues past the edge; a fade says so without squeezing a
+        // seventh tool into a width that would make all of them cramped.
+        shaderCallback: (rect) => LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Colors.white, Colors.white, Colors.white.withValues(alpha: 0)],
+          stops: const [0.0, 0.88, 1.0],
+        ).createShader(rect),
+        blendMode: BlendMode.dstIn,
+        child: ListView.builder(
         controller: _toolScroll,
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
@@ -464,8 +474,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         itemCount: _tabs.length,
         itemBuilder: (context, index) {
           final (tool, label, icon) = _tabs[index];
-          return _toolButton(tool, label, icon, index);
-        },
+            return _toolButton(tool, label, icon, index);
+          },
+        ),
       ),
     );
   }
@@ -664,7 +675,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               ),
             ),
             if (value != null)
-              Text(value, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              Text(
+                value,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             if (active)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
@@ -694,12 +711,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
           mainAxisSize: MainAxisSize.min,
           children: _subTab == 'basics'
               ? [
-                  _row(Icons.wb_sunny_outlined, 'Light', onTap: () => setState(() => _detail = 'light')),
-                  _row(Icons.contrast, 'Contrast', onTap: () => setState(() => _detail = 'contrast')),
+                  _row(Icons.wb_sunny_outlined, 'Light', value: _pct(_brightness), onTap: () => setState(() => _detail = 'light')),
+                  _row(Icons.contrast, 'Contrast', value: _pct(_contrast), onTap: () => setState(() => _detail = 'contrast')),
                 ]
               : [
-                  _row(Icons.palette_outlined, 'Colour', onTap: () => setState(() => _detail = 'colour')),
-                  _row(Icons.thermostat_outlined, 'Warmth', onTap: () => setState(() => _detail = 'warmth')),
+                  _row(Icons.palette_outlined, 'Colour', value: _pct(_saturation), onTap: () => setState(() => _detail = 'colour')),
+                  _row(Icons.thermostat_outlined, 'Warmth', value: _pct(_warmth), onTap: () => setState(() => _detail = 'warmth')),
                 ],
         );
       case _Tool.blur:
@@ -1294,7 +1311,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(20),
                           child: ColoredBox(
-                            color: theme.colorScheme.surfaceContainerLow,
+                            color: theme.colorScheme.surfaceContainerHigh,
                             child: _preview(),
                           ),
                         ),
