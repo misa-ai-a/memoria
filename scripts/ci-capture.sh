@@ -61,6 +61,14 @@ W=$(echo "$SIZE_STR" | cut -dx -f1)
 H=$(echo "$SIZE_STR" | cut -dx -f2)
 echo "device size: ${W}x${H}"
 
+# The editor lays itself out in dp, so taps are computed in dp and converted.
+DENS=$(adb shell wm density | tr -d '\r' | awk '{print $NF}')
+HDP=$(awk "BEGIN{printf \"%d\", $H*160/$DENS}")
+SCALE=$(awk "BEGIN{print $H/$HDP}")
+echo "density: $DENS, dp height: $HDP"
+Y() { awk "BEGIN{printf \"%d\", $H - $1*$SCALE}"; }
+X() { awk "BEGIN{printf \"%d\", $W * $1 / 100}"; }
+
 # First-run terms screen: accept, continue.
 adb shell input tap $((W * 899 / 1000)) $((H * 829 / 1000))
 sleep 1
@@ -102,17 +110,53 @@ grep -o 'text="[^"]*"' /tmp/ui-menu.xml 2>/dev/null | sort -u | head -20 || echo
 tap_by_needle "edit" 1 || true
 sleep 8
 shot 03-editor
-# The photo editor's tool rail. Each tool opens a panel that pushes the rail
-# up, so every tool is opened, photographed, then closed again before the next.
-for spec in "105:crop" "295:rotate" "495:adjust" "695:filters" "895:blur"; do
-  X=${spec%%:*}
-  NAME=${spec##*:}
-  adb shell input tap $((W * X / 1000)) $((H * 865 / 1000))
-  sleep 3
-  shot "03a-edit-$NAME"
-  adb shell input tap $((W * X / 1000)) $((H * 865 / 1000))
-  sleep 2
-done
+# The photo editor, built on ReFra's own editor structure: a black stage, a top
+# bar (close, undo, redo, Save copy), a row of word tabs along the bottom, and
+# a list of tool rows above them. Tabs sit at H-20dp; the first tool row at
+# H-66dp. Each tool is opened, photographed, and its value actually changed so
+# the picture and the Save pill prove the edit ran.
+TABY=$(Y 20)
+ROW1=$(Y 66)
+ROW2=$(Y 118)
+FILT=$(Y 108)
+DONE_X=$(X 90)
+SCRUB_Y=$(Y 30)
+
+# Light: open the tab, then open Light's scrubber and drag it.
+adb shell input tap $(X 10) $TABY; sleep 3
+shot 03a-edit-light
+adb shell input tap $(X 50) $ROW1; sleep 3
+shot 03a-edit-light-scrubber
+adb shell input swipe $(X 30) $SCRUB_Y $(X 75) $SCRUB_Y 500; sleep 3
+shot 03a-edit-light-changed
+adb shell input tap $DONE_X $(Y 76); sleep 2
+shot 03a-edit-light-applied
+
+# Filters: the photo itself under each filter, the chosen one ringed.
+adb shell input tap $(X 30) $TABY; sleep 3
+shot 03a-edit-filters
+adb shell input tap $(X 37) $FILT; sleep 4
+shot 03a-edit-filter-applied
+
+# Crop: handles on the photo plus its two rows.
+adb shell input tap $(X 50) $TABY; sleep 3
+shot 03a-edit-crop
+adb shell input tap $(X 50) $(Y 86); sleep 3
+shot 03a-edit-crop-trimmed
+
+# Rotate: rotate right is the second row.
+adb shell input tap $(X 70) $TABY; sleep 3
+shot 03a-edit-rotate
+adb shell input tap $(X 50) $ROW2; sleep 3
+shot 03a-edit-rotate-turned
+
+# Blur: row opens the ruler.
+adb shell input tap $(X 90) $TABY; sleep 3
+shot 03a-edit-blur
+adb shell input tap $(X 50) $ROW1; sleep 3
+adb shell input swipe $(X 30) $SCRUB_Y $(X 70) $SCRUB_Y 500; sleep 3
+shot 03a-edit-blur-changed
+
 same_as 02-viewer 03-editor
 
 # AI upscale proof: place the catalogue model where the app looks for it, mark it

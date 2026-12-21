@@ -317,7 +317,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   }
 
   static const List<(_Tool, String)> _tabs = [
-    (_Tool.adjust, 'Lighting'),
+    (_Tool.adjust, 'Light'),
     (_Tool.filter, 'Filters'),
     (_Tool.crop, 'Crop'),
     (_Tool.rotate, 'Rotate'),
@@ -327,28 +327,30 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   /// ReFra's editor tabs are words in stadium chips, not an icon rail.
   Widget _tabBar() {
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       child: Row(
         children: [
           for (final (tool, label) in _tabs)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
+            Expanded(
               child: GestureDetector(
                 onTap: () => setState(() {
                   _detail = null;
                   _tool = _tool == tool ? _Tool.none : tool;
                 }),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: _tool == tool ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     label,
-                    style: theme.textTheme.bodyLarge?.copyWith(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       color: _tool == tool ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -446,37 +448,78 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         );
       case _Tool.filter:
         return SizedBox(
-          height: 52,
+          height: 108,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             itemCount: _presets.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final theme = Theme.of(context);
-              final selected = index == _preset;
-              return Center(
-                child: GestureDetector(
-                  onTap: () => _applyPreset(index),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: selected ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      _presets[index].name,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+            itemBuilder: (context, index) => _filterThumb(index),
           ),
         );
     }
+  }
+
+  /// ReFra shows each filter as the photo itself with that filter on it, and
+  /// marks the chosen one with a thick ring.
+  Widget _filterThumb(int index) {
+    final theme = Theme.of(context);
+    final selected = index == _preset;
+    final entry = widget.entry;
+    return GestureDetector(
+      onTap: () => _applyPreset(index),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? theme.colorScheme.primary : Colors.transparent,
+                width: 3,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(_presetMatrix(_presets[index])),
+                child: Image(
+                  image: entry.getRegion(region: entry.fullImageRegion),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _presets[index].name,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: selected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The same four controls the native pass applies, as a colour matrix, so a
+  /// thumbnail previews the filter it will actually save.
+  List<double> _presetMatrix(_FilterPreset preset) {
+    final contrast = 1 + preset.contrast;
+    final sat = 1 + preset.saturation;
+    const lumR = 0.2126, lumG = 0.7152, lumB = 0.0722;
+    final sr = (1 - sat) * lumR, sg = (1 - sat) * lumG, sb = (1 - sat) * lumB;
+    final warm = preset.warmth * 30;
+    final shift = 128 * (1 - contrast) + preset.brightness * 120;
+    return <double>[
+      contrast * (sr + sat), contrast * sg, contrast * sb, 0, shift + warm,
+      contrast * sr, contrast * (sg + sat), contrast * sb, 0, shift,
+      contrast * sr, contrast * sg, contrast * (sb + sat), 0, shift - warm,
+      0, 0, 0, 1, 0,
+    ];
   }
 
   /// ReFra's value control is a ruler you drag, not a Material slider: the
