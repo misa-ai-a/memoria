@@ -102,6 +102,22 @@ grep -o 'text="[^"]*"' /tmp/ui-menu.xml 2>/dev/null | sort -u | head -20 || echo
 tap_by_needle "edit" 1 || true
 sleep 8
 shot 03-editor
+# The photo editor's tool rail: crop, rotate, adjust, filters, blur.
+adb shell input tap $((W * 105 / 1000)) $((H * 930 / 1000))
+sleep 2
+shot 03a-edit-crop
+adb shell input tap $((W * 300 / 1000)) $((H * 930 / 1000))
+sleep 2
+shot 03b-edit-rotate
+adb shell input tap $((W * 500 / 1000)) $((H * 930 / 1000))
+sleep 2
+shot 03c-edit-adjust
+adb shell input tap $((W * 700 / 1000)) $((H * 930 / 1000))
+sleep 2
+shot 03d-edit-filters
+adb shell input tap $((W * 900 / 1000)) $((H * 930 / 1000))
+sleep 2
+shot 03e-edit-blur
 same_as 02-viewer 03-editor
 
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
