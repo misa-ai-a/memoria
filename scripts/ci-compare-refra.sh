@@ -97,6 +97,7 @@ for i in 1 2 3 4 5 6 7 8; do
   if tap_bottom_text "Continue"; then sleep 7; continue; fi
   if tap_text "While using the app" 1; then sleep 5; continue; fi
   if tap_text "Allow" 1; then sleep 5; continue; fi
+  if tap_bottom_text "Start browsing"; then sleep 10; continue; fi
   if tap_bottom_text "Skip"; then sleep 5; continue; fi
   echo "no wizard control on step $i"
   break

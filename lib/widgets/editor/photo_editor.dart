@@ -1071,9 +1071,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     final theme = _t;
     if (_tool == _Tool.none) return const SizedBox.shrink();
     return Container(
-      // Sized to the tallest common content, not padded out: a short list under
-      // a tall panel is what reads as unfinished.
-      height: 196,
+      // The panel shrinks to the controls it holds and stops at a ceiling: a
+      // two-row tool gets a short panel rather than a tall one with air in it,
+      // and a tool with more controls than the ceiling scrolls inside the panel.
+      // Either way the tool row below it stays where it is.
+      constraints: const BoxConstraints(maxHeight: 220),
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHigh,
