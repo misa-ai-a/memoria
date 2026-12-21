@@ -117,12 +117,12 @@ shot 03-editor
 # tabs and swallowed a dp-based tap once already.
 TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
 TABY=894
-ROW1=830
-ROW2=758
-CROP2=769
-THUMB=783
+ROW1=606
+ROW2=681
+CROP2=792
+THUMB=728
 LABEL=828
-RULER=892
+RULER=903
 
 # Light: open the tab, then open Light's value and drag the ruler.
 TAP 113 $TABY; sleep 3

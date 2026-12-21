@@ -560,7 +560,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             behavior: HitTestBehavior.opaque,
             onHorizontalDragUpdate: (details) {
               final span = (max - min);
-              final delta = details.delta.dx / 180 * span * step * 10;
+              final delta = details.delta.dx / 180 * span * step * 4;
               onChanged((value + delta).clamp(min, max));
             },
             child: SizedBox(
@@ -608,7 +608,15 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final base = Theme.of(context);
+    // ReFra's editor is dark whatever the app theme is; light-theme labels on a
+    // black stage are unreadable, so the editor carries its own dark scheme.
+    final theme = base.copyWith(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: base.colorScheme.primary,
+        brightness: Brightness.dark,
+      ),
+    );
     // Pushed on the root navigator, which carries no localizations of its own.
     return Localizations(
       locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
@@ -616,7 +624,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         ...AppLocalizations.localizationsDelegates,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      child: Scaffold(
+      child: Theme(
+        data: theme,
+        child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
           child: Column(
@@ -657,6 +667,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
               ],
             ],
           ),
+        ),
         ),
       ),
     );
