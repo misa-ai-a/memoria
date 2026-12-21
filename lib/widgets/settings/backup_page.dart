@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:aves/l10ngen/app_localizations.dart';
+import 'package:aves/services/backup_runner.dart';
 import 'package:aves/services/backup_service.dart';
 import 'package:aves/view/refra/refra_theme.dart';
 
@@ -31,6 +32,8 @@ class _BackupPageState extends State<BackupPage> {
   bool _enabled = false;
   bool _wifiOnly = true;
   bool _showReplace = false;
+  bool _backupRunning = false;
+  String? _backupSummary;
 
   @override
   void initState() {
@@ -178,6 +181,31 @@ class _BackupPageState extends State<BackupPage> {
     );
   }
 
+  Future<void> _backUpNow() async {
+    setState(() {
+      _backupRunning = true;
+      _backupSummary = null;
+    });
+    try {
+      final result = await BackupRunner.instance.runOnce(byteBudget: 40 * 1024 * 1024);
+      if (mounted) {
+        setState(() => _backupSummary = result.summary);
+      }
+    } on BackupException catch (e) {
+      if (mounted) {
+        setState(() => _backupSummary = e.plainReason);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _backupSummary = 'The backup stopped. Nothing was marked as done.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _backupRunning = false);
+      }
+    }
+  }
+
   Widget _buildConnected() {
     return RefraSection(
       title: 'BACKUP',
@@ -195,6 +223,15 @@ class _BackupPageState extends State<BackupPage> {
               }
             },
           ),
+        ),
+        RefraRow(
+          icon: Icons.backup_outlined,
+          title: 'Back up now',
+          summary: _backupSummary ?? 'Uploads anything new, then stops. Photos already up are skipped.',
+          trailing: _backupRunning
+              ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3))
+              : null,
+          onTap: _backupRunning ? null : _backUpNow,
         ),
         RefraRow(
           icon: Icons.wifi_outlined,
