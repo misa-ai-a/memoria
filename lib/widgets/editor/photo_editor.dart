@@ -63,6 +63,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   int _preset = 0;
   String? _detail;
 
+  /// The editor's own dark theme. Helpers read this, not Theme.of(context),
+  /// because that context is above the wrapper and would hand back the app's
+  /// light scheme.
+  ThemeData? _editorTheme;
+
+  ThemeData get _t => _editorTheme ?? Theme.of(context);
+
   bool _saving = false;
   String? _error;
   PhotoEditResult? _last;
@@ -157,7 +164,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   // The structure is theirs; the code here is ours.
 
   Widget _topBar() {
-    final theme = Theme.of(context);
+    final theme = _t;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
@@ -326,7 +333,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
 
   /// ReFra's editor tabs are words in stadium chips, not an icon rail.
   Widget _tabBar() {
-    final theme = Theme.of(context);
+    final theme = _t;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
       child: Row(
@@ -364,7 +371,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
 
   /// One row of the tool list: icon, name, and the current value on the right.
   Widget _row(IconData icon, String label, {String? value, bool active = false, VoidCallback? onTap}) {
-    final theme = Theme.of(context);
+    final theme = _t;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -438,7 +445,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Drag a corner handle. Save keeps only the frame.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -463,7 +470,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   /// ReFra shows each filter as the photo itself with that filter on it, and
   /// marks the chosen one with a thick ring.
   Widget _filterThumb(int index) {
-    final theme = Theme.of(context);
+    final theme = _t;
     final selected = index == _preset;
     final entry = widget.entry;
     return GestureDetector(
@@ -525,7 +532,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   /// ReFra's value control is a ruler you drag, not a Material slider: the
   /// value sits above a strip of ticks with a marker in the middle.
   Widget _scrubber({required String label, required double value, required double min, required double max, required ValueChanged<double> onChanged, String Function(double)? display}) {
-    final theme = Theme.of(context);
+    final theme = _t;
     final shown = display?.call(value) ?? _pct(value);
     const double step = 0.02;
     return Padding(
@@ -617,6 +624,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         brightness: Brightness.dark,
       ),
     );
+    _editorTheme = theme;
     // Pushed on the root navigator, which carries no localizations of its own.
     return Localizations(
       locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),

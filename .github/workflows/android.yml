@@ -187,6 +187,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci-capture.sh
 
+      # The user's phone can run either navigation mode, and the editor's tab
+      # row has to clear the gesture pill as well as the three-button bar. The
+      # API 28 emulator has no gesture navigation, so this one boots API 30.
+      - name: Boot gesture-navigation emulator and capture the editor
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/ci-capture-gesture.sh
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
