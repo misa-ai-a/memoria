@@ -47,6 +47,20 @@ class PhotoEditHandler(private val context: Context, messenger: BinaryMessenger)
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "apply" -> ioScope.launch { safeSuspend(call, result, ::apply) }
+            "writeOverlay" -> {
+                try {
+                    val bytes = call.argument<ByteArray>("png")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("overlay-args", "missing png", null)
+                        return
+                    }
+                    val file = java.io.File(context.cacheDir, "overlay-${System.currentTimeMillis()}.png")
+                    file.writeBytes(bytes)
+                    result.success(file.absolutePath)
+                } catch (e: Exception) {
+                    result.error("overlay-failed", "overlay-failed-${e.javaClass.simpleName}", null)
+                }
+            }
             else -> result.notImplemented()
         }
     }

@@ -7,6 +7,8 @@
 // Tools: Crop, Rotate & flip, Adjust (light, contrast, colour, warmth),
 // Filters (presets over the same values) and Blur. Draw and text come next.
 
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -17,7 +19,7 @@ import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/services/photo_editor_channel.dart';
 
-enum _Tool { none, crop, rotate, adjust, filter, blur }
+enum _Tool { none, crop, rotate, adjust, filter, blur, draw, text }
 
 class _FilterPreset {
   final String name;
@@ -76,7 +78,19 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   String? _error;
   PhotoEditResult? _last;
 
+  /// Drawings and text, in the order they were made. Undo moves the last one
+  /// to [_redo]; anything new clears the redo trail.
+  final List<_OverlayOp> _ops = [];
+  final List<_OverlayOp> _redo = [];
+  _Stroke? _live;
+  Color _inkColor = Colors.white;
+  double _inkWidth = 6;
+  final TextEditingController _textController = TextEditingController();
+  double _textSize = 42;
+  Size _previewSize = Size.zero;
+
   bool get _dirty =>
+      _ops.isNotEmpty ||
       _rotate != 0 ||
       _flipH ||
       _flipV ||
@@ -112,6 +126,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       _blur = 0;
       _preset = 0;
       _error = null;
+      _ops.clear();
+      _redo.clear();
+      _live = null;
     });
   }
 
@@ -122,6 +139,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     });
     try {
       final name = widget.entry.fileNameWithoutExtension ?? widget.entry.bestTitle ?? 'photo';
+      String? overlayPath;
+      if (_ops.isNotEmpty && _previewSize.width > 0) {
+        final png = await _rasteriseOverlay();
+        overlayPath = await PhotoEditorChannel.writeOverlay(png);
+      }
       final result = await PhotoEditorChannel.apply(
         uri: widget.entry.uri,
         name: name.isEmpty ? 'photo' : name,
@@ -137,6 +159,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         saturation: _saturation,
         warmth: _warmth,
         blur: _blur,
+        overlayPath: overlayPath,
       );
       if (!mounted) {
         return;
@@ -181,8 +204,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             ),
           ),
           const SizedBox(width: 2),
-          _quietIcon(Icons.undo, 'Undo'),
-          _quietIcon(Icons.redo, 'Redo'),
+          _quietIcon(Icons.undo, 'Undo', onTap: _ops.isEmpty ? null : _undo),
+          _quietIcon(Icons.redo, 'Redo', onTap: _redo.isEmpty ? null : _redoLast),
           const Spacer(),
           if (_dirty)
             TextButton(
@@ -227,15 +250,15 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
 
   /// Undo and redo are part of the bar from the start so it never shifts; the
   /// edit history itself lands with the next slice.
-  Widget _quietIcon(IconData icon, String tooltip) {
+  Widget _quietIcon(IconData icon, String tooltip, {VoidCallback? onTap}) {
     return SizedBox(
       width: 40,
       height: 40,
       child: IconButton(
         padding: EdgeInsets.zero,
         tooltip: tooltip,
-        onPressed: null,
-        icon: Icon(icon, size: 22),
+        onPressed: onTap,
+        icon: Icon(icon, size: 22, color: Colors.white),
         disabledColor: Colors.white.withValues(alpha: 0.35),
       ),
     );
@@ -251,6 +274,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
+        _previewSize = size;
         final quarterTurn = _rotate % 180 != 0;
         final inner = quarterTurn ? Size(size.height, size.width) : size;
         return ClipRect(
@@ -284,6 +308,39 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                   ),
                 ),
               ),
+              // Drawings and text sit over the photo as they will be saved.
+              IgnorePointer(
+                child: CustomPaint(
+                  size: size,
+                  painter: _OverlayPainter(
+                    ops: [..._ops, if (_live != null) _live!],
+                  ),
+                ),
+              ),
+              if (_tool == _Tool.draw)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: (details) => setState(() {
+                      _live = _Stroke(
+                        points: [_normalise(details.localPosition, size)],
+                        color: _inkColor,
+                        width: _inkWidth,
+                      );
+                    }),
+                    onPanUpdate: (details) => setState(() {
+                      _live?.points.add(_normalise(details.localPosition, size));
+                    }),
+                    onPanEnd: (_) => setState(() {
+                      final stroke = _live;
+                      _live = null;
+                      if (stroke != null && stroke.points.length > 1) {
+                        _ops.add(stroke);
+                        _redo.clear();
+                      }
+                    }),
+                  ),
+                ),
               if (_tool == _Tool.crop) _cropOverlay(size),
             ],
           ),
@@ -353,37 +410,37 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     (_Tool.crop, 'Crop'),
     (_Tool.rotate, 'Rotate'),
     (_Tool.blur, 'Blur'),
+    (_Tool.draw, 'Draw'),
+    (_Tool.text, 'Text'),
   ];
 
-  /// ReFra's editor tabs are words in stadium chips, not an icon rail.
+  /// ReFra's editor tabs are words in stadium chips, not an icon rail. With
+  /// seven of them the row scrolls, the same way ReFra's does.
   Widget _tabBar() {
     final theme = _t;
-    return Padding(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
       child: Row(
         children: [
           for (final (tool, label) in _tabs)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() {
-                  _detail = null;
-                  _tool = _tool == tool ? _Tool.none : tool;
-                }),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _tool == tool ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: _tool == tool ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
-                    ),
+            GestureDetector(
+              onTap: () => setState(() {
+                _detail = null;
+                _tool = _tool == tool ? _Tool.none : tool;
+              }),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                decoration: BoxDecoration(
+                  color: _tool == tool ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: _tool == tool ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -477,6 +534,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             _row(Icons.crop_square, 'Trim the edges', active: trimmed, onTap: () => setState(() => _crop = const Rect.fromLTRB(0.1, 0.1, 0.9, 0.9))),
           ],
         );
+      case _Tool.draw:
+        return _drawPanel();
+      case _Tool.text:
+        return _textPanel();
       case _Tool.filter:
         return SizedBox(
           height: 108,
@@ -551,6 +612,155 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       contrast * sr, contrast * sg, contrast * (sb + sat), 0, shift - warm,
       0, 0, 0, 1, 0,
     ];
+  }
+
+  Offset _normalise(Offset local, Size size) => Offset(
+        size.width == 0 ? 0 : local.dx / size.width,
+        size.height == 0 ? 0 : local.dy / size.height,
+      );
+
+  /// Bakes the drawings and text into a transparent PNG the size of the edited
+  /// photo, which the native pass composites over the result.
+  Future<Uint8List> _rasteriseOverlay() async {
+    const double targetWidth = 1600;
+    final ratio = _previewSize.width == 0 ? 1.0 : _previewSize.height / _previewSize.width;
+    final height = targetWidth * ratio;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    _OverlayPainter(ops: _ops).paint(canvas, Size(targetWidth, height));
+    final image = await recorder.endRecording().toImage(targetWidth.round(), height.round());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  }
+
+  void _undo() {
+    if (_ops.isEmpty) return;
+    setState(() => _redo.add(_ops.removeLast()));
+  }
+
+  void _redoLast() {
+    if (_redo.isEmpty) return;
+    setState(() => _ops.add(_redo.removeLast()));
+  }
+
+  Widget _inkSwatch(Color color) {
+    final selected = color.value == _inkColor.value;
+    return GestureDetector(
+      onTap: () => setState(() => _inkColor = color),
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected ? _t.colorScheme.primary : Colors.white24,
+            width: selected ? 3 : 1,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _drawPanel() {
+    final theme = _t;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Draw on the photo with a finger.', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final color in const [Colors.white, Colors.black, Color(0xFFFF4E3C), Color(0xFFFFD400), Color(0xFF2ECC71), Color(0xFF3D7BFF)])
+                Padding(padding: const EdgeInsets.only(right: 10), child: _inkSwatch(color)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final width in const [3.0, 6.0, 12.0])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () => setState(() => _inkWidth = width),
+                    child: Container(
+                      width: 44,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _inkWidth == width ? theme.colorScheme.surfaceContainerHighest : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Container(
+                        width: 22,
+                        height: width,
+                        decoration: BoxDecoration(color: _inkColor, borderRadius: BorderRadius.circular(width)),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _textPanel() {
+    final theme = _t;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _textController,
+                  style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurface),
+                  decoration: const InputDecoration(hintText: 'Type something', isDense: true),
+                  onSubmitted: (_) => _addText(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: _addText,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text('Add', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onPrimaryContainer)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final color in const [Colors.white, Colors.black, Color(0xFFFF4E3C), Color(0xFFFFD400), Color(0xFF2ECC71), Color(0xFF3D7BFF)])
+                Padding(padding: const EdgeInsets.only(right: 10), child: _inkSwatch(color)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _addText() {
+    final text = _textController.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _ops.add(_TextOp(text: text, color: _inkColor, size: _textSize));
+      _redo.clear();
+      _textController.clear();
+    });
   }
 
   /// ReFra's value control is a ruler you drag, not a Material slider: the
@@ -649,6 +859,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
   }
 
   @override
@@ -762,4 +978,71 @@ class _RulerPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _RulerPainter old) =>
       old.value != value || old.min != min || old.max != max || old.markColor != markColor;
+}
+
+/// One thing the user put on the photo. Coordinates are fractions of the photo,
+/// so the same list paints on the preview and on the saved overlay.
+abstract class _OverlayOp {}
+
+class _Stroke extends _OverlayOp {
+  final List<Offset> points;
+  final Color color;
+  final double width;
+
+  _Stroke({required this.points, required this.color, required this.width});
+}
+
+class _TextOp extends _OverlayOp {
+  final String text;
+  final Color color;
+  final double size;
+
+  _TextOp({required this.text, required this.color, required this.size});
+}
+
+class _OverlayPainter extends CustomPainter {
+  final List<_OverlayOp> ops;
+
+  _OverlayPainter({required this.ops});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    var textSlot = 0;
+    for (final op in ops) {
+      if (op is _Stroke) {
+        if (op.points.length < 2) continue;
+        final paint = Paint()
+          ..color = op.color
+          ..strokeWidth = op.width * (size.width / 400)
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke;
+        final path = Path()
+          ..moveTo(op.points.first.dx * size.width, op.points.first.dy * size.height);
+        for (final point in op.points.skip(1)) {
+          path.lineTo(point.dx * size.width, point.dy * size.height);
+        }
+        canvas.drawPath(path, paint);
+      } else if (op is _TextOp) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: op.text,
+            style: TextStyle(
+              color: op.color,
+              fontSize: op.size * (size.width / 400),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: size.width * 0.9);
+        // Stack new lines down the middle so two lines of text do not overlap.
+        final top = size.height * 0.5 + textSlot * (painter.height + 8) - painter.height / 2;
+        painter.paint(canvas, Offset((size.width - painter.width) / 2, top));
+        textSlot++;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _OverlayPainter old) => true;
 }

@@ -3,6 +3,8 @@
 // The photo editor's channel: one call takes every edit and returns the copy
 // the native side saved.
 
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
 class PhotoEditResult {
@@ -15,6 +17,16 @@ class PhotoEditResult {
 
 class PhotoEditorChannel {
   static const _channel = MethodChannel('deckers.thibault.aves/photoedit');
+
+  /// Writes the drawings and text the editor rasterised, and returns the file
+  /// the native pass will composite over the photo.
+  static Future<String> writeOverlay(Uint8List png) async {
+    final path = await _channel.invokeMethod<String>('writeOverlay', {'png': png});
+    if (path == null || path.isEmpty) {
+      throw const PhotoEditException('overlay-failed');
+    }
+    return path;
+  }
 
   static Future<PhotoEditResult> apply({
     required String uri,
