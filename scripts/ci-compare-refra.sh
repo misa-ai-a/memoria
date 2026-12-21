@@ -129,35 +129,57 @@ sleep 6
 shot refra-03-settings
 dump settings
 
-adb shell input keyevent KEYCODE_BACK; sleep 3
-adb shell input keyevent KEYCODE_BACK; sleep 3
-shot refra-04-home-again
-
-# A photo, then the editor.
-TAP 170 560; sleep 6
-shot refra-05-viewer
+# Their grid has no back stack: pressing BACK here leaves the app entirely,
+# which is what dropped every earlier run onto the launcher. A photo is opened
+# from the grid instead, and the app is relaunched (not backed out of) when a
+# later section needs to start from home.
+TAP 560 595; sleep 8
+shot refra-04-viewer
 dump viewer
-tap_text "Edit" 1 || true
-sleep 8
-shot refra-06-editor
+
+# Whatever their viewer calls the edit action, it is in this dump.
+if ! tap_text "Edit" 1; then
+  if ! tap_text "edit" 1; then
+    if ! tap_text "Adjust" 1; then
+      echo "no edit control found in the viewer dump above"
+    fi
+  fi
+fi
+sleep 10
+shot refra-05-editor
 dump editor
 
-# Inside the editor: the tool row is whatever the dump above names. Open the
-# adjustment tool so its sub-tabs, scrubber and Auto action are on record.
-for label in "Light" "Adjust" "Basics" "Colour" "Color"; do
-  if tap_text "$label" 1; then echo "opened tool: $label"; break; fi
+# Inside the editor: the tool row and any sub-tabs are in this dump.
+for label in "Light" "Adjust" "Basics" "Colour" "Color" "Tune"; do
+  if tap_text "$label" 1; then echo "opened tool: $label"; sleep 6; break; fi
 done
-sleep 6
-shot refra-07-tool-open
-dump tool-open
+shot refra-06-tool
+dump tool
 
-# Change a value so an applied-adjustment chip appears, then go back to the
-# editor to see it.
-TAP 500 640; sleep 1
-adb shell input swipe $((W * 50 / 100)) $((H * 64 / 100)) $((W * 75 / 100)) $((H * 64 / 100)) 400
+# A value change, so their applied chips are visible.
+TAP 500 640; sleep 2
+adb shell input swipe $((W * 30 / 100)) $((H * 64 / 100)) $((W * 70 / 100)) $((H * 64 / 100)) 400
 sleep 3
-shot refra-08-tool-changed
+shot refra-07-tool-changed
 tap_text "Done" 1 || tap_text "Apply" 1 || true
 sleep 4
-shot refra-09-editor-after
+shot refra-08-editor-after
 dump editor-after
+
+# Settings: relaunch to home rather than navigating back through the editor.
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 10
+shot refra-09-home-relaunch
+dump home-relaunch
+if ! tap_text "Settings" 1; then
+  tap_text "More options" 1 || true
+  sleep 2
+  if ! tap_text "Settings" 1; then
+    tap_text "menu" 1 || true
+    sleep 2
+    tap_text "Settings" 1 || true
+  fi
+fi
+sleep 6
+shot refra-10-settings
+dump settings
