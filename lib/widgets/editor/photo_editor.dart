@@ -1104,11 +1104,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     final theme = _t;
     if (_tool == _Tool.none) return const SizedBox.shrink();
     return Container(
-      // The panel shrinks to the controls it holds and stops at a ceiling: a
-      // two-row tool gets a short panel rather than a tall one with air in it,
-      // and a tool with more controls than the ceiling scrolls inside the panel.
+      // The panel is exactly as tall as the tool it holds needs. A two-row tool
+      // gets a short panel rather than a tall one with air in it, and a tool
+      // with more controls than its height allows scrolls inside the panel.
       // Either way the tool row below it stays where it is.
-      constraints: const BoxConstraints(maxHeight: 220),
+      height: _panelHeight(),
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHigh,
@@ -1123,7 +1123,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
           if (_detail == null) _subTabRow(),
           Flexible(
             child: SingleChildScrollView(
-              shrinkWrap: true,
               padding: const EdgeInsets.only(bottom: 8),
               child: _detail != null
                   ? _detailContent()
@@ -1139,6 +1138,31 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         ],
       ),
     );
+  }
+
+  /// The height each tool's panel takes. Written per tool rather than measured,
+  /// so the panel is stable when a value opens and the tool row never jumps.
+  double _panelHeight() {
+    if (_detail != null) return 150;
+    switch (_tool) {
+      case _Tool.adjust:
+        final chips = [_brightness, _contrast, _saturation, _warmth, _blur.toDouble()].where((v) => v != 0).length;
+        return chips > 0 ? 196 : 148;
+      case _Tool.filter:
+        return 196;
+      case _Tool.crop:
+        return 168;
+      case _Tool.rotate:
+        return 148;
+      case _Tool.blur:
+        return 112;
+      case _Tool.draw:
+        return 180;
+      case _Tool.text:
+        return 180;
+      default:
+        return 160;
+    }
   }
 
   Widget _detailContent() {
