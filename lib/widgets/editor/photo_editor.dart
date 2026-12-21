@@ -53,7 +53,7 @@ class PhotoEditorPage extends StatefulWidget {
   State<PhotoEditorPage> createState() => _PhotoEditorPageState();
 }
 
-class _PhotoEditorPageState extends State<PhotoEditorPage> {
+class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProviderStateMixin {
   _Tool _tool = _Tool.none;
 
   int _rotate = 0;
@@ -99,6 +99,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   CompressResult? _compressed;
   UpscaleResult? _upscaled;
   double? _upscaleProgress;
+
+  /// Drives the indeterminate progress line while a tool works.
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+  final ScrollController _tabScroll = ScrollController();
 
   bool get _dirty =>
       _ops.isNotEmpty ||
@@ -432,16 +439,20 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   Widget _tabBar() {
     final theme = _t;
     return SingleChildScrollView(
+      controller: _tabScroll,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
       child: Row(
         children: [
           for (final (tool, label) in _tabs)
             GestureDetector(
-              onTap: () => setState(() {
-                _detail = null;
-                _tool = _tool == tool ? _Tool.none : tool;
-              }),
+              onTap: () {
+                setState(() {
+                  _detail = null;
+                  _tool = _tool == tool ? _Tool.none : tool;
+                });
+                _revealSelectedTab(tool);
+              },
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -631,6 +642,16 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     ];
   }
 
+  /// Keeps the open tool's chip on screen; the row is longer than a 360 wide
+  /// phone, so the selected chip would otherwise scroll out of sight.
+  void _revealSelectedTab(_Tool tool) {
+    final index = _tabs.indexWhere((entry) => entry.$1 == tool);
+    if (index < 0 || !_tabScroll.hasClients) return;
+    const chipWidth = 96.0;
+    final target = (index * chipWidth - 60).clamp(0.0, _tabScroll.position.maxScrollExtent);
+    _tabScroll.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+  }
+
   Offset _normalise(Offset local, Size size) => Offset(
         size.width == 0 ? 0 : local.dx / size.width,
         size.height == 0 ? 0 : local.dy / size.height,
@@ -770,9 +791,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     );
   }
 
-  String _sizeLabel(int bytes) => bytes < 1024 * 1024
-      ? '${(bytes / 1024).round()} KB'
-      : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  int get _originalBytes => widget.entry.sizeBytes ?? 0;
+  int get _originalWidth => widget.entry.width;
+  int get _originalHeight => widget.entry.height;
+
+  String _sizeLabel(int bytes) {
+    if (bytes <= 0) return 'unknown size';
+    return bytes < 1024 * 1024 ? '${(bytes / 1024).round()} KB' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
 
   String _targetLabel(int bytes) => switch (bytes) {
         500000 => 'Small · 500 KB',
@@ -781,54 +807,145 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
         _ => 'Best · 4 MB',
       };
 
-  /// A quiet progress line in the editor's own colours, not a Material bar.
-  Widget _progressLine(double? value) {
+  /// A thin line in the accent colour with the state named in words beside it.
+  Widget _progressLine(double? value, String label) {
     final theme = _t;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: SizedBox(
-          height: 4,
-          child: Stack(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Container(color: theme.colorScheme.surfaceContainerHighest),
-              FractionallySizedBox(
-                widthFactor: (value ?? 0).clamp(0.02, 1.0),
-                child: Container(color: theme.colorScheme.primary),
-              ),
+              Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ],
           ),
-        ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 4,
+              child: Stack(
+                children: [
+                  Container(color: theme.colorScheme.surfaceContainerHighest),
+                  if (value != null)
+                    FractionallySizedBox(
+                      widthFactor: value.clamp(0.02, 1.0),
+                      child: Container(color: theme.colorScheme.primary),
+                    )
+                  else
+                    AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, _) {
+                        final t = _pulse.value;
+                        return Align(
+                          alignment: Alignment(-1 + 2 * t, 0),
+                          child: FractionallySizedBox(
+                            widthFactor: 0.35,
+                            child: Container(color: theme.colorScheme.primary),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  /// The result of a tool, in place: what was written, how big it is and where.
-  Widget _resultCard({required String title, required String detail}) {
+  /// The result of a tool, in place: what changed, the numbers, then where the
+  /// copy went. Same card shape as the rest of the editor.
+  Widget _resultCard({required String headline, required String numbers, required String destination}) {
     final theme = _t;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.check_circle_outline, color: theme.colorScheme.primary),
+          Icon(Icons.check_circle_outline, color: theme.colorScheme.primary, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurface)),
-                const SizedBox(height: 2),
-                Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                Text(
+                  headline,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(numbers, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                const SizedBox(height: 6),
+                Text(
+                  destination,
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
+                ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// A choice row with a reason under it and a tinted rounded selection, the
+  /// same treatment the Light rows and the filter ring use.
+  Widget _choiceRow({
+    required String title,
+    required String reason,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    final theme = _t;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? theme.colorScheme.secondaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: selected ? theme.colorScheme.onSecondaryContainer : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      reason,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: selected
+                            ? theme.colorScheme.onSecondaryContainer.withValues(alpha: 0.8)
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected) Icon(Icons.check, size: 18, color: theme.colorScheme.onSecondaryContainer),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -838,44 +955,66 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final size in const [500000, 1000000, 2000000, 4000000])
-          _row(Icons.crop_free, _targetLabel(size), active: size == _targetBytes, onTap: _busy ? null : () => setState(() => _targetBytes = size)),
-        if (_busy) _progressLine(null),
+        _choiceRow(
+          title: 'Small · 500 KB',
+          reason: 'For sending on chat, where a big file will not go',
+          selected: _targetBytes == 500000,
+          onTap: _busy ? null : () => setState(() => _targetBytes = 500000),
+        ),
+        _choiceRow(
+          title: 'Balanced · 1 MB',
+          reason: 'Good all round, keeps the photo looking the same',
+          selected: _targetBytes == 1000000,
+          onTap: _busy ? null : () => setState(() => _targetBytes = 1000000),
+        ),
+        _choiceRow(
+          title: 'High · 2 MB',
+          reason: 'Keeps fine detail, larger to send',
+          selected: _targetBytes == 2000000,
+          onTap: _busy ? null : () => setState(() => _targetBytes = 2000000),
+        ),
+        _choiceRow(
+          title: 'Best · 4 MB',
+          reason: 'Barely any loss, the largest copy',
+          selected: _targetBytes == 4000000,
+          onTap: _busy ? null : () => setState(() => _targetBytes = 4000000),
+        ),
+        const SizedBox(height: 4),
+        if (_busy) _progressLine(null, 'Compressing a copy…'),
         _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto),
         if (result != null)
           _resultCard(
-            title: 'Compressed copy saved',
-            detail: '${_sizeLabel(result.bytes)} · ${result.width} × ${result.height} · quality ${result.quality} · Pictures/Aves',
+            headline: '${_sizeLabel(result.bytes)} now',
+            numbers: 'was ${_sizeLabel(_originalBytes)} · ${result.width} × ${result.height} · quality ${result.quality}',
+            destination: 'Saved to Pictures/Aves',
           ),
       ],
     );
   }
 
   Widget _upscalePanel() {
-    final theme = _t;
     final result = _upscaled;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         _row(Icons.hd_outlined, 'Upscale', value: '4×', onTap: null),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              _upscaleProgress != null
-                  ? 'Upscaling ${(_upscaleProgress! * 100).round()}%'
-                  : 'Needs a downloaded model. It runs on the phone, nothing is uploaded.',
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              'Runs on this phone with a downloaded model. Nothing is uploaded.',
+              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
             ),
           ),
         ),
-        if (_upscaleProgress != null) _progressLine(_upscaleProgress),
+        if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),
         _row(Icons.auto_awesome, _busy ? 'Working…' : 'Upscale a copy', onTap: _busy ? null : _upscalePhoto),
         if (result != null)
           _resultCard(
-            title: 'Upscaled copy saved',
-            detail: '${result.width} × ${result.height} · ${_sizeLabel(result.bytes)} · ${result.scale}× · Pictures/Aves',
+            headline: '${result.width} × ${result.height} now',
+            numbers: 'was ${_originalWidth} × ${_originalHeight} · ${_sizeLabel(result.bytes)} · ${result.scale}× bigger',
+            destination: 'Saved to Pictures/Aves',
           ),
       ],
     );
@@ -1077,6 +1216,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
   @override
   void dispose() {
     _textController.dispose();
+    _pulse.dispose();
+    _tabScroll.dispose();
     super.dispose();
   }
 
