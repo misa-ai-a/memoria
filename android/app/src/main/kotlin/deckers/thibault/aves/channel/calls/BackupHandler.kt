@@ -164,7 +164,29 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         }
 
         try {
-            files.forEach { it.oid = sha256(it.uri) }
+            // One unreadable file must not stop the pass: a photo moved to the
+            // recycle bin can still be listed by MediaStore for a moment.
+            val readable = ArrayList<RemoteFile>()
+            val unreadable = ArrayList<String>()
+            for (f in files) {
+                try {
+                    f.oid = sha256(f.uri)
+                    readable.add(f)
+                } catch (e: Exception) {
+                    unreadable.add(f.remotePath)
+                }
+            }
+            if (readable.isEmpty()) {
+                result.success(
+                    mapOf(
+                        "uploaded" to emptyList<String>(),
+                        "failed" to unreadable,
+                        "bytes" to 0L,
+                    )
+                )
+                return
+            }
+            val files = readable
 
             val preupload = JSONObject().apply {
                 put("files", JSONArray().apply {
@@ -278,6 +300,7 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
                 }
             }
             files.forEach { if (!okPaths.contains(it.remotePath) && !failed.contains(it.remotePath)) failed.add(it.remotePath) }
+            failed.addAll(unreadable)
 
             result.success(
                 mapOf(
