@@ -285,9 +285,11 @@ class BackupHandler(private val context: Context, messenger: BinaryMessenger) : 
         } catch (e: BackupException) {
             result.error("backup-failed", e.stage, null)
         } catch (e: Exception) {
-            // Deliberately no message: it can carry a URL or a token fragment.
-            Log.w(LOG_TAG, "upload batch failed")
-            result.error("backup-failed", "request-failed", null)
+            // The exception class is safe to report and is what tells a bad
+            // path apart from a refused request. The message is not: it can
+            // carry a URL or a token fragment, so it never leaves the device.
+            Log.w(LOG_TAG, "upload batch failed: ${e.javaClass.simpleName}")
+            result.error("backup-failed", "request-failed-${e.javaClass.simpleName}", null)
         }
     }
 
