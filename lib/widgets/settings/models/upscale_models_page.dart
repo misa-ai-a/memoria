@@ -9,6 +9,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:aves/l10ngen/app_localizations.dart';
 
 import 'package:aves/services/upscale_model_manager.dart';
 import 'package:aves/view/refra/refra_theme.dart';
@@ -142,6 +144,20 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
   @override
   Widget build(BuildContext context) {
     final installedCount = _manager.state.values.where((s) => s.installed).length;
+    // This page is pushed from the editor, which keeps its own Localizations:
+    // without this the AppBar throws "No MaterialLocalizations found" and the
+    // page renders as a red error screen on top of a working download.
+    return Localizations(
+      locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
+      delegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      child: _buildPage(context, installedCount),
+    );
+  }
+
+  Widget _buildPage(BuildContext context, int installedCount) {
     return Scaffold(
       appBar: AppBar(title: const Text('Upscaling models')),
       body: ListView(
