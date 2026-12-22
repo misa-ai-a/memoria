@@ -1884,6 +1884,20 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   Future<void> _upscalePhoto() async {
     _trace('upscale: tapped');
+    try {
+      await _runUpscale();
+    } on Object catch (e) {
+      // Everything before the platform call runs outside a try: a failure in
+      // the model check was an unhandled future and the tap did nothing at all,
+      // which is the same silence the user reported.
+      if (mounted) {
+        _trace('upscale failed: $e');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: $e')));
+      }
+    }
+  }
+
+  Future<void> _runUpscale() async {
     final manager = UpscaleModelManager.instance;
     await manager.refresh();
     if (!mounted) return;
