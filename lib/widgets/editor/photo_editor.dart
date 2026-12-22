@@ -220,6 +220,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// failed. If a tap leaves this line empty, the tap never reached the row.
   String? _status;
 
+  /// A failure worth showing in the panel. The running commentary that found the
+  /// silent-failure causes is gone; a failure still names itself here.
+  String? _failure;
+
   /// Set when upscale is tapped with no downloaded model, so the panel can say so
   /// and offer the model page instead of failing silently.
   bool _needsModel = false;
@@ -245,7 +249,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   void _trace(String message) {
     debugPrint('MEMORIA-EDITOR $message');
     if (!mounted) return;
-    setState(() => _status = message);
+    setState(() {
+      _status = message;
+      if (message.contains('failed')) _failure = message;
+    });
   }
   UpscaleResult? _upscaled;
   double? _upscaleProgress;
@@ -1416,7 +1423,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         mainAxisSize: MainAxisSize.min,
         children: [
           if (_detail == null) _subTabRow(),
-          if (_status != null && (_tool == _Tool.compress || _tool == _Tool.upscale)) _statusLine(),
+          if (_failure != null && (_tool == _Tool.compress || _tool == _Tool.upscale)) _statusLine(),
           Flexible(
             child: SingleChildScrollView(
               controller: _panelScroll,
@@ -1651,7 +1658,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              _status ?? '',
+              _failure ?? _status ?? '',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, color: Colors.white70),
