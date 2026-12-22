@@ -18,7 +18,7 @@ class MemoriaAppearancePage extends StatelessWidget {
     final theme = Theme.of(context);
     final appearance = MAppearanceSettings.instance;
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: MStyleSpec.of(context).page,
       appBar: MPageBar(title: 'Appearance'),
       body: AnimatedBuilder(
         animation: appearance,
@@ -134,7 +134,7 @@ class MemoriaPerformancePage extends StatelessWidget {
     final theme = Theme.of(context);
     final perf = MPerformance.instance;
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: MStyleSpec.of(context).page,
       appBar: MPageBar(title: 'Performance'),
       body: AnimatedBuilder(
         animation: perf,
@@ -353,7 +353,7 @@ class MPageBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppBar(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: MStyleSpec.of(context).page,
       scrolledUnderElevation: 0,
       titleSpacing: 0,
       leading: Padding(

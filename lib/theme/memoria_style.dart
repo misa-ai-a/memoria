@@ -41,10 +41,20 @@ class MStyleSpec {
 
   static MStyleSpec of(BuildContext context) => MStyleSpec(
         style: MAppearanceSettings.instance.style,
-        brightness: Theme.of(context).brightness,
+        brightness: resolvedBrightness(context),
         accent: MAppearanceSettings.instance.accent,
         amoled: MAppearanceSettings.instance.amoled,
       );
+
+  /// The brightness the app is actually rendering at. Reading
+  /// `Theme.of(context).brightness` was not enough: inside the settings routes
+  /// it came back light while the app itself was dark, so a page styled from it
+  /// stayed light in a dark app.
+  static Brightness resolvedBrightness(BuildContext context) => switch (MAppearanceSettings.instance.themeMode) {
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.light => Brightness.light,
+        ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+      };
 
   bool get dark => brightness == Brightness.dark;
 
@@ -104,6 +114,11 @@ class MStyleSpec {
   /// Editorial puts section labels outside the card; the others keep the label
   /// in the row.
   bool get labelOutside => style == MStyle.editorial;
+
+  /// Colour of text that sits on the page itself, not on a card. Glass keeps a
+  /// near-black page in both themes, so its page text has to be light in both:
+  /// the pass 1 Settings frame in light mode had a black title on a black page.
+  Color? get onPageText => style == MStyle.glass ? Colors.white : null;
 
   /// A bubble behind a leading icon: editorial and glass use a soft tinted one,
   /// compact uses none at all.
@@ -216,7 +231,7 @@ abstract final class MStyles {
         backgroundColor: spec.page,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        titleTextStyle: text.titleLarge?.copyWith(color: scheme.onSurface),
+        titleTextStyle: text.titleLarge?.copyWith(color: spec.onPageText ?? scheme.onSurface),
       ),
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant.withValues(alpha: style == MStyle.compact ? 0.9 : 0.35),
@@ -225,7 +240,7 @@ abstract final class MStyles {
       ),
       iconTheme: base.iconTheme.copyWith(
         size: style == MStyle.compact ? 18 : 22,
-        color: scheme.onSurfaceVariant,
+        color: spec.onPageText?.withValues(alpha: 0.8) ?? scheme.onSurfaceVariant,
       ),
     );
   }
