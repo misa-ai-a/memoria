@@ -12,24 +12,20 @@ class const SettingsTileLeading({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    // A saturated chip, not an outline: the section's own colour fills the
+    // circle and the icon sits on it in white, the way the rebuilt surfaces
+    // mark a group.
     return AnimatedContainer(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: Themes.firstLayerColor(context),
-        border: Border.fromBorderSide(
-          BorderSide(
-            color: color,
-            width: AvesFilterChip.outlineWidth,
-          ),
-        ),
+        color: color,
         shape: BoxShape.circle,
       ),
       duration: ADurations.themeColorModeAnimation,
       child: Icon(
         icon,
-        size: 18,
-        color: DefaultTextStyle.of(context).style.color,
-        shadows: Theme.of(context).isDark ? AStyles.embossShadows : null,
+        size: 19,
+        color: Colors.white,
       ),
     );
   }

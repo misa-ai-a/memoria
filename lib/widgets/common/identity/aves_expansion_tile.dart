@@ -32,6 +32,10 @@ class const AvesExpansionTile({
       enabled: enabled,
       showHighlight: showHighlight,
     );
+    // Each section is a card with a title, a quiet line saying what it holds,
+    // and its own saturated icon chip, so the whole Settings surface reads as
+    // one thing instead of a plain list.
+    final subtitle = _sectionBlurbs[value];
     final _leading = leading;
     final _trailing = trailing;
     if (_leading != null || _trailing != null) {
@@ -39,9 +43,26 @@ class const AvesExpansionTile({
         children: [
           if (_leading != null) ...[
             _leading,
-            const SizedBox(width: 8),
+            const SizedBox(width: 14),
           ],
-          Expanded(child: titleChild),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                titleChild,
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
           if (_trailing != null) ...[
             const SizedBox(width: 8),
             _trailing,
@@ -53,7 +74,14 @@ class const AvesExpansionTile({
     final animationDuration = context.select<DurationsData, Duration>((v) => v.expansionTileAnimation);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return ExpansionTileCard(
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: Themes.firstLayerColor(context),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTileCard(
       // key is expected by test driver
       key: Key('tilecard-$value'),
       value: value,
@@ -74,6 +102,21 @@ class const AvesExpansionTile({
           if (enabled) ...children,
         ],
       ),
+      ),
     );
   }
 }
+
+/// One quiet line per Settings section, keyed by the section's stable key.
+const _sectionBlurbs = <String, String>{
+  'navigation': 'Drawer, bottom bar and what each tab shows',
+  'thumbnails': 'Grid size, spacing and how photos are sorted',
+  'viewer': 'What opens when you tap a photo',
+  'video': 'Playback and the video editor',
+  'privacy': 'Hidden folders and what stays on the phone',
+  'accessibility': 'Animation, text size and contrast',
+  'display': 'Theme, colours and screen behaviour',
+  'language': 'App language, dates and units',
+  'memoria': 'Theme, AMOLED black, accent colour and performance',
+  'backup': 'Where your photos are backed up to',
+};
