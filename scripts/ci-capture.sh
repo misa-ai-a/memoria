@@ -428,10 +428,12 @@ sleep 6
 shot 38a2-settings-open
 adb shell input tap $((W * 818 / 1000)) $((H * 70 / 1000))
 sleep 3
-adb shell input text "TV layout"
+adb shell input text "TV"
 sleep 5
 shot 38-tv-search
-adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
+# The first search result is not necessarily the one asked for: tap the row whose
+# own text says TV, not a fixed position that happened to be Video last time.
+tap_by_needle "tv layout" 1 || tap_by_needle "TV layout" 1 || tap_by_needle "tv" 2 || true
 sleep 6
 shot 38b-tv-setting
 # toggle it on, then off again, then restart the app the way a person would
