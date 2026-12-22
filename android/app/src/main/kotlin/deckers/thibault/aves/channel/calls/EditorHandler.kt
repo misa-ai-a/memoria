@@ -173,22 +173,23 @@ class EditorHandler(
                 }
             bitmap = scaleDown(bitmap)
 
+            // Search quality first, then halve the edges and search again, until
+            // the target is met or the photo is down to [MIN_EDGE] px. A single
+            // halving could not reach the small sizes the size picker offers.
             var quality = 90
             var encoded = encodeJpeg(bitmap, quality)
-            while (encoded.size > maxBytes && quality > 30) {
+            while (encoded.size > maxBytes && quality > MIN_QUALITY) {
                 quality -= 5
                 encoded = encodeJpeg(bitmap, quality)
             }
-            if (encoded.size > maxBytes) {
-                // Still too large at the lowest quality we accept: halve the edge once.
-                val smaller = Bitmap.createScaledBitmap(bitmap, bitmap.width / 2, bitmap.height / 2, true)
-                if (smaller !== bitmap) {
-                    bitmap.recycle()
-                    bitmap = smaller
-                }
+            while (encoded.size > maxBytes && maxOf(bitmap.width, bitmap.height) > MIN_EDGE) {
+                val smaller = Bitmap.createScaledBitmap(bitmap, (bitmap.width / 2).coerceAtLeast(1), (bitmap.height / 2).coerceAtLeast(1), true)
+                if (smaller === bitmap) break
+                bitmap.recycle()
+                bitmap = smaller
                 quality = 80
                 encoded = encodeJpeg(bitmap, quality)
-                while (encoded.size > maxBytes && quality > 30) {
+                while (encoded.size > maxBytes && quality > MIN_QUALITY) {
                     quality -= 5
                     encoded = encodeJpeg(bitmap, quality)
                 }
@@ -442,5 +443,10 @@ class EditorHandler(
 
         /** Default target when the user does not choose a size: 1.5 MB. */
         private const val DEFAULT_MAX_BYTES = 1_500_000L
+
+        // Below these the result is no longer a photo worth sending: quality 25
+        // and a 320 px long edge is where a JPEG stops being recognisable.
+        private const val MIN_QUALITY = 25
+        private const val MIN_EDGE = 320
     }
 }

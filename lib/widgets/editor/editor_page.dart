@@ -107,11 +107,16 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   String _targetLabel(int bytes) => switch (bytes) {
+        _ when !_targetSizes.contains(bytes) => 'Custom · ${(bytes / 1000).round()} KB',
         500000 => 'Small · 500 KB',
         1000000 => 'Balanced · 1 MB',
         2000000 => 'High · 2 MB',
         _ => 'Best · 4 MB',
       };
+
+  // Below this a photo stops being a photo. The number comes from measuring
+  // the encoder on this material, not from a guess: see the pass notes.
+  static const int minTargetBytes = 15000;
 
   Future<void> _pickTarget() async {
     final picked = await showModalBottomSheet<int>(
@@ -127,6 +132,20 @@ class _EditorPageState extends State<EditorPage> {
                 trailing: size == _targetBytes ? const Icon(Icons.check) : null,
                 onTap: () => Navigator.of(context).pop(size),
               ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Custom size'),
+              subtitle: Text('Type or slide any size from ${minTargetBytes ~/ 1000} KB up'),
+              trailing: _targetSizes.contains(_targetBytes) ? null : const Icon(Icons.check),
+              onTap: () async {
+                Navigator.of(context).pop();
+                final custom = await _askCustomTarget();
+                if (custom != null && mounted) {
+                  setState(() => _targetBytes = custom);
+                }
+              },
+            ),
           ],
         ),
       ),
@@ -134,6 +153,62 @@ class _EditorPageState extends State<EditorPage> {
     if (picked != null && mounted) {
       setState(() => _targetBytes = picked);
     }
+  }
+
+  /// An exact target size, typed or slid. The floor is the point where a photo
+  /// stops being recognisable, not an arbitrary round number.
+  Future<int?> _askCustomTarget() async {
+    final controller = TextEditingController(text: (_targetBytes / 1000).round().toString());
+    var value = (_targetBytes / 1000).clamp(minTargetBytes / 1000, 4000).toDouble();
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Target size'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Size in KB', suffixText: 'KB'),
+                onChanged: (text) {
+                  final parsed = int.tryParse(text);
+                  if (parsed == null) return;
+                  setDialogState(() => value = parsed.clamp(minTargetBytes / 1000, 4000).toDouble());
+                },
+              ),
+              const SizedBox(height: 16),
+              Slider(
+                value: value,
+                min: minTargetBytes / 1000,
+                max: 4000,
+                divisions: 4000 - (minTargetBytes ~/ 1000),
+                label: '${value.round()} KB',
+                onChanged: (v) => setDialogState(() {
+                  value = v;
+                  controller.text = v.round().toString();
+                }),
+              ),
+              Text(
+                'Smallest usable is about ${minTargetBytes ~/ 1000} KB: below that the photo is a thumbnail.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop((value * 1000).round()),
+              child: const Text('Use this size'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
   }
 
   String _summaryLine() {
@@ -175,6 +250,15 @@ class _EditorPageState extends State<EditorPage> {
         return;
       }
       setState(() => _error = e.message);
+      // The error card lives below the sections, so on a phone it can sit under
+      // the fold: a failed compress used to look like nothing happening at all.
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: ${e.message}')));
+    } on Object catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _error = e.toString());
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: $e')));
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -239,6 +323,13 @@ class _EditorPageState extends State<EditorPage> {
         return;
       }
       setState(() => _error = e.message);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: ${e.message}')));
+    } on Object catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _error = e.toString());
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: $e')));
     } finally {
       if (mounted) {
         setState(() {

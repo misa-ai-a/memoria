@@ -192,7 +192,14 @@ row_end; TAP 618 $TABY; sleep 3; shot 24-editor-text
 
 row_end; row_end; shot 25-editor-tabs-end
 row_end; TAP 806 $TABY; sleep 3; shot 26-editor-compress
+# Press the action, not just the panel: a compress that fails silently is the
+# defect this frame exists to catch.
+TAP 500 1360; sleep 12; shot 26b-compress-result
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/dump-compress-result.xml" 2>/dev/null || true
 row_end; TAP 980 $TABY; sleep 3; shot 27-editor-upscale
+# Upscale needs a downloaded model; the dialog that says so is the expected
+# result on a clean device, and a frame proves it appears.
+TAP 500 1470; sleep 8; shot 27b-upscale-result
 
 adb shell pkill -INT screenrecord > /dev/null 2>&1 || true
 sleep 3

@@ -538,17 +538,21 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // A button, not a decoration: the icon carries the weight and the
+            // whole 68 x 84 column is the tap target. The column keeps its
+            // width so five tools still fit across a 360 dp phone without
+            // clipping, which is what the row showed before the icons grew.
             AnimatedContainer(
               duration: _motion(160),
-              height: 40,
-              width: 46,
+              height: 50,
+              width: 54,
               decoration: BoxDecoration(
                 color: selected ? theme.colorScheme.primary.withValues(alpha: 0.20) : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(
                 icon,
-                size: 22,
+                size: 30,
                 color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
               ),
             ),
