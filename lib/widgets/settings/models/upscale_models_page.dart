@@ -9,7 +9,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart' as gl;
 import 'package:aves/l10ngen/app_localizations.dart';
 
 import 'package:aves/services/upscale_model_manager.dart';
@@ -157,9 +157,9 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     );
     return Localizations(
       locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
-      delegates: const [
+      delegates: [
         ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
+        ...gl.GlobalMaterialLocalizations.delegates,
       ],
       child: themed,
     );
