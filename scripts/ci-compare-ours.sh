@@ -7,7 +7,10 @@
 set -uo pipefail
 
 APK="build/app/outputs/flutter-apk/app-izzy-release.apk"
-PKG="deckers.thibault.aves"
+# The application id is Memoria's own since the rename; the launch component is
+# still the activity's Java package, so the two are kept separate here.
+PKG="com.anurag008w.memoria"
+ACTIVITY="deckers.thibault.aves.MainActivity"
 OUT="screenshots-ours"
 mkdir -p "$OUT"
 
@@ -67,12 +70,12 @@ TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
 # Every section starts from a cold app start so a missed tap cannot cascade.
 restart() {
   adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
-  adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+  adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
   sleep 8
 }
 
 # First run only: the terms screen.
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 20
 TAP 899 829; sleep 1
 TAP 498 882; sleep 20
@@ -199,7 +202,7 @@ echo "=== SECTION D: settings tree ==="
 # expanded section cannot shift the rows under the next tap.
 settings_fresh() {
   adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
-  adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+  adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
   sleep 7
   TAP 73 68; sleep 3
   TAP 413 140; sleep 6

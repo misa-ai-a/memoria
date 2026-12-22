@@ -4,7 +4,8 @@
 set -uo pipefail
 
 APK="build/app/outputs/flutter-apk/app-izzy-debug.apk"
-PKG="deckers.thibault.aves.debug"
+PKG="com.anurag008w.memoria.debug"
+ACTIVITY="deckers.thibault.aves.MainActivity"
 OUT="screenshots"
 mkdir -p "$OUT"
 
@@ -37,7 +38,7 @@ done
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
 
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 20
 
 
@@ -83,7 +84,7 @@ sleep 3
 shot 01b-drawer
 adb shell input keyevent KEYCODE_BACK
 sleep 2
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 4
 if [ "$(stat -c %s "$OUT/01-home.png")" -lt 20000 ]; then exit 1; fi
 
@@ -290,7 +291,7 @@ grep -iE "fail|exception|denied|error" "$OUT/logcat.txt" | grep -iE "aves|delete
 # Filter row: back to the collection, open the drawer, pick a media type so the chip row shows.
 adb shell input keyevent KEYCODE_BACK
 sleep 2
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 6
 tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
@@ -306,7 +307,7 @@ shot 10-filter-chips
 # Video editor, last so its navigation cannot disturb the flows above.
 # Upscaling just wrote a new PNG, so the newest tile is no longer the sample
 # video: switch to the Videos tab first so the only tile is the video.
-adb shell am start -n "$PKG/deckers.thibault.aves.MainActivity" > /dev/null
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 5
 adb shell input tap $((W * 373 / 1000)) $((H * 862 / 1000))
 sleep 6
