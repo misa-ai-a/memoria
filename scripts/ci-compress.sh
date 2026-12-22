@@ -13,19 +13,28 @@ ACTIVITY="deckers.thibault.aves.MainActivity"
 OUT="screenshots"
 mkdir -p "$OUT"
 
+step() { echo "step $* at $(date -u +%T)"; }
+
 shot() {
   local name="$1"
-  adb exec-out screencap -p > "$OUT/$name.png"
+  timeout 60 adb exec-out screencap -p > "$OUT/$name.png"
   local size
   size=$(stat -c %s "$OUT/$name.png")
   echo "$name bytes: $size"
   if [ "$size" -lt 20000 ]; then echo "::error::$name is blank or black"; fi
 }
 
+dump_ui() {
+  # uiautomator can hang for minutes on a busy emulator, which is what stalled
+  # the previous run: every dump is on a clock now.
+  local dest="$1"
+  timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  timeout 20 adb shell cat /sdcard/ui.xml > "$dest" 2>/dev/null || true
+}
+
 tap_by_needle() {
   local needle="$1" nth="${2:-1}"
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  dump_ui /tmp/ui.xml
   local bounds
   bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
   echo "bounds for $needle (#$nth): $bounds"
@@ -37,6 +46,7 @@ tap_by_needle() {
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
+step install
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 
 adb shell mkdir -p /sdcard/Pictures
@@ -67,6 +77,7 @@ adb shell input tap $((W * 899 / 1000)) $((H * 829 / 1000))
 sleep 1
 adb shell input tap $((W * 498 / 1000)) $((H * 882 / 1000))
 sleep 25
+step home
 shot 01-home
 
 # A photo, never the video: the editor's Edit action opens the video editor for a
@@ -84,14 +95,12 @@ open_photo_editor() {
     sleep 3
     tap_by_needle "edit" 1 || true
     sleep 8
-    adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
-    adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+    dump_ui /tmp/ui-ed.xml
     if [ ! -s /tmp/ui-ed.xml ]; then
       # A dump taken mid-animation comes back empty; that is not a failed tap.
       echo "empty dump after tile $i, retrying"
       sleep 4
-      adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
-      adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+      dump_ui /tmp/ui-ed.xml
     fi
     echo "dump bytes: $(stat -c %s /tmp/ui-ed.xml 2>/dev/null || echo 0)"
     if grep -q "Trim" /tmp/ui-ed.xml; then
@@ -119,6 +128,7 @@ open_photo_editor() {
 }
 
 open_photo_editor || { echo "::error::never reached the photo editor"; exit 1; }
+step editor entry
 shot 40-editor-entry
 
 # The tool row auto-scrolls, so bring its right end into view before tapping.
@@ -126,11 +136,13 @@ adb shell input swipe $((W * 850 / 1000)) $((H * 872 / 1000)) $((W * 150 / 1000)
 sleep 2
 tap_by_needle "compress" 1 || adb shell input tap $((W * 730 / 1000)) $((H * 872 / 1000))
 sleep 4
+step compress panel
 shot 41-compress-panel
 
 # Balanced, by its label.
 tap_by_needle "balanced" 1 || { echo "::error::Balanced row not found"; exit 1; }
 sleep 3
+step balanced
 shot 41a-compress-balanced
 
 # The action row sits below the targets: scroll the panel itself, then find the
@@ -140,12 +152,13 @@ for i in 1 2 3 4; do
   sleep 1
 done
 sleep 1
+step actions
 shot 41b-compress-actions
 tap_by_needle "compress a copy" 1 || { echo "::error::Compress a copy row not found"; exit 1; }
 sleep 25
+step result
 shot 42-compress-result
-adb shell uiautomator dump /sdcard/ui-res.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-res.xml > /tmp/ui-res.xml 2>/dev/null || true
+dump_ui /tmp/ui-res.xml
 echo "--- result screen text ---"
 grep -o 'text="[^"]*"' /tmp/ui-res.xml 2>/dev/null | sort -u | head -30 || true
 echo "--- compress log lines ---"
