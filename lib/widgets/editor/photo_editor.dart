@@ -1168,18 +1168,23 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             final width = constraints.maxWidth;
+                            // The whole strip is the control: a tap or a drag
+                            // anywhere on it sets the value to the finger, and
+                            // the drag starts on touch-down so the value does
+                            // not wait for the gesture to be recognised.
+                            void setFrom(double dx) {
+                              final f = (dx / width).clamp(0.0, 1.0);
+                              onChanged((min + f * span).clamp(min, max));
+                            }
+
                             return GestureDetector(
                               behavior: HitTestBehavior.opaque,
-                              onTapDown: (details) {
-                                final f = (details.localPosition.dx / width).clamp(0.0, 1.0);
-                                onChanged((min + f * span).clamp(min, max));
-                              },
-                              onHorizontalDragUpdate: (details) {
-                                final delta = details.delta.dx / 220 * span * 0.5;
-                                onChanged((value + delta).clamp(min, max));
-                              },
+                              dragStartBehavior: DragStartBehavior.down,
+                              onTapDown: (details) => setFrom(details.localPosition.dx),
+                              onHorizontalDragStart: (details) => setFrom(details.localPosition.dx),
+                              onHorizontalDragUpdate: (details) => setFrom(details.localPosition.dx),
                               child: SizedBox(
-                                height: 38,
+                                height: 54,
                                 width: double.infinity,
                                 child: CustomPaint(
                                   painter: _RulerPainter(
@@ -1931,13 +1936,21 @@ class _RulerPainter extends CustomPainter {
       final h = major ? 16.0 : 9.0;
       canvas.drawLine(Offset(x, size.height - h), Offset(x, size.height), tick);
     }
+    // A thumb a thumb can find: a wide grip with a head, not a 12 px triangle.
     final mark = Paint()..color = markColor;
-    final path = Path()
-      ..moveTo(centre, size.height - 30)
-      ..lineTo(centre - 6, size.height - 40)
-      ..lineTo(centre + 6, size.height - 40)
+    final head = Path()
+      ..moveTo(centre, size.height - 24)
+      ..lineTo(centre - 9, size.height - 38)
+      ..lineTo(centre + 9, size.height - 38)
       ..close();
-    canvas.drawPath(path, mark);
+    canvas.drawPath(head, mark);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(centre, size.height - 44), width: 7, height: 18),
+        const Radius.circular(3.5),
+      ),
+      mark,
+    );
   }
 
   @override
