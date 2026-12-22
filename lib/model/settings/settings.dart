@@ -165,8 +165,17 @@ class Settings
       }
     }
 
-    if (settings.useTvLayout) {
+    // A television has no touchscreen. A phone that reports leanback anyway is
+    // a phone with a bad feature list, and applying the TV defaults to it takes
+    // away the bottom navigation and the drawer bookmarks.
+    final realTelevision = device.isTelevision && !device.hasTouchscreen;
+    if (settings.forceTvLayout || realTelevision) {
       applyTvSettings();
+    } else if (settings.bottomNavigationActions.length < 2) {
+      // The bottom bar is only built when there are at least two actions, so a
+      // short stored list is a screen with no way to reach Albums or Favourites
+      // and no message saying why. Seed the standard actions instead.
+      settings.bottomNavigationActions = SettingsDefaults.bottomNavigationActions;
     }
   }
 

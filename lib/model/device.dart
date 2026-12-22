@@ -8,7 +8,7 @@ class Device._private() {
   late final bool _canAuthenticateUser, _canPinShortcut, _showPinShortcutFeedback;
   late final bool _canRenderSubdivisionFlagEmojis, _canRequestMediaManagementPermission, _canRequestNotificationPermission;
   late final bool _hasGeocoder, _hasStrongBox, _isDynamicColorAvailable, _supportC2pa, _supportEdgeToEdgeUIMode, _supportPictureInPicture;
-  late final bool _isPhysicalDevice, _isTelevision;
+  late final bool _isPhysicalDevice, _isTelevision, _hasTouchscreen;
 
   String get packageName => _packageName;
 
@@ -38,6 +38,11 @@ class Device._private() {
 
   bool get isTelevision => _isTelevision;
 
+  /// Whether the device reports a touchscreen. A phone that declares the
+  /// leanback feature by mistake is still a phone, and treating it as a
+  /// television strips the app of its navigation.
+  bool get hasTouchscreen => _hasTouchscreen;
+
   bool get showPinShortcutFeedback => _showPinShortcutFeedback;
 
   bool get supportC2pa => _supportC2pa;
@@ -55,6 +60,7 @@ class Device._private() {
     final androidInfo = await deviceService.getAndroidInfo();
     _isPhysicalDevice = androidInfo.isPhysicalDevice;
     _isTelevision = androidInfo.systemFeatures.contains('android.software.leanback');
+    _hasTouchscreen = androidInfo.systemFeatures.contains('android.hardware.touchscreen');
 
     _canAuthenticateUser = await deviceService.canAuthenticateUser();
     _availableProcessors = await deviceService.getAvailableProcessors();
