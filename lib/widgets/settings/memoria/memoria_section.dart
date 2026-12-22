@@ -20,12 +20,12 @@ class MemoriaLookSection extends SettingsSection {
 
   @override
   Future<List<SettingsTile>> tiles(BuildContext context) => Future.value([
-        const _PageTile(
+        _PageTile(
           title: 'Appearance',
           subtitle: 'Light, dark or auto, AMOLED black and the accent colour',
           builder: _appearanceBuilder,
         ),
-        const _PageTile(
+        _PageTile(
           title: 'Performance',
           subtitle: 'Profile, animations, thumbnail quality and cache',
           builder: _performanceBuilder,
@@ -42,7 +42,7 @@ class _PageTile extends SettingsTile {
   final String _subtitle;
   final WidgetBuilder _builder;
 
-  const new({required String title, required String subtitle, required WidgetBuilder builder})
+  new({required String title, required String subtitle, required WidgetBuilder builder})
       : _title = title,
         _subtitle = subtitle,
         _builder = builder;
