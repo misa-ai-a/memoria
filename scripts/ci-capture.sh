@@ -501,7 +501,7 @@ TOOLROW=$((H * 872 / 1000))
 # target, run it, and photograph the card that carries the new size.
 adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 150 / 1000)) $TOOLROW 300
 sleep 2
-adb shell input tap $((W * 860 / 1000)) $TOOLROW
+adb shell input tap $((W * 730 / 1000)) $TOOLROW
 sleep 3
 shot 41-compress-panel
 # the first target row and then the action row, both in the panel above the row
@@ -531,7 +531,7 @@ sleep 3
 open_photo_editor
 adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 100 / 1000)) $TOOLROW 300
 sleep 2
-adb shell input tap $((W * 950 / 1000)) $TOOLROW
+adb shell input tap $((W * 910 / 1000)) $TOOLROW
 sleep 3
 shot 44-upscale-panel
 # 2x is the first factor row, then the action row below the factors
