@@ -475,7 +475,13 @@ shot 39-collection-before-editor
 # The first tile is the sample video by this point in the walk, and the video
 # editor has no compress or upscale. The second tile is a photo.
 open_photo_editor() {
-  adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
+  # The grid order changes as soon as a tool writes a new file, and the video was
+  # opened twice because it moved to the front. Filter to images first.
+  adb shell input tap $((W * 73 / 1000)) $((H * 68 / 1000))
+  sleep 3
+  tap_by_needle "images" 1 || true
+  sleep 5
+  adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
   sleep 8
   adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
   sleep 3
@@ -514,7 +520,7 @@ for i in 1 2 3 4; do
 done
 sleep 1
 shot 41b-compress-actions
-adb shell input tap $((W * 500 / 1000)) $((H * 690 / 1000))
+adb shell input tap $((W * 500 / 1000)) $((H * 766 / 1000))
 sleep 20
 shot 42-compress-result
 same_as 41-compress-panel 42-compress-result
@@ -551,7 +557,7 @@ for i in 1 2 3 4; do
 done
 sleep 1
 shot 44b-upscale-actions
-adb shell input tap $((W * 500 / 1000)) $((H * 690 / 1000))
+adb shell input tap $((W * 500 / 1000)) $((H * 766 / 1000))
 sleep 90
 shot 45-upscale-result
 same_as 44-upscale-panel 45-upscale-result
