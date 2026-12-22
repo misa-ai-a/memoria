@@ -25,6 +25,25 @@ Rules that keep the count honest:
 
 Consecutive clean passes: **0**
 
+## Release gates before any 1.0.0 handoff
+
+The new build carries its own application id (`com.anurag008w.memoria`), so it
+installs beside the earlier build instead of over it. These gates exist because
+of that, and none of them may be skipped:
+
+- [ ] **Side-by-side install, disposable files only.** Install the new app next
+      to the old one on a device that already has the old one. Confirm both
+      launch, confirm the new one reads the same media, and confirm afterwards
+      that the old app's settings, albums and bin are still intact and readable.
+      No real media is deleted or moved during this check.
+- [ ] **First-run line in the app.** On first launch the new build says, in
+      plain words, that it is installed alongside the earlier app, that photos
+      and videos are untouched, and that the earlier app can be removed once he
+      is happy - never by clearing data to fix duplicate icons.
+- [ ] **Nothing written outside app-private storage.** Confirm the new build
+      writes only inside its own private directories, so removing the old app
+      cannot take anything with it.
+
 ## Known gaps recorded, not yet rows
 
 - `LAYOUT-DIALOG-GLYPH`: the layout dialog's section header still draws the stock
