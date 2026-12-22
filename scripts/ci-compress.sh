@@ -111,7 +111,10 @@ open_photo_editor() {
       sleep 3
       continue
     fi
-    if grep -qiE "compress|upscale" /tmp/ui-ed.xml; then
+    # The tool row opens scrolled to its start (Auto, Light, Filters, Crop,
+    # Rotate, Blur), so Compress and Upscale are off to the right and cannot be
+    # used to tell whether the editor opened. Crop and Filters are on screen.
+    if grep -qiE "crop|filters|blur" /tmp/ui-ed.xml; then
       echo "tile $i opened the photo editor"
       return 0
     fi
@@ -132,9 +135,11 @@ step editor entry
 shot 40-editor-entry
 
 # The tool row auto-scrolls, so bring its right end into view before tapping.
-adb shell input swipe $((W * 850 / 1000)) $((H * 872 / 1000)) $((W * 150 / 1000)) $((H * 872 / 1000)) 300
+adb shell input swipe $((W * 900 / 1000)) $((H * 856 / 1000)) $((W * 60 / 1000)) $((H * 856 / 1000)) 400
+sleep 1
+adb shell input swipe $((W * 900 / 1000)) $((H * 856 / 1000)) $((W * 60 / 1000)) $((H * 856 / 1000)) 400
 sleep 2
-tap_by_needle "compress" 1 || adb shell input tap $((W * 730 / 1000)) $((H * 872 / 1000))
+tap_by_needle "compress" 1 || adb shell input tap $((W * 730 / 1000)) $((H * 856 / 1000))
 sleep 4
 step compress panel
 shot 41-compress-panel
