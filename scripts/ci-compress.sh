@@ -166,5 +166,30 @@ shot 42-compress-result
 dump_ui /tmp/ui-res.xml
 echo "--- result screen text ---"
 grep -o 'text="[^"]*"' /tmp/ui-res.xml 2>/dev/null | sort -u | head -30 || true
+# Upscale, the same way: the tool, the factor, the action row by label, the result.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+open_photo_editor || { echo "::error::never reached the photo editor for upscale"; exit 1; }
+adb shell input swipe $((W * 900 / 1000)) $((H * 856 / 1000)) $((W * 60 / 1000)) $((H * 856 / 1000)) 400
+sleep 1
+adb shell input swipe $((W * 900 / 1000)) $((H * 856 / 1000)) $((W * 60 / 1000)) $((H * 856 / 1000)) 400
+sleep 1
+tap_by_needle "upscale" 1 || { echo "::error::Upscale tab not found"; exit 1; }
+sleep 4
+shot 44-upscale-panel
+tap_by_needle "2x" 1 || tap_by_needle "2×" 1 || true
+sleep 3
+shot 44a-upscale-factor
+tap_by_needle "upscale 2" 1 || tap_by_needle "upscale" 2 || true
+sleep 120
+shot 45-upscale-result
+dump_ui /tmp/ui-up.xml
+echo "--- upscale screen text ---"
+grep -o 'text="[^"]*"' /tmp/ui-up.xml 2>/dev/null | sort -u | head -20 || true
+
 echo "--- compress log lines ---"
 adb logcat -d -v brief | grep -iE "compress|OutOfMemory|Exception" | tail -25 || true

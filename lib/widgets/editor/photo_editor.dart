@@ -1832,6 +1832,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   Future<void> _compressPhoto() async {
     _trace('compress: tapped');
+    // Re-encoding a photo that is already inside the target makes it bigger: the
+    // frame that proved this tool works showed 63 KB becoming 86 KB. Say so and
+    // leave the file alone instead of quietly inflating it.
+    if (_originalBytes > 0 && _originalBytes <= _targetBytes) {
+      _trace('compress: skipped, ${_originalBytes} bytes already under ${_targetBytes}');
+      _revealResult('Already ${_sizeLabel(_originalBytes)}, under your ${_sizeLabel(_targetBytes)} target - no copy made');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
