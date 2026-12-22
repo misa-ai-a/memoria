@@ -152,10 +152,12 @@ class EditorHandler(
     /** What this device can hold for one upscale, so the UI can price each factor. */
     private fun capacity(): Map<String, Any> {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
         return mapOf(
             "largeMemoryClassMb" to am.largeMemoryClass,
             "memoryClassMb" to am.memoryClass,
-            "totalMemMb" to (am.memoryInfo.totalMem / 1048576).toInt(),
+            "totalMemMb" to (info.totalMem / 1048576).toInt(),
         )
     }
 
@@ -578,9 +580,11 @@ class EditorHandler(
         fun runProbe(context: Context, modelPath: String, edges: List<Int>, scale: Int) {
             Thread {
                 val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                val deviceInfo = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(deviceInfo)
                 Log.i(
                     PROBE_TAG,
-                    "device totalMemMB=${am.memoryInfo.totalMem / 1048576} memoryClassMB=${am.memoryClass} largeMemoryClassMB=${am.largeMemoryClass} model=${File(modelPath).length() / 1024}KB",
+                    "device totalMemMB=${deviceInfo.totalMem / 1048576} memoryClassMB=${am.memoryClass} largeMemoryClassMB=${am.largeMemoryClass} model=${File(modelPath).length() / 1024}KB",
                 )
                 for (edge in edges) {
                     val px = IntArray(edge * edge)
