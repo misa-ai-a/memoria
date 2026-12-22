@@ -216,12 +216,14 @@ shot 34-settings-top-with-memoria
 TAP 500 150; sleep 4
 shot 35-memoria-section
 dump memoria-section
-TAP 500 250; sleep 6
+# The header occupies y 263..496, so a second tap at 250 collapsed it again.
+# The two tiles sit below the header: Appearance first, Performance second.
+TAP 500 290; sleep 6
 shot 36-appearance-page
 dump appearance-page
 adb shell input keyevent KEYCODE_BACK; sleep 3
-TAP 500 150; sleep 3
-TAP 500 330; sleep 6
+TAP 500 150; sleep 4
+TAP 500 340; sleep 6
 shot 37-performance-page
 dump performance-page
 adb shell input keyevent KEYCODE_BACK; sleep 3
@@ -237,3 +239,9 @@ for entry in "navigation:164" "thumbnails:246" "viewer:327" "video:409" "privacy
   shot "33-settings-$name-page"
   dump "settings-$name"
 done
+
+# Flutter renders a widget that throws as a plain grey block in a release
+# build, which hides the reason. The log keeps the exception and its stack so
+# a grey frame can be diagnosed instead of guessed at.
+adb logcat -d -s flutter:E AndroidRuntime:E > screenshots-ours/logcat.txt 2>&1 || true
+tail -40 screenshots-ours/logcat.txt || true

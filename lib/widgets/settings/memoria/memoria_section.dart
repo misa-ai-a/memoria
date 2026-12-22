@@ -4,6 +4,8 @@
 // (theme, AMOLED, accent) and Performance (profile, animations, thumbnails,
 // cache). Both are built in the app's card language rather than the old list.
 
+import 'package:aves/widgets/settings/common/tile_leading.dart';
+import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/memoria/memoria_settings_pages.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:flutter/material.dart';
@@ -13,7 +15,7 @@ class MemoriaLookSection extends SettingsSection {
   String get key => 'memoria';
 
   @override
-  Widget icon(BuildContext context) => const Icon(Icons.palette_outlined);
+  Widget icon(BuildContext context) => const SettingsTileLeading(icon: Icons.palette_outlined);
 
   @override
   String title(BuildContext context) => 'Appearance & performance';
@@ -53,10 +55,13 @@ class _PageTile extends SettingsTile {
   @override
   String title(BuildContext context) => _title;
 
+  // The same sub-page tile every other Settings section uses, so this row
+  // behaves and looks like the rest of the list instead of being a one-off.
   @override
-  Widget build(BuildContext context) => ListTile(
-        title: Text(_title),
-        subtitle: Text(_subtitle),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: _builder)),
+  Widget build(BuildContext context) => SettingsSubPageTile(
+        title: (_) => _title,
+        subtitle: (_) => Text(_subtitle),
+        routeName: '/settings/memoria/${_title.toLowerCase()}',
+        builder: _builder,
       );
 }

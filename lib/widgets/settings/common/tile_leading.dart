@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 class const SettingsTileLeading({
   super.key,
   required final IconData icon,
-  required final Color color,
+  final Color? color,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
