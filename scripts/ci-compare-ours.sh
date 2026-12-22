@@ -52,6 +52,15 @@ tap_by_needle() {
 
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 
+# The app follows the system theme by default, so night mode on the emulator is
+# how a whole walk runs in dark without hunting for the toggle on a page.
+if [ "${NIGHT:-no}" = "yes" ]; then
+  adb shell cmd uimode night yes > /dev/null 2>&1 || adb shell settings put secure ui_night_mode 2 > /dev/null 2>&1
+  echo "night mode: $(adb shell cmd uimode night 2>/dev/null)"
+else
+  adb shell cmd uimode night no > /dev/null 2>&1 || true
+fi
+
 adb shell mkdir -p /sdcard/Pictures
 for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
 for f in /tmp/samples/*; do
@@ -231,6 +240,13 @@ TAP 500 150; sleep 4
 TAP 500 279; sleep 6
 shot 36-appearance-page
 dump appearance-page
+# The theme block sits at the foot of the page, below the style cards.
+adb shell input swipe 500 1300 500 500 300; sleep 2
+adb shell input swipe 500 1300 500 500 300; sleep 2
+shot 38-appearance-theme-block
+dump appearance-theme-block
+adb shell input swipe 500 500 500 1300 300; sleep 2
+adb shell input swipe 500 500 500 1300 300; sleep 2
 
 # The three styles, switched live from the Appearance page. The picker is the
 # first block on that page, so the three cards sit at a fixed height.
