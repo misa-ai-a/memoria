@@ -508,10 +508,13 @@ shot 41-compress-panel
 # the four targets and is out of sight until the panel is scrolled.
 adb shell input tap $((W * 500 / 1000)) $((H * 620 / 1000))
 sleep 2
-adb shell input swipe $((W * 500 / 1000)) $((H * 690 / 1000)) $((W * 500 / 1000)) $((H * 560 / 1000)) 400
-sleep 2
+for i in 1 2 3 4; do
+  adb shell input swipe $((W * 500 / 1000)) $((H * 680 / 1000)) $((W * 500 / 1000)) $((H * 560 / 1000)) 250
+  sleep 1
+done
+sleep 1
 shot 41b-compress-actions
-adb shell input tap $((W * 500 / 1000)) $((H * 640 / 1000))
+adb shell input tap $((W * 500 / 1000)) $((H * 690 / 1000))
 sleep 20
 shot 42-compress-result
 same_as 41-compress-panel 42-compress-result
@@ -542,10 +545,13 @@ shot 44-upscale-panel
 # is scrolled the same way before it is tapped.
 adb shell input tap $((W * 500 / 1000)) $((H * 600 / 1000))
 sleep 2
-adb shell input swipe $((W * 500 / 1000)) $((H * 690 / 1000)) $((W * 500 / 1000)) $((H * 540 / 1000)) 400
-sleep 2
+for i in 1 2 3 4; do
+  adb shell input swipe $((W * 500 / 1000)) $((H * 680 / 1000)) $((W * 500 / 1000)) $((H * 550 / 1000)) 250
+  sleep 1
+done
+sleep 1
 shot 44b-upscale-actions
-adb shell input tap $((W * 500 / 1000)) $((H * 620 / 1000))
+adb shell input tap $((W * 500 / 1000)) $((H * 690 / 1000))
 sleep 90
 shot 45-upscale-result
 same_as 44-upscale-panel 45-upscale-result
