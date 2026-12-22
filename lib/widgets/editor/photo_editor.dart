@@ -11,11 +11,14 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
+import 'package:aves/widgets/editor/before_after.dart';
 import 'package:aves/theme/memoria_performance.dart';
 import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -80,6 +83,75 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   ThemeData get _t => _editorTheme ?? Theme.of(context);
 
+  @override
+  void initState() {
+    super.initState();
+    EditorChannel.capacity().then((capacity) {
+      if (mounted) setState(() => _capacity = capacity);
+    });
+  }
+
+  int get _upscaleBudgetMb => ((_capacity?.largeMemoryClassMb ?? 256) * _upscaleHeapShare).round();
+
+  int get _maxOutputPixels => ((_upscaleBudgetMb - _upscaleOverheadMb).clamp(4, 4096) * 1024 * 1024) ~/ 4;
+
+  /// The output bitmap at 4 bytes a pixel, the 4x intermediate when the model
+  /// runs twice, and the model's own buffers.
+  int _upscaleCostMb(int outPixels, int scale) {
+    final outputMb = outPixels * 4 / (1024 * 1024);
+    final intermediateMb = scale > 4 ? outPixels / (1024 * 1024) : 0.0;
+    return (outputMb + intermediateMb + _upscaleOverheadMb).round();
+  }
+
+  bool _scaleFits(int scale) {
+    final width = widget.entry.width ?? 0;
+    final height = widget.entry.height ?? 0;
+    if (width <= 0 || height <= 0) return false;
+    return _upscaleCostMb(width * scale * height * scale, scale) <= _upscaleBudgetMb;
+  }
+
+  String _dims(int width, int height) => '$width x $height';
+
+  /// Opens the real result against the original, at the same display size.
+  void _showCompare({required String? path, required String label}) {
+    final file = path == null ? null : File(path);
+    if (file == null || !file.existsSync()) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The saved copy is not readable, so there is nothing to compare yet.')));
+      return;
+    }
+    final width = _compressed?.width ?? _upscaled?.width ?? widget.entry.width ?? 1;
+    final height = _compressed?.height ?? _upscaled?.height ?? widget.entry.height ?? 1;
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.all(12),
+        backgroundColor: const Color(0xFF0A0A0D),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Before and after', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
+                  IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close, color: Colors.white70)),
+                ],
+              ),
+            ),
+            BeforeAfterCompare(
+              before: widget.entry.getThumbnail(extent: 1600),
+              after: FileImage(file),
+              aspectRatio: height > 0 ? width / height : 1,
+              afterLabel: label,
+              caption: 'Drag the divider. Both sides are the real files, drawn at the same size.',
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
   bool _saving = false;
   String? _error;
   PhotoEditResult? _last;
@@ -97,6 +169,19 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   /// Compress and Upscale run in the editor and leave their result here.
   int _targetBytes = 1000000;
+
+  /// The smallest size the encoder can reach on this material before the photo
+  /// stops being a photo. Measured, not a round number.
+  static const int minTargetBytes = 15000;
+  static const List<int> _presetTargets = [500000, 1000000, 2000000, 4000000];
+
+  /// Factors offered for upscaling. The bundled model is 4x: 2x and 3x are its
+  /// own detail sampled down, 8x runs it twice.
+  static const List<int> _upscaleScales = [2, 3, 4, 8];
+  int _upscaleScale = 2;
+  EditorCapacity? _capacity;
+  static const int _upscaleOverheadMb = 90;
+  static const double _upscaleHeapShare = 0.5;
   bool _busy = false;
   CompressResult? _compressed;
   UpscaleResult? _upscaled;
@@ -197,7 +282,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         _saving = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Saved to Pictures/Aves')),
+        const SnackBar(content: Text('Saved to Pictures/Memoria')),
       );
     } on PhotoEditException catch (e) {
       if (mounted) {
@@ -1347,7 +1432,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   /// The result of a tool, in place: what changed, the numbers, then where the
   /// copy went. Same card shape as the rest of the editor.
-  Widget _resultCard({required String headline, required String numbers, required String destination}) {
+  Widget _resultCard({required String headline, required String numbers, required String destination, VoidCallback? onCompare}) {
     final theme = _t;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -1379,6 +1464,17 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                   destination,
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
                 ),
+                if (onCompare != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: onCompare,
+                      icon: const Icon(Icons.compare, size: 18),
+                      label: const Text('Compare with the original'),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1468,6 +1564,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           selected: _targetBytes == 4000000,
           onTap: _busy ? null : () => setState(() => _targetBytes = 4000000),
         ),
+        _choiceRow(
+          title: _presetTargets.contains(_targetBytes) ? 'Custom size' : 'Custom · ${(_targetBytes / 1000).round()} KB',
+          reason: 'Type or slide any size from ${minTargetBytes ~/ 1000} KB up',
+          selected: !_presetTargets.contains(_targetBytes),
+          onTap: _busy ? null : _askCustomTarget,
+        ),
         const SizedBox(height: 4),
         if (_busy) _progressLine(null, 'Compressing a copy…'),
         _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto),
@@ -1475,7 +1577,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           _resultCard(
             headline: '${_sizeLabel(result.bytes)} now',
             numbers: 'was ${_sizeLabel(_originalBytes)} · ${result.width} × ${result.height} · quality ${result.quality}',
-            destination: 'Saved to Pictures/Aves',
+            destination: 'Saved to Pictures/Memoria',
+            onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
           ),
       ],
     );
@@ -1483,10 +1586,32 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   Widget _upscalePanel() {
     final result = _upscaled;
+    final width = widget.entry.width ?? 0;
+    final height = widget.entry.height ?? 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _row(Icons.hd_outlined, 'Upscale', value: '4×', onTap: null),
+        for (final scale in _upscaleScales)
+          Builder(builder: (context) {
+            final fits = width > 0 && height > 0 && _scaleFits(scale);
+            final costMb = width > 0 && height > 0 ? _upscaleCostMb(width * scale * height * scale, scale) : 0;
+            final tight = fits && costMb > _upscaleBudgetMb * 0.7;
+            final selected = scale == _upscaleScale;
+            final note = width <= 0 || height <= 0
+                ? 'This file reports no dimensions'
+                : !fits
+                    ? '${_dims(width * scale, height * scale)} would need about $costMb MB, more than this phone can hold'
+                    : tight
+                        ? '${_dims(width * scale, height * scale)} - close to this phone\'s limit'
+                        : '${_dims(width * scale, height * scale)} - about $costMb MB';
+            return _choiceRow(
+              title: '$scale×',
+              reason: note,
+              selected: selected,
+              onTap: fits && !_busy ? () => setState(() => _upscaleScale = scale) : null,
+            );
+          }),
+        _row(Icons.hd_outlined, 'Upscale ${_upscaleScale}×', onTap: _busy || !_scaleFits(_upscaleScale) ? null : _upscalePhoto),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Align(
@@ -1498,12 +1623,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           ),
         ),
         if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),
-        _row(Icons.auto_awesome, _busy ? 'Working…' : 'Upscale a copy', onTap: _busy ? null : _upscalePhoto),
         if (result != null)
           _resultCard(
             headline: '${result.width} × ${result.height} now',
             numbers: 'was ${_originalWidth} × ${_originalHeight} · ${_sizeLabel(result.bytes)} · ${result.scale}× bigger',
-            destination: 'Saved to Pictures/Aves',
+            destination: 'Saved to Pictures/Memoria',
+            onCompare: () => _showCompare(path: result.path, label: '${result.scale}×'),
           ),
       ],
     );
@@ -1513,6 +1638,61 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final title = widget.entry.bestTitle ?? widget.entry.mimeType;
     final dot = title.lastIndexOf('.');
     return dot > 0 ? title.substring(0, dot) : title;
+  }
+
+  /// An exact target size, typed or slid. The floor is where the photo stops
+  /// being recognisable on this encoder, not a round number.
+  Future<void> _askCustomTarget() async {
+    final controller = TextEditingController(text: (_targetBytes / 1000).round().toString());
+    var value = (_targetBytes / 1000).clamp(minTargetBytes / 1000, 4000).toDouble();
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Target size'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Size in KB', suffixText: 'KB'),
+                onChanged: (text) {
+                  final parsed = int.tryParse(text);
+                  if (parsed == null) return;
+                  setDialogState(() => value = parsed.clamp(minTargetBytes / 1000, 4000).toDouble());
+                },
+              ),
+              const SizedBox(height: 16),
+              Slider(
+                value: value,
+                min: minTargetBytes / 1000,
+                max: 4000,
+                divisions: 4000 - (minTargetBytes ~/ 1000),
+                label: '${value.round()} KB',
+                onChanged: (v) => setDialogState(() {
+                  value = v;
+                  controller.text = v.round().toString();
+                }),
+              ),
+              Text(
+                'Smallest usable is about ${minTargetBytes ~/ 1000} KB: below that the photo is a thumbnail.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.of(context).pop((value * 1000).round()), child: const Text('Use this size')),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (result != null && mounted) {
+      setState(() => _targetBytes = result);
+    }
   }
 
   Future<void> _compressPhoto() async {
@@ -1532,6 +1712,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     } on EditorException catch (e) {
       if (mounted) {
         setState(() => _error = e.message);
+        // The error line sits under the panel, so on a phone it can be out of
+        // sight: a failed compress looked like nothing happening at all.
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: ${e.message}')));
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: $e')));
       }
     } finally {
       if (mounted) {
@@ -1574,7 +1762,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         uri: widget.entry.uri,
         name: _baseName,
         modelPath: modelFile.path,
-        scale: 4,
+        scale: _upscaleScale,
+        maxOutputPixels: _maxOutputPixels,
         onProgress: (progress) {
           if (mounted) setState(() => _upscaleProgress = progress);
         },
@@ -1583,7 +1772,15 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         setState(() => _upscaled = result);
       }
     } on EditorException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() => _error = e.message);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: ${e.message}')));
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: $e')));
+      }
     } finally {
       if (mounted) {
         setState(() {
