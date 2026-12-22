@@ -25,6 +25,7 @@ import 'package:aves/services/accessibility_service.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/colors.dart';
 import 'package:aves/theme/memoria_appearance.dart';
+import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/text.dart';
 import 'package:aves/theme/themes.dart';
@@ -321,10 +322,16 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                 // a restart, everywhere the theme is used.
                                 builder: (context, _) {
                                   final mAccent = MAppearanceSettings.instance.accent;
-                                  final mLight = Themes.lightTheme(mAccent, initialized, knownLocale);
-                                  final mDark = MAppearanceSettings.instance.amoled
-                                      ? Themes.blackTheme(mAccent, initialized, knownLocale)
-                                      : Themes.darkTheme(mAccent, initialized, knownLocale);
+                                  // The app's own theme stays the base (it carries the
+                                  // extensions the rest of the app reads); the style layer
+                                  // replaces surface, shapes and type on top of it.
+                                  final mStyle = MAppearanceSettings.instance.style;
+                                  final mLight = MStyles.apply(Themes.lightTheme(mAccent, initialized, knownLocale), style: mStyle, brightness: Brightness.light);
+                                  final mDark = MStyles.apply(
+                                    MAppearanceSettings.instance.amoled ? Themes.blackTheme(mAccent, initialized, knownLocale) : Themes.darkTheme(mAccent, initialized, knownLocale),
+                                    style: mStyle,
+                                    brightness: Brightness.dark,
+                                  );
                                   return MaterialApp(
                                 navigatorKey: navigatorKey,
                                 home: home,

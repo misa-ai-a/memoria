@@ -1,4 +1,5 @@
 import 'package:aves/theme/durations.dart';
+import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/theme/themes.dart';
 import 'package:aves/widgets/common/basic/divider.dart';
 import 'package:aves/widgets/common/identity/highlight_title.dart';
@@ -74,14 +75,14 @@ class const AvesExpansionTile({
     final animationDuration = context.select<DurationsData, Duration>((v) => v.expansionTileAnimation);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final spec = MStyleSpec.of(context);
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      margin: EdgeInsets.symmetric(horizontal: spec.style == MStyle.compact ? 10 : 12, vertical: spec.groupGap / 4),
       decoration: BoxDecoration(
-        color: Themes.firstLayerColor(context),
-        borderRadius: BorderRadius.circular(24),
-        // A hairline keeps a collapsed card readable as a card on a surface
-        // that is the same tone. It is neutral, never a status colour.
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45)),
+        color: spec.card,
+        borderRadius: BorderRadius.circular(spec.cardRadius),
+        border: spec.cardBorder != null ? Border.all(color: spec.cardBorder!) : null,
+        boxShadow: spec.cardShadow,
       ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTileCard(
@@ -93,7 +94,7 @@ class const AvesExpansionTile({
       expandable: enabled,
       initiallyExpanded: initiallyExpanded,
       finalPadding: const EdgeInsets.symmetric(vertical: 6.0),
-      baseColor: Themes.firstLayerColor(context),
+      baseColor: spec.card,
       expandedTextColor: colorScheme.onSurface,
       duration: animationDuration,
       shadowColor: theme.shadowColor,

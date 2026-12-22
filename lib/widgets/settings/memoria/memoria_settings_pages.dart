@@ -5,6 +5,7 @@
 // choice that is on. Both pages write through to settings that persist.
 
 import 'package:aves/theme/memoria_appearance.dart';
+import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/theme/memoria_performance.dart';
 import 'package:aves/theme/memoria_tokens.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,24 @@ class MemoriaAppearancePage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(MSpace.m, 0, MSpace.m, MSpace.xxl),
             children: [
+              const MSectionLabel('Style'),
+              MCard(
+                child: Padding(
+                  padding: const EdgeInsets.all(MSpace.s),
+                  child: Row(
+                    children: [
+                      for (final style in MStyle.values)
+                        Expanded(
+                          child: _StyleCard(
+                            style: style,
+                            selected: appearance.style == style,
+                            onTap: () => appearance.setStyle(style),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               const MPreviewCard(),
               const MSectionLabel('Theme'),
               MCard(
@@ -168,6 +187,88 @@ class MemoriaPerformancePage extends StatelessWidget {
 
 /// The reference app puts a circular button behind the back arrow, which is
 /// what makes its sub-pages read as one family.
+/// One of the three looks, shown as a miniature of itself so the choice is
+/// visual rather than a word.
+class _StyleCard extends StatelessWidget {
+  final MStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const new({required this.style, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final spec = MStyleSpec.of(context);
+    final tint = style == MStyle.editorial
+        ? const Color(0xFF7C6BD6)
+        : style == MStyle.glass
+            ? theme.colorScheme.primary
+            : theme.colorScheme.onSurfaceVariant;
+    final paper = style == MStyle.editorial
+        ? const Color(0xFFFBF9F5)
+        : style == MStyle.glass
+            ? const Color(0xFF0A0A0D)
+            : const Color(0xFFF7F7F9);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 84,
+              decoration: BoxDecoration(
+                color: paper,
+                borderRadius: BorderRadius.circular(style == MStyle.compact ? 8 : 16),
+                border: Border.all(
+                  color: selected ? theme.colorScheme.primary : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  width: selected ? 2 : 1,
+                ),
+              ),
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: style == MStyle.editorial ? 9 : 6,
+                    width: style == MStyle.editorial ? 34 : 24,
+                    decoration: BoxDecoration(color: tint.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(3)),
+                  ),
+                  const SizedBox(height: 6),
+                  for (var i = 0; i < 3; i++)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: style == MStyle.compact ? 3 : 5),
+                      child: Container(
+                        height: style == MStyle.compact ? 5 : 10,
+                        decoration: BoxDecoration(
+                          color: style == MStyle.glass
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(style == MStyle.compact ? 2 : 4),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              style.label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: selected ? theme.colorScheme.primary : spec.labelStyle(context).color,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class MPageBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
 

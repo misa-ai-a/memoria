@@ -229,6 +229,18 @@ TAP 500 279; sleep 6
 shot 36-appearance-page
 dump appearance-page
 
+# The three styles, switched live from the Appearance page. The picker is the
+# first block on that page, so the three cards sit at a fixed height.
+for st in "1:180" "2:500" "3:820"; do
+  idx="${st%%:*}"; x="${st##*:}"
+  TAP "$x" 205; sleep 5
+  shot "40-style${idx}-appearance"
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  shot "41-style${idx}-settings"
+  TAP 500 279; sleep 4
+done
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
 for entry in "navigation:164" "thumbnails:246" "viewer:327" "video:409" "privacy:490" \
              "accessibility:572" "display:653" "language:735" "cloud-backup:816"; do
   name="${entry%%:*}"; y="${entry##*:}"

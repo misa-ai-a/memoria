@@ -1,4 +1,5 @@
 import 'package:aves/theme/durations.dart';
+import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/theme/styles.dart';
 import 'package:aves/theme/themes.dart';
 import 'package:aves/widgets/common/extensions/theme.dart';
@@ -18,7 +19,13 @@ class const SettingsTileLeading({
     // One accent for every section chip. Ten sections in ten colours would be
     // decoration; a single accent means the chip marks "this is a section" and
     // nothing else, and it follows the user's accent choice.
-    final chipColor = Theme.of(context).colorScheme.primary;
+    final spec = MStyleSpec.of(context);
+    final tint = spec.tintFor(icon.codePoint.toString());
+    if (!spec.bubbleLeading) {
+      // Compact: a small monochrome icon, no bubble at all.
+      return Icon(icon, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    }
+    final chipColor = spec.style == MStyle.editorial ? tint.withValues(alpha: 0.14) : tint.withValues(alpha: spec.glassy ? 0.22 : 1);
     return AnimatedContainer(
       padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
@@ -29,7 +36,7 @@ class const SettingsTileLeading({
       child: Icon(
         icon,
         size: 19,
-        color: Colors.white,
+        color: spec.style == MStyle.editorial ? tint : Colors.white,
       ),
     );
   }
