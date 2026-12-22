@@ -40,6 +40,7 @@ jobs:
   apk:
     needs: analyze
     if: ${{ github.event.inputs.stage != 'analyze' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -152,6 +153,7 @@ jobs:
   screenshots:
     needs: analyze
     if: ${{ github.event.inputs.stage != 'analyze' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -255,6 +257,7 @@ jobs:
   compare:
     needs: analyze
     if: ${{ github.event.inputs.stage != 'analyze' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
