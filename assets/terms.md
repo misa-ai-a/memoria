@@ -1,12 +1,14 @@
+## Memoria
+
+Memoria is a gallery for the photos and videos on this device. It browses, edits, compresses and upscales them, and it keeps them on the phone unless you choose to share them.
+
 ## Terms of Service
 
-"Memoria" is a personal build of the open-source gallery app Aves, made for its maintainer's own use. It lets you browse, edit, compress and upscale your local photos and videos.
-
-The app is designed for legal, authorized and acceptable purposes.
+The app is designed for legal, authorized and acceptable purposes. Use of the app is at your own risk.
 
 ## Disclaimer
 
-The app is released "as-is", without any warranty, responsibility or liability. Use of the app is at your own risk.
+The app is released "as-is", without any warranty, responsibility or liability.
 
 ## Privacy Policy
 
@@ -16,8 +18,12 @@ __Optionally, with your consent, the app accesses the inventory of installed app
 
 __Optionally, with your consent, the app collects anonymous error and diagnostic data__ to improve the app quality. We use Firebase Crashlytics, and the anonymous data are stored on their servers. Please note that those are anonymous data, there is absolutely nothing personal about those data.
 
-## Credits
+## Original work
 
-Memoria is based on Aves Gallery by Thibault Deckers, used under its open-source licence. The upstream project and its documentation live at https://github.com/deckerst/aves
+Based on Aves by Thibault Deckers, BSD 3-Clause.
 
-This build is maintained by Anurag Wankhede.
+Source: https://github.com/deckerst/aves
+
+Licence: https://github.com/deckerst/aves/blob/main/LICENSE
+
+Memoria keeps Aves' copyright notice, its licence text and its NOTICE file. The licence is also reachable any time from Settings, About, License.
