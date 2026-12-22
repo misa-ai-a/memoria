@@ -407,14 +407,25 @@ adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
 sleep 6
 shot 23-backup-page-search
 
+# Every later section starts from a known screen. `am start` alone resumes
+# whatever the walk left open, which is how the settings search turned into the
+# collection search and how the editor section opened a video.
+goto_collection() {
+  adb shell am force-stop "$PKG"
+  sleep 2
+  adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+  sleep 10
+}
+
 # TV mode on, off, then a restart: the sequence that emptied the nav list and
 # left the bar missing on a phone. The bar has to come back by itself.
-adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
-sleep 6
+goto_collection
 adb shell input tap $((W * 73 / 1000)) $((H * 68 / 1000))
 sleep 4
-adb shell input tap $((W * 413 / 1000)) $((H * 140 / 1000))
+shot 38a-drawer-for-tv
+adb shell input tap $((W * 413 / 1000)) $((H * 165 / 1000))
 sleep 6
+shot 38a2-settings-open
 adb shell input tap $((W * 818 / 1000)) $((H * 70 / 1000))
 sleep 3
 adb shell input text "TV layout"
@@ -447,8 +458,7 @@ grep -o 'content-desc="[^"]*"' /tmp/ui-nav.xml 2>/dev/null | sort -u | head -20 
 # accessibility dump, so the tool row is anchored by swiping it to its end and
 # then tapped at measured fractions of the width.
 # ---------------------------------------------------------------------------
-adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
-sleep 6
+goto_collection
 # The settings walk leaves a filter chip active, and an empty grid swallows every
 # tap below it. Clear it until the grid has content again.
 for attempt in 1 2 3; do
@@ -460,8 +470,22 @@ for attempt in 1 2 3; do
   sleep 3
 done
 shot 39-collection-before-editor
-adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
-sleep 8
+# The first tile is the sample video by this point in the walk, and the video
+# editor has no compress or upscale. The second tile is a photo.
+open_photo_editor() {
+  adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
+  sleep 8
+  adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+  sleep 3
+  tap_by_needle "edit" 1 || true
+  sleep 8
+  adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+  if grep -q "Trim" /tmp/ui-ed.xml; then
+    echo "::warning::opened the video editor instead of the photo editor"
+  fi
+}
+open_photo_editor
 adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
 sleep 3
 tap_by_needle "edit" 1 || true
@@ -502,12 +526,7 @@ adb shell input keyevent KEYCODE_BACK
 sleep 3
 
 # Upscale: same editor, the other end of the tool row.
-adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
-sleep 8
-adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
-sleep 3
-tap_by_needle "edit" 1 || true
-sleep 8
+open_photo_editor
 adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 100 / 1000)) $TOOLROW 300
 sleep 2
 adb shell input tap $((W * 950 / 1000)) $TOOLROW
@@ -533,12 +552,7 @@ adb shell input keyevent KEYCODE_BACK
 sleep 3
 
 # Slider mid-drag: a slow swipe that is still moving when the frame is taken.
-adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
-sleep 8
-adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
-sleep 3
-tap_by_needle "edit" 1 || true
-sleep 8
+open_photo_editor
 adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 150 / 1000)) $TOOLROW 300
 sleep 2
 adb shell input tap $((W * 113 / 1000)) $((H * 894 / 1000))
