@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# One screen, end to end: a photo, Balanced, Compress a copy, the result card.
+#
+# The full walk drifted: a bottom bar tap left the collection on the Favorites
+# filter, so every later frame showed an empty grid. This script never touches
+# the bottom bar, and it picks its targets by their labels instead of by pixel
+# fractions, so a panel that scrolls cannot move the tap off the row.
+set -uo pipefail
+
+APK="build/app/outputs/flutter-apk/app-izzy-debug.apk"
+PKG="com.anurag008w.memoria.debug"
+ACTIVITY="deckers.thibault.aves.MainActivity"
+OUT="screenshots"
+mkdir -p "$OUT"
+
+shot() {
+  local name="$1"
+  adb exec-out screencap -p > "$OUT/$name.png"
+  local size
+  size=$(stat -c %s "$OUT/$name.png")
+  echo "$name bytes: $size"
+  if [ "$size" -lt 20000 ]; then echo "::error::$name is blank or black"; fi
+}
+
+tap_by_needle() {
+  local needle="$1" nth="${2:-1}"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  local bounds
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  echo "bounds for $needle (#$nth): $bounds"
+  if [ -z "$bounds" ]; then return 1; fi
+  local nums x1 y1 x2 y2
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
+adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
+
+adb shell mkdir -p /sdcard/Pictures
+for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
+for f in /tmp/samples/*; do
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$(basename "$f")" > /dev/null 2>&1 || true
+done
+
+adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
+adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
+
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+sleep 20
+
+SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
+W=$(echo "$SIZE_STR" | cut -dx -f1)
+H=$(echo "$SIZE_STR" | cut -dx -f2)
+echo "device size: ${W}x${H}"
+
+# First-run terms screen.
+adb shell input tap $((W * 899 / 1000)) $((H * 829 / 1000))
+sleep 1
+adb shell input tap $((W * 498 / 1000)) $((H * 882 / 1000))
+sleep 25
+shot 01-home
+
+# A photo, never the video: the editor's Edit action opens the video editor for a
+# video, and the walk had been doing exactly that. Try up to three tiles.
+open_photo_editor() {
+  local i
+  for i in 1 2 3; do
+    case $i in
+      1) adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000)) ;;
+      2) adb shell input tap $((W * 379 / 1000)) $((H * 280 / 1000)) ;;
+      3) adb shell input tap $((W * 630 / 1000)) $((H * 280 / 1000)) ;;
+    esac
+    sleep 7
+    adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+    sleep 3
+    tap_by_needle "edit" 1 || true
+    sleep 8
+    adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
+    adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+    if grep -q "Trim" /tmp/ui-ed.xml; then
+      echo "tile $i is the video, backing out"
+      adb shell input keyevent KEYCODE_BACK
+      sleep 2
+      adb shell input keyevent KEYCODE_BACK
+      sleep 3
+      continue
+    fi
+    if grep -qi "compress" /tmp/ui-ed.xml; then
+      echo "tile $i opened the photo editor"
+      return 0
+    fi
+    echo "tile $i did not reach the editor, backing out"
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+    adb shell input keyevent KEYCODE_BACK
+    sleep 3
+  done
+  return 1
+}
+
+open_photo_editor || { echo "::error::never reached the photo editor"; exit 1; }
+shot 40-editor-entry
+
+# The tool row auto-scrolls, so bring its right end into view before tapping.
+adb shell input swipe $((W * 850 / 1000)) $((H * 872 / 1000)) $((W * 150 / 1000)) $((H * 872 / 1000)) 300
+sleep 2
+tap_by_needle "compress" 1 || adb shell input tap $((W * 730 / 1000)) $((H * 872 / 1000))
+sleep 4
+shot 41-compress-panel
+
+# Balanced, by its label.
+tap_by_needle "balanced" 1 || { echo "::error::Balanced row not found"; exit 1; }
+sleep 3
+shot 41a-compress-balanced
+
+# The action row sits below the targets: scroll the panel itself, then find the
+# row by its label rather than by a fraction of the screen.
+for i in 1 2 3 4; do
+  adb shell input swipe $((W * 500 / 1000)) $((H * 680 / 1000)) $((W * 500 / 1000)) $((H * 540 / 1000)) 250
+  sleep 1
+done
+sleep 1
+shot 41b-compress-actions
+tap_by_needle "compress a copy" 1 || { echo "::error::Compress a copy row not found"; exit 1; }
+sleep 25
+shot 42-compress-result
+adb shell uiautomator dump /sdcard/ui-res.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-res.xml > /tmp/ui-res.xml 2>/dev/null || true
+echo "--- result screen text ---"
+grep -o 'text="[^"]*"' /tmp/ui-res.xml 2>/dev/null | sort -u | head -30 || true
+echo "--- compress log lines ---"
+adb logcat -d -v brief | grep -iE "compress|OutOfMemory|Exception" | tail -25 || true

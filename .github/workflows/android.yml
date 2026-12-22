@@ -20,6 +20,10 @@ on:
         description: "Measure upscale memory against the real model instead of running the walk"
         type: boolean
         default: false
+      focus:
+        description: "Capture only the compress result instead of the whole walk"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -297,7 +301,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/ci-capture.sh
+          script: ${{ github.event.inputs.focus == 'true' && 'bash scripts/ci-compress.sh' || 'bash scripts/ci-capture.sh' }}
 
       # The user's phone can run either navigation mode, and the editor's tab
       # row has to clear the gesture pill as well as the three-button bar. The
