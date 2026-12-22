@@ -15,8 +15,15 @@ class MemoriaAppearancePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final appearance = MAppearanceSettings.instance;
+    // These pages are pushed as plain routes and were rendering with whatever
+    // theme the route inherited, which stayed light inside a dark app: a dark
+    // page with light cards and dark labels. The style's own theme is applied
+    // here so the page, its cards and its text always agree.
+    return Theme(
+      data: MStyles.apply(Theme.of(context), style: appearance.style, brightness: MStyleSpec.resolvedBrightness(context)),
+      child: Builder(builder: (context) {
+    final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: MStyleSpec.of(context).page,
       appBar: MPageBar(title: 'Appearance'),
@@ -123,6 +130,8 @@ class MemoriaAppearancePage extends StatelessWidget {
         },
       ),
     );
+      }),
+    );
   }
 }
 
@@ -131,8 +140,11 @@ class MemoriaPerformancePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final perf = MPerformance.instance;
+    return Theme(
+      data: MStyles.apply(Theme.of(context), style: MAppearanceSettings.instance.style, brightness: MStyleSpec.resolvedBrightness(context)),
+      child: Builder(builder: (context) {
+    final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: MStyleSpec.of(context).page,
       appBar: MPageBar(title: 'Performance'),
@@ -200,6 +212,8 @@ class MemoriaPerformancePage extends StatelessWidget {
           );
         },
       ),
+    );
+      }),
     );
   }
 }
