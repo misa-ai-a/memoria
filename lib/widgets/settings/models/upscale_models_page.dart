@@ -13,6 +13,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:aves/l10ngen/app_localizations.dart';
 
 import 'package:aves/services/upscale_model_manager.dart';
+import 'package:aves/theme/memoria_appearance.dart';
+import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/view/refra/refra_theme.dart';
 
 class UpscaleModelsPage extends StatefulWidget {
@@ -147,18 +149,26 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     // This page is pushed from the editor, which keeps its own Localizations:
     // without this the AppBar throws "No MaterialLocalizations found" and the
     // page renders as a red error screen on top of a working download.
+    // The page is pushed from the editor, which draws its own palette, so it has
+    // to draw that palette too: it was rendering light inside the dark editor.
+    final themed = Theme(
+      data: MStyles.apply(Theme.of(context), style: MAppearanceSettings.instance.style, brightness: MStyleSpec.resolvedBrightness(context)),
+      child: Builder(builder: (context) => _buildPage(context, installedCount)),
+    );
     return Localizations(
       locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
       delegates: const [
         ...AppLocalizations.localizationsDelegates,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      child: _buildPage(context, installedCount),
+      child: themed,
     );
   }
 
   Widget _buildPage(BuildContext context, int installedCount) {
+    final spec = MStyleSpec.of(context);
     return Scaffold(
+      backgroundColor: spec.page,
       appBar: AppBar(title: const Text('Upscaling models')),
       body: ListView(
         padding: const EdgeInsets.only(top: RefraSpacing.large),
