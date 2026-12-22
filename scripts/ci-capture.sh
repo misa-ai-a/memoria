@@ -82,6 +82,14 @@ shot 01-home
 tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
 shot 01b-drawer
+# About: the mark here is one of the two places the identity is read at a
+# glance, so it gets its own frame instead of only existing in code. The drawer
+# is still open, and its About button is found by its label.
+tap_by_needle "about" 1 || true
+sleep 4
+shot 01c-about
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
