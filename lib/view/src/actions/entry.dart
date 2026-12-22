@@ -50,7 +50,7 @@ extension ExtraEntryActionView on EntryAction {
       .open => l10n.entryActionOpen,
       .openVideoPlayer => l10n.videoControlsPlayOutside,
       .openMap => l10n.entryActionOpenMap,
-      .setAs => l10n.entryActionSetAs,
+      .setAs => l10n.entryActionSetWallpaper,
       .cast => l10n.entryActionCast,
       // platform
       .rotateScreen => l10n.entryActionRotateScreen,

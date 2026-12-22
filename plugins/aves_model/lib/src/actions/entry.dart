@@ -67,6 +67,7 @@ class EntryActions {
     .copy,
     .move,
     .toggleFavourite,
+    .setAs,
     .rotateScreen,
     .viewSource,
   ];

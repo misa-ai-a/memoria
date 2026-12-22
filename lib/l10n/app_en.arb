@@ -136,6 +136,7 @@
   "entryActionEdit": "Edit",
   "entryActionOpen": "Open with",
   "entryActionSetAs": "Set as",
+  "entryActionSetWallpaper": "Set wallpaper",
   "entryActionCast": "Cast",
   "entryActionOpenMap": "Show in map app",
   "entryActionRotateScreen": "Rotate screen",
@@ -1094,6 +1095,7 @@
 
   "viewerOpenPanoramaButtonLabel": "OPEN PANORAMA",
   "viewerSetWallpaperButtonLabel": "SET WALLPAPER",
+  "viewerSetWallpaperSuccess": "Wallpaper set",
   "viewerErrorUnknown": "Oops!",
   "viewerErrorDoesNotExist": "The file no longer exists.",
 

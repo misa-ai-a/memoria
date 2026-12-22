@@ -34,6 +34,7 @@ import 'package:aves/l10ngen/app_localizations.dart';
 import 'package:aves/widgets/editor/editor_page.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
+import 'package:aves/widgets/viewer/action/set_wallpaper_action.dart';
 import 'package:aves/widgets/viewer/action/printer.dart';
 import 'package:aves/widgets/viewer/action/single_entry_editor.dart';
 import 'package:aves/widgets/viewer/controls/notifications.dart';
@@ -280,9 +281,9 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           if (!success) showNoMatchingAppDialog(context);
         });
       case .setAs:
-        appService.setAs(targetEntry.uri, targetEntry.mimeType).then((success) {
-          if (!success) showNoMatchingAppDialog(context);
-        });
+        // The gallery's own wallpaper picker replaces the system chooser: one tap,
+        // Home / Lock / both, and it applies without leaving the viewer.
+        unawaited(setEntryAsWallpaper(context, targetEntry));
       case .cast:
         const CastNotification(true).dispatch(context);
       // platform
