@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.ExifInterface
 import android.graphics.BitmapFactory
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.Debug
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.net.toUri
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
 import io.flutter.plugin.common.MethodCall
@@ -177,6 +179,31 @@ class EditorHandler(
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
+    /** Carries the tags a gallery actually uses from the source to the copy. */
+    private fun copyMetadata(sourceUri: String, target: File): Boolean = try {
+        if (!target.isFile) {
+            false
+        } else {
+            val input = context.contentResolver.openInputStream(sourceUri.toUri())
+            if (input == null) {
+                false
+            } else {
+                input.use {
+                    val from = ExifInterface(it)
+                    val to = ExifInterface(target.absolutePath)
+                    for (tag in METADATA_TAGS) {
+                        from.getAttribute(tag)?.let { value -> to.setAttribute(tag, value) }
+                    }
+                    to.saveAttributes()
+                    true
+                }
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(CHANNEL, "could not copy metadata", e)
+        false
+    }
+
     private fun galleryFile(name: String): File {
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Memoria")
         return File(dir, name)
@@ -269,6 +296,10 @@ class EditorHandler(
                 result.error("compress-save", "cannot write $targetName", null)
                 return
             }
+            // The copy is re-encoded, so the date, the place and the camera do
+            // not survive on their own. They are what makes a photo findable in
+            // a gallery, so they are carried over explicitly.
+            val metadataCopied = copyMetadata(uriString, galleryFile(targetName))
             result.success(
                 mapOf(
                     "uri" to saved.toString(),
@@ -277,6 +308,7 @@ class EditorHandler(
                     "width" to outWidth,
                     "height" to outHeight,
                     "quality" to quality,
+                    "metadataCopied" to metadataCopied,
                 )
             )
         }
@@ -518,6 +550,20 @@ class EditorHandler(
 
     companion object {
         private const val PROBE_TAG = "UpscaleProbe"
+
+        private val METADATA_TAGS = arrayOf(
+            ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_DATETIME,
+            ExifInterface.TAG_MAKE,
+            ExifInterface.TAG_MODEL,
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.TAG_GPS_LATITUDE,
+            ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF,
+            ExifInterface.TAG_GPS_ALTITUDE,
+            ExifInterface.TAG_GPS_ALTITUDE_REF,
+        )
 
         /** Fallback budget when the caller sends none: about 24 MP of output. */
         private const val DEFAULT_MAX_OUTPUT_PIXELS = 24_000_000L
