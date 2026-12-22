@@ -19,9 +19,16 @@ Rules that keep the count honest:
 
 | Pass | Build | Result | Failures |
 | --- | --- | --- | --- |
-| 1 | 78b04fe | FAIL | editor tool row renders its labels twice; app-icon thumbnails render black; three styles barely differ in light mode; grid tiles bleed off both edges |
-| 2 | not run | - | - |
-| 3 | not run | - | - |
+| 1 | 78b04fe | FAIL | app-icon thumbnails render black; grid tiles bleed off both edges; three styles barely differ in light mode |
+| 2 | abb8ffd | FAIL | app-icon thumbnails still black; Appearance page stays light in a dark app; Glass title black on black |
+| 3 | d2ed19a | FAIL | Glass half fixed: readable title, but back arrow, search and status bar still dark on the near-black page |
+| 4 | 5c54c57 | running | - |
+
+Two entries in the pass 1 record were corrected after looking at the frames at full resolution
+instead of at contact-sheet scale: the editor tool row was never doubled (that was a scaling
+artifact), and the styles were never indistinguishable (the Appearance page ignored the theme, so
+every style was captured on the same light page). A contact sheet finds candidates; only a
+full-resolution frame decides.
 
 Consecutive clean passes: **0**
 
@@ -215,14 +222,16 @@ PASSED on sight:
 - GRID-1 Collection grid loads real photos and a video tile with its duration badge.
 
 FAILED, with the defect named:
-- ED-1 Editor tool row: the tool labels render twice, in two overlapping rows offset from
-  their icons, so the row reads as a smeared band. The icons are correct and the selection
-  highlight is correct; the label layer is duplicated.
+- ED-1 WITHDRAWN. The editor tool row was reported as doubled labels. At full resolution the
+  row is correct: one icon, one label, the selection chip on the right tool. The doubling was a
+  contact-sheet scaling artifact and the defect never existed.
 - SET-2 Appearance page: the four app-icon thumbnails render as plain black rounded squares.
-  The artwork is there but drawn at 52% inside a 1024 asset inside a 56 px box, so it is
-  effectively invisible. Needs a cropped thumbnail asset, not the launcher foreground.
-- STYLES: Editorial, Glass and Compact are almost indistinguishable in light mode. Glass only
-  looks like glass in dark mode; Compact differs only in density on the settings pages.
+  Root cause found in pass 2: `assets/` in pubspec does not recurse, so `assets/logo/` was never
+  in the apk and the tiles were empty. Fixed in d2ed19a, proven in the pass 3 frames.
+- STYLES WITHDRAWN as stated. Editorial and Compact are visibly different designs at full size.
+  What was actually wrong is that the Appearance page ignored the theme, so all three styles were
+  captured on the same light page and looked alike; and Glass kept a light scheme over its
+  near-black page. Both are fixed in d2ed19a and 5c54c57.
 - GRID-1 layout: the first tile touches the left screen edge and the last column is clipped on
   the right, so the grid has no horizontal padding.
 

@@ -353,9 +353,13 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                   child: child,
                                 ),
                                 onGenerateTitle: (context) => context.l10n.appName,
-                                theme: mLight,
+                                // Glass is dark glass: it draws a near-black page in
+                                // every mode, so it has to be built on the app's dark
+                                // theme or Aves' own surfaces stay light under light
+                                // text. The other two styles follow the mode.
+                                theme: mStyle == MStyle.glass ? mDark : mLight,
                                 darkTheme: mDark,
-                                themeMode: MAppearanceSettings.instance.themeMode,
+                                themeMode: mStyle == MStyle.glass ? ThemeMode.dark : MAppearanceSettings.instance.themeMode,
                                 locale: settingsLocale,
                                 localizationsDelegates: const [
                                   // order matters for resolution of sublocales (e.g. `en_Shaw` before `en`)

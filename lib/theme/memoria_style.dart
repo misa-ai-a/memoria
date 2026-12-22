@@ -50,7 +50,7 @@ class MStyleSpec {
   /// `Theme.of(context).brightness` was not enough: inside the settings routes
   /// it came back light while the app itself was dark, so a page styled from it
   /// stayed light in a dark app.
-  static Brightness resolvedBrightness(BuildContext context) => switch (MAppearanceSettings.instance.themeMode) {
+  static Brightness resolvedBrightness(BuildContext context) => switch (MAppearanceSettings.instance.style == MStyle.glass ? ThemeMode.dark : MAppearanceSettings.instance.themeMode) {
         ThemeMode.dark => Brightness.dark,
         ThemeMode.light => Brightness.light,
         ThemeMode.system => MediaQuery.platformBrightnessOf(context),
