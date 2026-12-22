@@ -406,3 +406,103 @@ shot 22-settings-search
 adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
 sleep 6
 shot 23-backup-page-search
+
+# ---------------------------------------------------------------------------
+# Compress and Upscale, end to end, with the proof each one needs: the result
+# card with its own numbers, and the before/after divider showing the saved file
+# against the original. The editor is a Flutter surface with no text nodes in the
+# accessibility dump, so the tool row is anchored by swiping it to its end and
+# then tapped at measured fractions of the width.
+# ---------------------------------------------------------------------------
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+sleep 6
+adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
+sleep 8
+adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+sleep 3
+tap_by_needle "edit" 1 || true
+sleep 8
+shot 40-editor-entry
+
+TOOLROW=$((H * 872 / 1000))
+
+# Compress: anchor the row at its right end, open the tool, take the small
+# target, run it, and photograph the card that carries the new size.
+adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 150 / 1000)) $TOOLROW 300
+sleep 2
+adb shell input tap $((W * 860 / 1000)) $TOOLROW
+sleep 3
+shot 41-compress-panel
+# the first target row and then the action row, both in the panel above the row
+adb shell input tap $((W * 500 / 1000)) $((H * 700 / 1000))
+sleep 2
+adb shell input tap $((W * 500 / 1000)) $((H * 830 / 1000))
+sleep 20
+shot 42-compress-result
+same_as 41-compress-panel 42-compress-result
+
+# Compare: the divider opens over the editor with the saved file on one side.
+tap_by_needle "compare" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 780 / 1000))
+sleep 4
+shot 43-compare-compress
+# drag the divider so both sides are visible in the frame
+adb shell input swipe $((W * 500 / 1000)) $((H * 500 / 1000)) $((W * 720 / 1000)) $((H * 500 / 1000)) 400
+sleep 2
+shot 43b-compare-dragged
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+
+# Upscale: same editor, the other end of the tool row.
+adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
+sleep 8
+adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+sleep 3
+tap_by_needle "edit" 1 || true
+sleep 8
+adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 100 / 1000)) $TOOLROW 300
+sleep 2
+adb shell input tap $((W * 950 / 1000)) $TOOLROW
+sleep 3
+shot 44-upscale-panel
+# 2x is the first factor row, then the action row below the factors
+adb shell input tap $((W * 500 / 1000)) $((H * 640 / 1000))
+sleep 2
+adb shell input tap $((W * 500 / 1000)) $((H * 880 / 1000))
+sleep 90
+shot 45-upscale-result
+same_as 44-upscale-panel 45-upscale-result
+tap_by_needle "compare" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 820 / 1000))
+sleep 4
+adb shell input swipe $((W * 500 / 1000)) $((H * 500 / 1000)) $((W * 720 / 1000)) $((H * 500 / 1000)) 400
+sleep 2
+shot 46-compare-upscale
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+
+# Slider mid-drag: a slow swipe that is still moving when the frame is taken.
+adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
+sleep 8
+adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+sleep 3
+tap_by_needle "edit" 1 || true
+sleep 8
+adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 150 / 1000)) $TOOLROW 300
+sleep 2
+adb shell input tap $((W * 113 / 1000)) $((H * 894 / 1000))
+sleep 3
+shot 47-light-panel
+adb shell input swipe $((W * 300 / 1000)) $((H * 800 / 1000)) $((W * 700 / 1000)) $((H * 800 / 1000)) 6000 &
+sleep 2
+shot 48-slider-drag
+sleep 6
+shot 48b-slider-after
+echo "--- editor log lines ---"
+adb logcat -d -v brief | grep -iE "upscale|compress|OutOfMemory|Exception" | tail -25 || true
