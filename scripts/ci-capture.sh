@@ -504,10 +504,14 @@ sleep 2
 adb shell input tap $((W * 730 / 1000)) $TOOLROW
 sleep 3
 shot 41-compress-panel
-# the first target row and then the action row, both in the panel above the row
-adb shell input tap $((W * 500 / 1000)) $((H * 700 / 1000))
+# Pick the small target, then scroll the panel itself: the action row sits below
+# the four targets and is out of sight until the panel is scrolled.
+adb shell input tap $((W * 500 / 1000)) $((H * 620 / 1000))
 sleep 2
-adb shell input tap $((W * 500 / 1000)) $((H * 830 / 1000))
+adb shell input swipe $((W * 500 / 1000)) $((H * 690 / 1000)) $((W * 500 / 1000)) $((H * 560 / 1000)) 400
+sleep 2
+shot 41b-compress-actions
+adb shell input tap $((W * 500 / 1000)) $((H * 640 / 1000))
 sleep 20
 shot 42-compress-result
 same_as 41-compress-panel 42-compress-result
@@ -534,10 +538,14 @@ sleep 2
 adb shell input tap $((W * 910 / 1000)) $TOOLROW
 sleep 3
 shot 44-upscale-panel
-# 2x is the first factor row, then the action row below the factors
-adb shell input tap $((W * 500 / 1000)) $((H * 640 / 1000))
+# 2x is the first factor row; the action row is below the factors, so the panel
+# is scrolled the same way before it is tapped.
+adb shell input tap $((W * 500 / 1000)) $((H * 600 / 1000))
 sleep 2
-adb shell input tap $((W * 500 / 1000)) $((H * 880 / 1000))
+adb shell input swipe $((W * 500 / 1000)) $((H * 690 / 1000)) $((W * 500 / 1000)) $((H * 540 / 1000)) 400
+sleep 2
+shot 44b-upscale-actions
+adb shell input tap $((W * 500 / 1000)) $((H * 620 / 1000))
 sleep 90
 shot 45-upscale-result
 same_as 44-upscale-panel 45-upscale-result
