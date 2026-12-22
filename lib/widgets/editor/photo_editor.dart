@@ -211,6 +211,20 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   static const int _upscaleMaxOutputPixels = 65000000;
   bool _busy = false;
   CompressResult? _compressed;
+
+  /// What the last tap on a panel row did, shown in the panel itself.
+  ///
+  /// The compress and upscale rows were silent on a real phone: no spinner, no
+  /// error, no file. A log line cannot be read on someone else's phone, so the
+  /// panel says it out loud - pointer down, starting, decoding, saving, done or
+  /// failed. If a tap leaves this line empty, the tap never reached the row.
+  String? _status;
+
+  void _trace(String message) {
+    debugPrint('MEMORIA-EDITOR $message');
+    if (!mounted) return;
+    setState(() => _status = message);
+  }
   UpscaleResult? _upscaled;
   double? _upscaleProgress;
 
@@ -818,9 +832,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   /// One row of the tool list: icon, name, and the current value on the right.
-  Widget _row(IconData icon, String label, {String? value, bool active = false, VoidCallback? onTap}) {
+  Widget _row(IconData icon, String label, {String? value, bool active = false, VoidCallback? onTap, String? trace}) {
     final theme = _t;
-    return InkWell(
+    final row = InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -859,6 +873,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           ],
         ),
       ),
+    );
+    if (trace == null) return row;
+    // A pointer that reaches the row and a handler that never runs look the same
+    // on screen. This tells them apart: it fires on touch, before any onTap.
+    return Listener(
+      onPointerDown: (_) => _trace('$trace: pointer down'),
+      child: row,
     );
   }
 
@@ -1373,6 +1394,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         mainAxisSize: MainAxisSize.min,
         children: [
           if (_detail == null) _subTabRow(),
+          if (_status != null && (_tool == _Tool.compress || _tool == _Tool.upscale)) _statusLine(),
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.only(bottom: 8),
@@ -1591,6 +1613,26 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     );
   }
 
+  Widget _statusLine() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, size: 15, color: Colors.white70),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _status ?? '',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _compressPanel() {
     final result = _compressed;
     return Column(
@@ -1625,10 +1667,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           reason: 'Type or slide any size from ${minTargetBytes ~/ 1000} KB up',
           selected: !_presetTargets.contains(_targetBytes),
           onTap: _busy ? null : _askCustomTarget,
+          trace: 'custom size row',
         ),
         const SizedBox(height: 4),
         if (_busy) _progressLine(null, 'Compressing a copy…'),
-        _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto),
+        _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto, trace: 'compress row'),
         if (result != null)
           _resultCard(
             headline: '${_sizeLabel(result.bytes)} now',
@@ -1640,7 +1683,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     );
   }
 
-  Widget _upscalePanel() {
+  Widget _upscalePanel() => _upscaleChoices();
+
+  Widget _upscaleChoices() {
     final result = _upscaled;
     final width = widget.entry.width ?? 0;
     final height = widget.entry.height ?? 0;
@@ -1667,7 +1712,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
               onTap: fits && !_busy ? () => setState(() => _upscaleScale = scale) : null,
             );
           }),
-        _row(Icons.hd_outlined, 'Upscale ${_upscaleScale}×', onTap: _busy || !_scaleFits(_upscaleScale) ? null : _upscalePhoto),
+        _row(Icons.hd_outlined, 'Upscale ${_upscaleScale}×', onTap: _busy || !_scaleFits(_upscaleScale) ? null : _upscalePhoto, trace: 'upscale row'),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Align(
@@ -1752,6 +1797,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   Future<void> _compressPhoto() async {
+    _trace('compress: tapped');
     setState(() {
       _busy = true;
       _error = null;
@@ -1764,9 +1810,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       );
       if (mounted) {
         setState(() => _compressed = result);
+        _trace('compress: done, ${result.bytes} bytes');
       }
     } on EditorException catch (e) {
       if (mounted) {
+        _trace('compress failed: ${e.code} ${e.message}');
         setState(() => _error = e.message);
         // The error line sits under the panel, so on a phone it can be out of
         // sight: a failed compress looked like nothing happening at all.
@@ -1774,6 +1822,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       }
     } on Object catch (e) {
       if (mounted) {
+        _trace('compress failed: $e');
         setState(() => _error = e.toString());
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: $e')));
       }
@@ -1785,6 +1834,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   Future<void> _upscalePhoto() async {
+    _trace('upscale: tapped');
     final manager = UpscaleModelManager.instance;
     await manager.refresh();
     if (!mounted) return;
@@ -1829,11 +1879,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       }
     } on EditorException catch (e) {
       if (mounted) {
+        _trace('compress failed: ${e.code} ${e.message}');
         setState(() => _error = e.message);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: ${e.message}')));
       }
     } on Object catch (e) {
       if (mounted) {
+        _trace('compress failed: $e');
         setState(() => _error = e.toString());
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: $e')));
       }
