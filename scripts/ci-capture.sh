@@ -407,6 +407,39 @@ adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
 sleep 6
 shot 23-backup-page-search
 
+# TV mode on, off, then a restart: the sequence that emptied the nav list and
+# left the bar missing on a phone. The bar has to come back by itself.
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+sleep 6
+adb shell input tap $((W * 73 / 1000)) $((H * 68 / 1000))
+sleep 4
+adb shell input tap $((W * 413 / 1000)) $((H * 140 / 1000))
+sleep 6
+adb shell input tap $((W * 818 / 1000)) $((H * 70 / 1000))
+sleep 3
+adb shell input text "TV layout"
+sleep 5
+shot 38-tv-search
+adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
+sleep 6
+shot 38b-tv-setting
+# toggle it on, then off again, then restart the app the way a person would
+adb shell input tap $((W * 900 / 1000)) $((H * 230 / 1000))
+sleep 6
+shot 38c-tv-on
+adb shell input tap $((W * 900 / 1000)) $((H * 230 / 1000))
+sleep 6
+shot 38d-tv-off
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+sleep 10
+shot 38e-bar-after-tv
+adb shell uiautomator dump /sdcard/ui-nav.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-nav.xml > /tmp/ui-nav.xml 2>/dev/null || true
+echo "--- nav bar nodes after the TV round trip ---"
+grep -o 'content-desc="[^"]*"' /tmp/ui-nav.xml 2>/dev/null | sort -u | head -20 || true
+
 # ---------------------------------------------------------------------------
 # Compress and Upscale, end to end, with the proof each one needs: the result
 # card with its own numbers, and the before/after divider showing the saved file

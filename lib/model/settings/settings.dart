@@ -171,10 +171,15 @@ class Settings
     final realTelevision = device.isTelevision && !device.hasTouchscreen;
     if (settings.forceTvLayout || realTelevision) {
       applyTvSettings();
-    } else if (settings.bottomNavigationActions.length < 2) {
-      // The bottom bar is only built when there are at least two actions, so a
-      // short stored list is a screen with no way to reach Albums or Favourites
-      // and no message saying why. Seed the standard actions instead.
+    } else if (settings.bottomNavigationActions.isEmpty) {
+      // An empty list is the signature of the TV defaults having been applied
+      // once and then left behind: the bar is only built when there are at least
+      // two actions, so an empty list is a screen with no way to reach Albums or
+      // Favourites and no message saying why. Seed the standard actions.
+      //
+      // A list of one is left alone on purpose. That is somebody's choice, not
+      // the leftovers of a mode change, and replacing it would silently throw
+      // away a customisation.
       settings.bottomNavigationActions = SettingsDefaults.bottomNavigationActions;
     }
   }
