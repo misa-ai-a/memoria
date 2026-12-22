@@ -382,7 +382,9 @@ class MPageBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
       ),
-      title: Text(title, style: theme.textTheme.titleLarge),
+      // The title takes the scheme's own ink: inheriting the text theme left a
+      // white title on a light page in one palette, which reads as a blank bar.
+      title: Text(title, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.onSurface)),
     );
   }
 }

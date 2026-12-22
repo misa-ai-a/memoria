@@ -606,14 +606,18 @@ tap_by_needle "navigation menu" 1 || true
 sleep 3
 tap_by_needle "settings" 1 || true
 sleep 5
-tap_by_needle "appearance" 1 || true
-sleep 5
+# Settings has a section header and a row that both say Appearance; the row is the
+# one that opens the page. Its position is measured from a real Settings frame.
+adb shell input tap $((W * 500 / 1000)) $((H * 297 / 1000))
+sleep 6
 shot 61-appearance
-tap_by_needle "glass" 1 || true
+# The style card is the first Glass on the page; the app icon row has one too.
+adb shell input tap $((W * 500 / 1000)) $((H * 248 / 1000))
 sleep 4
 shot 62-glass-dark-settings
-tap_by_needle "light" 1 || true
-sleep 5
+# The Light circle in the Theme row, measured from the Appearance frame.
+adb shell input tap $((W * 230 / 1000)) $((H * 930 / 1000))
+sleep 6
 shot 63-glass-light-settings
 adb shell input keyevent KEYCODE_BACK
 sleep 3
