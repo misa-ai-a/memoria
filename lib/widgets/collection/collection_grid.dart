@@ -109,7 +109,7 @@ class _CollectionGridState extends State<CollectionGrid> {
         extentMin: 0,
         extentMax: double.infinity,
         spacing: spacing,
-        horizontalPadding: 2,
+        horizontalPadding: 10,
       );
     } else if (_tileExtentController?.settingsRouteKey != settingsRouteKey || _tileExtentController?.spacing != spacing) {
       _tileExtentController?.dispose();
@@ -119,7 +119,7 @@ class _CollectionGridState extends State<CollectionGrid> {
         extentMin: CollectionGrid.extentMin,
         extentMax: CollectionGrid.extentMax,
         spacing: spacing,
-        horizontalPadding: 2,
+        horizontalPadding: 10,
       );
     }
 

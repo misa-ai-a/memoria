@@ -321,7 +321,10 @@ class _IconChoice extends StatelessWidget {
                 ),
               ),
               padding: const EdgeInsets.all(5),
-              child: Image.asset('assets/logo/memoria_mark_$iconKey.png', fit: BoxFit.contain),
+              // A thumbnail cropped to the mark's own bounds. Scaling the
+              // launcher foreground down here left four black squares, because
+              // that asset carries the icon canvas and the safe-zone padding.
+              child: Image.asset('assets/logo/thumb_${iconKey}_96.png', fit: BoxFit.contain),
             ),
             const SizedBox(height: 6),
             Text(

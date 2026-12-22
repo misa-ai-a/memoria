@@ -228,7 +228,7 @@ class _FilterGridState<T extends CollectionFilter> extends State<_FilterGrid<T>>
       extentMin: 60,
       extentMax: 300,
       spacing: 8,
-      horizontalPadding: 2,
+      horizontalPadding: 10,
     );
     return AvesPopScope(
       handlers: [
