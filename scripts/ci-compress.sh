@@ -188,5 +188,34 @@ dump_ui /tmp/ui-up.xml
 echo "--- upscale screen text ---"
 grep -o 'text="[^"]*"' /tmp/ui-up.xml 2>/dev/null | sort -u | head -20 || true
 
+# A model is needed -> the models page -> download -> back -> upscale for real.
+tap_by_needle "open models" 1 || true
+sleep 6
+shot 46-model-page
+tap_by_needle "download" 1 || true
+for i in $(seq 1 16); do
+  sleep 30
+  if adb shell uiautomator dump /sdcard/ui-m.xml > /dev/null 2>&1; then
+    adb shell cat /sdcard/ui-m.xml > /tmp/ui-m.xml 2>/dev/null || true
+    if grep -qiE "use this model|active|installed|delete" /tmp/ui-m.xml; then
+      echo "model looks installed after $i checks"
+      break
+    fi
+  fi
+done
+shot 47-model-downloaded
+adb shell input keyevent KEYCODE_BACK
+sleep 4
+tap_by_needle "upscale 2" 1 || true
+for i in $(seq 1 12); do
+  sleep 30
+  adb shell uiautomator dump /sdcard/ui-u.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/ui-u.xml > /tmp/ui-u.xml 2>/dev/null || true
+  if grep -qiE "now|failed|saved to" /tmp/ui-u.xml; then break; fi
+done
+shot 48-upscale-done
+echo "--- upscale result text ---"
+grep -o 'text="[^"]*"' /tmp/ui-u.xml 2>/dev/null | sort -u | head -20 || true
+
 echo "--- compress log lines ---"
 adb logcat -d -v brief | grep -iE "compress|OutOfMemory|Exception" | tail -25 || true
