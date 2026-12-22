@@ -214,7 +214,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
                   spacing: 16,
                   crossAxisAlignment: .center,
                   children: [
-                    const MemoriaLogo(size: 40),
+                    const MemoriaLogo(size: 56),
                     Text(
                       appName,
                       style: theme.textTheme.titleLarge?.copyWith(

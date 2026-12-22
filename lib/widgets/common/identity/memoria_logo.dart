@@ -25,7 +25,9 @@ class const MemoriaLogo({
     final theme = Theme.of(context);
 
     Widget child = Padding(
-      padding: EdgeInsets.all(size * 0.16),
+      // The mark is cropped to its own bounds inside the asset, so it only
+      // needs enough inset to clear the disc's border ring.
+      padding: EdgeInsets.all(size * 0.04),
       child: Image.asset(
         assetFor(MAppearanceSettings.instance.iconKey),
         width: size,

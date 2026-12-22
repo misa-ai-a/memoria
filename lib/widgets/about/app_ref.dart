@@ -57,7 +57,7 @@ class AppReference extends StatelessWidget {
       spacing: 8,
       children: [
         MemoriaLogo(
-          size: textScaler.scale(fontSize) * 1.3,
+          size: textScaler.scale(fontSize) * 2,
         ),
         Text(
           appName,
