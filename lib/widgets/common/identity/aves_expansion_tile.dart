@@ -79,6 +79,9 @@ class const AvesExpansionTile({
       decoration: BoxDecoration(
         color: Themes.firstLayerColor(context),
         borderRadius: BorderRadius.circular(24),
+        // A hairline keeps a collapsed card readable as a card on a surface
+        // that is the same tone. It is neutral, never a status colour.
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45)),
       ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTileCard(

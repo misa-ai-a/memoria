@@ -209,20 +209,19 @@ settings_fresh
 shot 31-settings-top
 dump settings-top
 
-# Appearance and Performance are the two pages the rebuild owns. Their section
-# sits last in the list, so it is opened from the unscrolled settings screen at
-# the position the capture shows it, then each tile inside it.
+# Appearance and Performance are the first two cards in Settings now, so their
+# position is fixed: open the first card, then the tile inside it.
 settings_fresh
 shot 34-settings-top-with-memoria
-TAP 500 793; sleep 4
+TAP 500 150; sleep 4
 shot 35-memoria-section
 dump memoria-section
-TAP 500 875; sleep 6
+TAP 500 250; sleep 6
 shot 36-appearance-page
 dump appearance-page
 adb shell input keyevent KEYCODE_BACK; sleep 3
-TAP 500 793; sleep 3
-TAP 500 938; sleep 6
+TAP 500 150; sleep 3
+TAP 500 330; sleep 6
 shot 37-performance-page
 dump performance-page
 adb shell input keyevent KEYCODE_BACK; sleep 3

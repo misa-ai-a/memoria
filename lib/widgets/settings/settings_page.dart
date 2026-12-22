@@ -23,6 +23,9 @@ class SettingsPage extends StatelessWidget {
   static const routeName = '/settings';
 
   static final List<SettingsSection> sections = [
+    // The two pages the rebuild owns come first: theme and performance are what
+    // people open Settings for on a new phone.
+    MemoriaLookSection(),
     NavigationSection(),
     ThumbnailsSection(),
     ViewerSection(),
@@ -31,7 +34,6 @@ class SettingsPage extends StatelessWidget {
     AccessibilitySection(),
     DisplaySection(),
     LanguageSection(),
-    MemoriaLookSection(),
     BackupSection(),
   ];
 
