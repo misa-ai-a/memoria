@@ -1,9 +1,9 @@
 {
     "@@locale": "en_Shaw",
-    "appName": "𐑱𐑝𐑰𐑟",
+    "appName": "Memoria",
     "welcomeOptional": "𐑪𐑐𐑖𐑩𐑯𐑩𐑤",
     "welcomeTermsToggle": "𐑲 𐑩𐑜𐑮𐑰 𐑑 𐑞 𐑑𐑻𐑥𐑟 𐑯 𐑒𐑩𐑯𐑛𐑦𐑖𐑩𐑯𐑟",
-    "welcomeMessage": "𐑢𐑧𐑤𐑒𐑩𐑥 𐑑 ·𐑱𐑝𐑰𐑟",
+    "welcomeMessage": "Welcome to Memoria",
     "timeSeconds": "{count, plural, =1{{count} 𐑕𐑧𐑒𐑩𐑯𐑛} other{{count} 𐑕𐑧𐑒𐑩𐑯𐑛𐑟}}",
     "@timeSeconds": {
         "placeholders": {

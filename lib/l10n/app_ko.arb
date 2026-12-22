@@ -1,6 +1,6 @@
 {
-    "appName": "아베스",
-    "welcomeMessage": "아베스 사용을 환영합니다",
+    "appName": "Memoria",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "선택",
     "welcomeTermsToggle": "이용약관에 동의합니다",
     "itemCount": "{count, plural, other{{count}개}}",

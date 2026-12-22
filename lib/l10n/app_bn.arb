@@ -1,5 +1,5 @@
 {
-  "welcomeMessage": "আভেস-এ স্বাগতম",
+  "welcomeMessage": "Welcome to Memoria",
   "@welcomeMessage": {},
   "hideButtonLabel": "লুকান",
   "@hideButtonLabel": {},
@@ -25,7 +25,7 @@
   "@welcomeOptional": {},
   "welcomeTermsToggle": "আমি সর্তাবলিগুলোতে একমত",
   "@welcomeTermsToggle": {},
-  "appName": "আভেস",
+  "appName": "Memoria",
   "@appName": {},
   "applyButtonLabel": "প্রয়োগ করুন",
   "@applyButtonLabel": {},

@@ -1,0 +1,16 @@
+Memoria
+=======
+
+Memoria is a fork of Aves (https://github.com/deckerst/aves), a media gallery
+for Android by Thibault Deckers and contributors.
+
+The original project is licensed under the BSD 3-Clause licence. Its copyright
+notice is preserved in LICENSE, and it applies to the code this project inherits.
+
+Changes made in this fork - the interface, the design system, the styles, the
+settings surface and the build pipeline - are Copyright (c) 2026 the Memoria
+project, under the same BSD 3-Clause licence.
+
+This project is not affiliated with, endorsed by, or published by the Aves
+project. The name Aves and the Aves logo belong to their authors; Memoria uses
+its own name and its own mark.

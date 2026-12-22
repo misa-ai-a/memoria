@@ -1,6 +1,6 @@
 {
-    "appName": "Aves",
-    "welcomeMessage": "Bem-vindo ao Aves",
+    "appName": "Memoria",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "Opcional",
     "welcomeTermsToggle": "Eu concordo com os Termos e Condições",
     "itemCount": "{count, plural, =1{{count} item} other{{count} itens}}",

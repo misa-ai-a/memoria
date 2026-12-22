@@ -1,6 +1,6 @@
 {
-    "appName": "Aves",
-    "welcomeMessage": "ຍິນດີຕ້ອນຮັບສູ່ Aves",
+    "appName": "Memoria",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "ບໍ່ບັງຄັບ",
     "welcomeTermsToggle": "ຂ້ອຍຕົກລົງເຫັນດີກັບເງື່ອນໄຂ ແລະ ຂໍ້ກຳນົດ",
     "itemCount": "{count, plural, =1{{count} ລາຍການ} other{{count} ລາຍການ}}",

@@ -8,8 +8,17 @@ import 'package:aves/widgets/common/identity/aves_logo.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AppReference extends StatelessWidget {
-  static const avesGithub = 'https://github.com/deckerst/aves';
-  static const avesFaq = '$avesGithub/wiki/FAQ';
+  /// Memoria lives on the owner's account. CI runs on a separate mirror
+  /// because that is where the Actions minutes are; the README says so.
+  static const memoriaGithub = 'https://github.com/anurag008w/memoria';
+
+  /// The project this one is forked from. Attribution is not optional under
+  /// the BSD 3-Clause licence, and it is the honest thing to show in About.
+  static const upstreamGithub = 'https://github.com/deckerst/aves';
+
+  /// Kept as an alias so older call sites keep pointing somewhere real; it now
+  /// resolves to Memoria's own repo, never the upstream project.
+  static const avesGithub = memoriaGithub;
 
   const new({super.key});
 
@@ -68,7 +77,7 @@ class AppReference extends StatelessWidget {
           size: 24,
         ),
         text: 'GitHub',
-        urlString: AppReference.avesGithub,
+        urlString: AppReference.memoriaGithub,
       ),
       LinkChip(
         leading: const Icon(
@@ -76,7 +85,7 @@ class AppReference extends StatelessWidget {
           size: 22,
         ),
         text: l10n.aboutLinkLicense,
-        urlString: '${AppReference.avesGithub}/blob/main/LICENSE',
+        urlString: '${AppReference.memoriaGithub}/blob/main/LICENSE',
       ),
       LinkChip(
         leading: const Icon(
@@ -85,6 +94,14 @@ class AppReference extends StatelessWidget {
         ),
         text: l10n.aboutLinkPolicy,
         onTap: () => _goToPolicyPage(context),
+      ),
+      const LinkChip(
+        leading: Icon(
+          AIcons.github,
+          size: 24,
+        ),
+        text: 'Based on Aves',
+        urlString: AppReference.upstreamGithub,
       ),
     ];
   }

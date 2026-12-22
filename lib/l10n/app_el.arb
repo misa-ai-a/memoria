@@ -1,6 +1,6 @@
 {
-    "appName": "Aves",
-    "welcomeMessage": "Καλωσορίσατε στην εφαρμογή Aves",
+    "appName": "Memoria",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "Προαιρετικό",
     "welcomeTermsToggle": "Συμφωνώ με τους όρους και τις προυποθέσεις",
     "itemCount": "{count, plural, =1{{count} στοιχείο} other{{count} στοιχεία}}",

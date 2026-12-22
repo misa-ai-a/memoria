@@ -1,7 +1,7 @@
 {
-    "welcomeMessage": "Velkommen til Aves",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "Valgfri",
-    "appName": "Aves",
+    "appName": "Memoria",
     "welcomeTermsToggle": "Jeg accepterer vilkårene og betingelserne",
     "itemCount": "{count, plural, =1{{count} element} other{{count} elementer}}",
     "@itemCount": {

@@ -39,13 +39,6 @@ class MAppearanceSettings extends ChangeNotifier {
         MAppearance.auto => ThemeMode.system,
       };
 
-  ThemeData themeFor(Brightness platformBrightness) => MTheme.build(
-        appearance: _mode,
-        platformBrightness: platformBrightness,
-        accent: accent,
-        amoled: _amoled,
-      );
-
   /// Hands the choice to the app's own theme setting, which the whole app
   /// already listens to. Without this the page would save a preference that
   /// nothing consumes, which is unfinished rather than shipped.

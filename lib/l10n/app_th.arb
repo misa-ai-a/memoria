@@ -1,6 +1,6 @@
 {
-    "welcomeMessage": "ยินดีต้อนรับสู่ Aves",
-    "appName": "Aves",
+    "welcomeMessage": "Welcome to Memoria",
+    "appName": "Memoria",
     "welcomeOptional": "ไม่บังคับเลือก",
     "filterNoLocationLabel": "ไม่มีสถานที่",
     "filterRecentlyAddedLabel": "รายการที่เพิ่มเมื่อเร็วๆนี้",

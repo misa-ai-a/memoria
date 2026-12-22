@@ -1,6 +1,6 @@
 name: aves
-description: A visual media gallery and metadata explorer app.
-repository: https://github.com/deckerst/aves
+description: Memoria - a gallery for photos and videos, with three switchable styles.
+repository: https://github.com/anurag008w/memoria
 publish_to: none
 
 # version bump checklist:

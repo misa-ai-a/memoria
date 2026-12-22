@@ -41,8 +41,8 @@
     "nextButtonLabel": "HURRENGOA",
     "showButtonLabel": "ERAKUTSI",
     "hideButtonLabel": "EZKUTATU",
-    "appName": "Aves",
-    "welcomeMessage": "Ongi etorri",
+    "appName": "Memoria",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "Aukerazkoa",
     "itemCount": "{count, plural, =1{elementu {count}} other{{count} elementu}}",
     "@itemCount": {

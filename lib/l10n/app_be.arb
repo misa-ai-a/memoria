@@ -1,8 +1,8 @@
 {
-    "appName": "Aves",
+    "appName": "Memoria",
     "welcomeTermsToggle": "Я згодны з умовамі",
     "welcomeOptional": "Неабавязковыя",
-    "welcomeMessage": "Сардэчна запрашаем у Aves",
+    "welcomeMessage": "Welcome to Memoria",
     "itemCount": "{count, plural, =1{{count} элемент} other{{count} элементаў}}",
     "@itemCount": {
         "placeholders": {

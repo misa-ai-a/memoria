@@ -1,7 +1,7 @@
 {
   "@@locale": "sat",
-  "welcomeMessage": "ᱮᱣᱥ ᱨᱮ ᱥᱟᱹᱜᱩᱱ ᱫᱟᱨᱟᱢ",
+  "welcomeMessage": "Welcome to Memoria",
   "@welcomeMessage": {},
-  "appName": "ᱮᱣᱥ",
+  "appName": "Memoria",
   "@appName": {}
 }

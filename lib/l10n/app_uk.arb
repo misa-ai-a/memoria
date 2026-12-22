@@ -1,6 +1,6 @@
 {
-    "appName": "Aves",
-    "welcomeMessage": "Ласкаво просимо до Aves",
+    "appName": "Memoria",
+    "welcomeMessage": "Welcome to Memoria",
     "welcomeOptional": "Необов'язково",
     "welcomeTermsToggle": "Я погоджуюсь з умовами та положеннями",
     "timeDays": "{count, plural, =1{{count} день} few{{count} дні} other{{count} днів}}",

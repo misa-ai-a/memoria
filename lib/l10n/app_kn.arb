@@ -1,5 +1,5 @@
 {
-    "appName": "ಎವೀಸ್",
+    "appName": "Memoria",
     "welcomeOptional": "ಐಚ್ಛಿಕ",
     "welcomeTermsToggle": "ನಾನು ನಿಯಮಗಳು ಮತ್ತು ಷರತ್ತುಗಳನ್ನು ಒಪ್ಪುತ್ತೇನೆ",
     "applyButtonLabel": "ಅನ್ವಯಿಸು",
@@ -29,7 +29,7 @@
     "chipActionDelete": "ಅಳಿಸಿ",
     "chipActionGoToAlbumPage": "ಆಲ್ಬಮ್‌ಗಳಲ್ಲಿ ತೋರಿಸು",
     "hideTooltip": "ಮರೆಮಾಡಿ",
-    "welcomeMessage": "ಎವೀಸ್ ಗೆ ಸ್ವಾಗತ",
+    "welcomeMessage": "Welcome to Memoria",
     "columnCount": "{count, plural, =1{{count} ಕಂಬಸಾಲು} other{{count} ಕಂಬಸಾಲುಗಳು}}",
     "@columnCount": {
         "placeholders": {
