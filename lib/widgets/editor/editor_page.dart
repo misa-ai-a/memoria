@@ -86,7 +86,7 @@ class _EditorPageState extends State<EditorPage> {
         _lastTrimRequestedMs = range.start.round();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${_formatSize(result.bytes)} to Pictures/Aves')),
+        SnackBar(content: Text('Saved ${_formatSize(result.bytes)} to Pictures/Memoria')),
       );
     } on EditorException catch (e) {
       if (mounted) {
@@ -168,7 +168,7 @@ class _EditorPageState extends State<EditorPage> {
       }
       setState(() => _lastResult = result);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${_formatSize(result.bytes)} to Pictures/Aves')),
+        SnackBar(content: Text('Saved ${_formatSize(result.bytes)} to Pictures/Memoria')),
       );
     } on EditorException catch (e) {
       if (!mounted) {
@@ -232,7 +232,7 @@ class _EditorPageState extends State<EditorPage> {
       }
       setState(() => _lastUpscale = result);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${result.width}x${result.height} PNG to Pictures/Aves')),
+        SnackBar(content: Text('Saved ${result.width}x${result.height} PNG to Pictures/Memoria')),
       );
     } on EditorException catch (e) {
       if (!mounted) {
@@ -343,7 +343,14 @@ class _EditorPageState extends State<EditorPage> {
     if (!entry.isVideo) {
       return PhotoEditorPage(entry: entry);
     }
-    final theme = Theme.of(context);
+    final base = Theme.of(context);
+    // The editor family is a dark stage whatever the app theme is, exactly like
+    // the photo editor: pushed routes were rendering this page light inside a
+    // dark app.
+    final theme = base.copyWith(
+      colorScheme: ColorScheme.fromSeed(seedColor: base.colorScheme.primary, brightness: Brightness.dark),
+      scaffoldBackgroundColor: const Color(0xFF0A0A0D),
+    );
     // The editor is pushed on the root navigator from the viewer, which does not
     // carry the app's localizations with it: without this the AppBar throws
     // "No MaterialLocalizations found" and the screen is an error page.
@@ -353,7 +360,9 @@ class _EditorPageState extends State<EditorPage> {
         ...AppLocalizations.localizationsDelegates,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      child: Scaffold(
+      child: Theme(
+        data: theme,
+        child: Scaffold(
       appBar: AppBar(
         leadingWidth: 64,
         leading: Padding(
@@ -464,7 +473,7 @@ class _EditorPageState extends State<EditorPage> {
                   _toolTile(
                     icon: Icons.content_cut,
                     label: 'Save trimmed copy',
-                    note: _busy ? 'Trimming…' : 'Lossless copy to Pictures/Aves',
+                    note: _busy ? 'Trimming…' : 'Lossless copy to Pictures/Memoria',
                     onTap: _busy ? null : _trim,
                     progress: _busy ? 0 : null,
                   ),
@@ -484,7 +493,7 @@ class _EditorPageState extends State<EditorPage> {
               _toolTile(
                 icon: Icons.compress,
                 label: 'Compress',
-                note: _busy ? 'Working…' : 'Saves a copy to Pictures/Aves',
+                note: _busy ? 'Working…' : 'Saves a copy to Pictures/Memoria',
                 onTap: _busy ? null : _compress,
                 progress: _busy ? 0 : null,
               ),
@@ -514,7 +523,7 @@ class _EditorPageState extends State<EditorPage> {
             _resultCard(
               title: 'Compressed copy saved',
               detail: _compressDetail(_lastResult!),
-              path: 'Pictures/Aves',
+              path: 'Pictures/Memoria',
               positive: true,
             ),
             const SizedBox(height: RefraSpacing.small),
@@ -523,7 +532,7 @@ class _EditorPageState extends State<EditorPage> {
             _resultCard(
               title: 'Trimmed copy saved',
               detail: '${_formatDuration(_lastTrim!.durationMs)} · ${_formatSize(_lastTrim!.bytes)} · starts at ${_formatDuration(_lastTrim!.startMs)}',
-              path: 'Pictures/Aves',
+              path: 'Pictures/Memoria',
               positive: true,
             ),
             if (_lastTrimRequestedMs != null && _lastTrim!.startMs + 300 < _lastTrimRequestedMs!)
@@ -540,10 +549,11 @@ class _EditorPageState extends State<EditorPage> {
               title: 'Upscaled copy saved',
               detail:
                   '${_lastUpscale!.width} × ${_lastUpscale!.height} · ${_formatSize(_lastUpscale!.bytes)} · ${_lastUpscale!.scale}× · was ${_formatSize(entry.sizeBytes ?? 0)}',
-              path: 'Pictures/Aves',
+              path: 'Pictures/Memoria',
               positive: true,
             ),
         ],
+      ),
       ),
       ),
     );

@@ -165,30 +165,34 @@ sleep 2
 
 # The tool row is icon over label now: Auto first, then Light, Filters, Crop,
 # Rotate, Blur, with Draw and Text off the right edge until the row scrolls.
+# Selecting a tool makes the row scroll itself, so a fixed x stops meaning the
+# same chip after the first tap. Every tap below re-anchors the row first: to its
+# start for the first six chips, to its end for the last four. Pass 6 captured
+# Draw twice and never captured Blur, Compress or Upscale because of that drift.
 TABY=880
-TAP 259 $TABY; sleep 3; shot 15-editor-light
+row_start() { adb shell input swipe $((W * 200 / 1000)) $((H * TABY / 1000)) $((W * 1000 / 1000)) $((H * TABY / 1000)) 200; sleep 1; }
+row_end()   { adb shell input swipe $((W * 1000 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 200; sleep 1; sleep 1; }
+
+row_start; shot 14b-editor-row-start
+row_start; TAP 199 $TABY; sleep 3; shot 15-editor-light
 # Opening the Light row is what proves the scrubber card.
 TAP 500 606; sleep 3; shot 16-editor-light-open
 # A tap on the tick strip moves the value, which is what the applied chip reads.
 TAP 640 720; sleep 3; shot 16b-editor-scrubber-changed
-TAP 423 $TABY; sleep 3; shot 17-editor-filters
-TAP 592 $TABY; sleep 3; shot 18-editor-crop
-TAP 754 $TABY; sleep 3; shot 19-editor-rotate
-TAP 927 $TABY; sleep 3; shot 20-editor-blur
+row_start; TAP 356 $TABY; sleep 3; shot 17-editor-filters
+row_start; TAP 521 $TABY; sleep 3; shot 18-editor-crop
+row_start; TAP 671 $TABY; sleep 3; shot 19-editor-rotate
+row_start; TAP 829 $TABY; sleep 3; shot 20-editor-blur
 
-# The tab row scrolls: push it along before the last four chips.
-adb shell input swipe $((W * 800 / 1000)) $((H * TABY / 1000)) $((W * 200 / 1000)) $((H * TABY / 1000)) 400; sleep 2
-shot 21-editor-tabs-scrolled
-TAP 600 $TABY; sleep 3; shot 22-editor-draw
+row_end; shot 21-editor-tabs-scrolled
+row_end; TAP 437 $TABY; sleep 3; shot 22-editor-draw
 adb shell input swipe $((W * 300 / 1000)) $((H * 330 / 1000)) $((W * 700 / 1000)) $((H * 560 / 1000)) 600; sleep 3
 shot 23-editor-draw-stroke
-TAP 900 $TABY; sleep 3; shot 24-editor-text
+row_end; TAP 618 $TABY; sleep 3; shot 24-editor-text
 
-adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 400; sleep 2
-adb shell input swipe $((W * 850 / 1000)) $((H * TABY / 1000)) $((W * 100 / 1000)) $((H * TABY / 1000)) 400; sleep 2
-shot 25-editor-tabs-end
-TAP 630 $TABY; sleep 3; shot 26-editor-compress
-TAP 880 $TABY; sleep 3; shot 27-editor-upscale
+row_end; row_end; shot 25-editor-tabs-end
+row_end; TAP 806 $TABY; sleep 3; shot 26-editor-compress
+row_end; TAP 980 $TABY; sleep 3; shot 27-editor-upscale
 
 adb shell pkill -INT screenrecord > /dev/null 2>&1 || true
 sleep 3
@@ -220,6 +224,13 @@ settings_fresh() {
 settings_fresh
 shot 31-settings-top
 dump settings-top
+# The list is longer than the screen: the sections below the fold (backup,
+# display, language and the rest) need their own frame before any tap at a fixed
+# height can be trusted.
+adb shell input swipe $((W * 500 / 1000)) $((H * 1400 / 1000)) $((W * 500 / 1000)) $((H * 500 / 1000)) 300; sleep 2
+adb shell input swipe $((W * 500 / 1000)) $((H * 1400 / 1000)) $((W * 500 / 1000)) $((H * 500 / 1000)) 300; sleep 2
+shot 31b-settings-bottom
+dump settings-bottom
 
 # Appearance and Performance are the first two cards in Settings now, so their
 # position is fixed. Each page is captured from a fresh Settings screen, and the
