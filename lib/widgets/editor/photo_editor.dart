@@ -1638,6 +1638,21 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     );
   }
 
+  /// Dialogs are inserted at the navigator, above this page's own
+  /// Localizations, so a route built there had no MaterialLocalizations and threw
+  /// the moment it opened: that is why "A model is needed" and the custom size
+  /// dialog both looked like dead buttons. Every dialog in this page is wrapped.
+  Widget _localized(Widget child) {
+    return Localizations(
+      locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
+      delegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      child: child,
+    );
+  }
+
   Widget _statusLine() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
@@ -1783,7 +1798,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     var value = (_targetBytes / 1000).clamp(minTargetBytes / 1000, 4000).toDouble();
     final result = await showDialog<int>(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (context) => _localized(StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Target size'),
           content: Column(
@@ -1823,7 +1838,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             FilledButton(onPressed: () => Navigator.of(context).pop((value * 1000).round()), child: const Text('Use this size')),
           ],
         ),
-      ),
+      )),
     );
     controller.dispose();
     if (result != null && mounted) {
@@ -1904,14 +1919,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     if (!manager.hasUsableModel) {
       final goToModels = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => _localized(AlertDialog(
           title: const Text('A model is needed'),
           content: const Text('Upscaling runs on a downloaded model. Download one, then come back.'),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
             FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Open models')),
           ],
-        ),
+        )),
       );
       if (goToModels == true && mounted) {
         await Navigator.of(context).push(MaterialPageRoute(builder: (_) => UpscaleModelsPage()));
