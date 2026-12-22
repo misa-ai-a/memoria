@@ -546,9 +546,7 @@ class EditorHandler(
         // and a 320 px long edge is where a JPEG stops being recognisable.
         private const val MIN_QUALITY = 25
         private const val MIN_EDGE = 320
-    }
 
-    companion object {
         private const val PROBE_TAG = "UpscaleProbe"
 
         private val METADATA_TAGS = arrayOf(
@@ -631,5 +629,4 @@ class EditorHandler(
             "rssKB=?"
         }
     }
-
 }
