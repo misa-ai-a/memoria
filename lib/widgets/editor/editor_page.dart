@@ -8,6 +8,8 @@
 // the model section). Anything not implemented is not shown - no placeholder
 // buttons.
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -18,6 +20,7 @@ import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
 import 'package:aves/view/refra/refra_theme.dart';
+import 'package:aves/widgets/editor/before_after.dart';
 import 'package:aves/widgets/editor/photo_editor.dart';
 import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 
@@ -33,9 +36,24 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage> {
   static const List<int> _targetSizes = [500000, 1000000, 2000000, 4000000];
 
-  /// Scale of the catalogue model (RealESRGAN x4v3).
-  static const int _upscaleScale = 4;
+  /// The factors the app offers. The bundled model is a 4x one, so 2x and 3x
+  /// are its own detail sampled down, and 8x runs it twice.
+  static const List<int> _upscaleScales = [2, 3, 4, 8];
 
+  /// Measured with the real model on the emulator: the model, its tile buffers
+  /// and the decoded source add about this much on top of the output bitmap.
+  static const int _upscaleOverheadMb = 90;
+
+  /// How much of the app's large heap one operation may take. The gallery, its
+  /// thumbnails and the editor are all alive behind it.
+  static const double _upscaleHeapShare = 0.5;
+
+  int _upscaleScale = 2;
+  EditorCapacity? _capacity;
+  ImageProvider? _compareBefore;
+  ImageProvider? _compareAfter;
+  String _compareAfterLabel = 'Result';
+  double _compareAspect = 1;
   int _targetBytes = 1000000;
   bool _busy = false;
   double? _upscaleProgress;
@@ -46,7 +64,26 @@ class _EditorPageState extends State<EditorPage> {
   RangeValues? _trimRange;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    EditorChannel.capacity().then((capacity) {
+      if (mounted) setState(() => _capacity = capacity);
+    });
+  }
+
   int get _durationMs => widget.entry.durationMillis ?? 0;
+
+  int get _upscaleBudgetMb => ((_capacity?.largeMemoryClassMb ?? 256) * _upscaleHeapShare).round();
+
+  /// What one upscale to [scale] costs in memory for [outPixels] of output: the
+  /// bitmap at 4 bytes a pixel, the 4x intermediate when the model runs twice,
+  /// and the model's own buffers.
+  int _upscaleCostMb(int outPixels, int scale) {
+    final outputMb = outPixels * 4 / (1024 * 1024);
+    final intermediateMb = scale > 4 ? outPixels / (1024 * 1024) : 0.0;
+    return (outputMb + intermediateMb + _upscaleOverheadMb).round();
+  }
 
   /// The range the user is trimming to. Defaults to dropping a second at each
   /// end when the clip is long enough to afford it.
@@ -266,6 +303,87 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  int get _maxOutputPixels => (_upscaleBudgetMb - _upscaleOverheadMb).clamp(4, 4096) * 1024 * 1024 ~/ 4;
+
+  /// The compare only ever shows the real result: the saved file next to the
+  /// original, both drawn into the same box so the divider lines up.
+  void _setCompare({required String? path, required String label, required int width, required int height}) {
+    final file = path == null ? null : File(path);
+    if (file == null || !file.existsSync()) {
+      _compareBefore = null;
+      _compareAfter = null;
+      return;
+    }
+    _compareBefore = widget.entry.getThumbnail(extent: 1600);
+    _compareAfter = FileImage(file);
+    _compareAfterLabel = label;
+    _compareAspect = height > 0 ? width / height : 1;
+  }
+
+
+  String _formatDims(int width, int height) => '$width x $height';
+
+  /// Whether this factor fits the phone's budget for this photo.
+  bool _scaleFits(int scale) {
+    final width = widget.entry.width ?? 0;
+    final height = widget.entry.height ?? 0;
+    if (width <= 0 || height <= 0) return false;
+    final outPixels = width * scale * height * scale;
+    return _upscaleCostMb(outPixels, scale) <= _upscaleBudgetMb;
+  }
+
+  /// One row per factor, each priced for this photo: the dimensions it would
+  /// produce, and what it costs against what the phone can hold.
+  List<Widget> _scaleRows(ThemeData theme) {
+    final width = widget.entry.width ?? 0;
+    final height = widget.entry.height ?? 0;
+    if (width <= 0 || height <= 0) {
+      return [
+        const ListTile(
+          title: Text('Size unknown'),
+          subtitle: Text('This file reports no dimensions, so the scale options cannot be priced.'),
+        ),
+      ];
+    }
+    return [
+      for (final scale in _upscaleScales)
+        Builder(builder: (context) {
+          final outPixels = width * scale * height * scale;
+          final costMb = _upscaleCostMb(outPixels, scale);
+          final fits = costMb <= _upscaleBudgetMb;
+          final tight = fits && costMb > _upscaleBudgetMb * 0.7;
+          final selected = scale == _upscaleScale;
+          final dims = _formatDims(width * scale, height * scale);
+          final mp = (outPixels / 1000000).toStringAsFixed(1);
+          final note = !fits
+              ? '$dims would need about ${costMb} MB, more than this phone can hold for one photo'
+              : tight
+                  ? '$dims ($mp MP), close to this phone\'s limit: it should finish, but it is the heaviest option here'
+                  : '$dims ($mp MP), about ${costMb} MB';
+          return ListTile(
+            enabled: fits && !_busy,
+            onTap: fits && !_busy ? () => setState(() => _upscaleScale = scale) : null,
+            leading: Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+              color: selected ? theme.colorScheme.primary : (fits ? null : theme.disabledColor),
+            ),
+            title: Text('$scale×'),
+            subtitle: Text(
+              note,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: !fits
+                    ? theme.colorScheme.error
+                    : tight
+                        ? theme.colorScheme.tertiary
+                        : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: scale > 4 ? const Text('two passes') : null,
+          );
+        }),
+    ];
+  }
+
   Future<void> _upscale() async {
     final manager = UpscaleModelManager.instance;
     await manager.refresh();
@@ -305,6 +423,7 @@ class _EditorPageState extends State<EditorPage> {
         name: _baseName,
         modelPath: modelFile.path,
         scale: _upscaleScale,
+        maxOutputPixels: _maxOutputPixels,
         onProgress: (progress) {
           if (mounted) {
             setState(() => _upscaleProgress = progress);
@@ -314,9 +433,12 @@ class _EditorPageState extends State<EditorPage> {
       if (!mounted) {
         return;
       }
-      setState(() => _lastUpscale = result);
+      setState(() {
+        _lastUpscale = result;
+        _setCompare(path: result.path, label: '${result.scale}×', width: result.width, height: result.height);
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${result.width}x${result.height} PNG to Pictures/Memoria')),
+        SnackBar(content: Text('Saved ${result.width} x ${result.height} PNG to Pictures/Memoria')),
       );
     } on EditorException catch (e) {
       if (!mounted) {
@@ -525,6 +647,17 @@ class _EditorPageState extends State<EditorPage> {
             ),
           ),
           const SizedBox(height: RefraSpacing.large),
+          if (_compareBefore != null && _compareAfter != null) ...[
+            BeforeAfterCompare(
+              before: _compareBefore!,
+              after: _compareAfter!,
+              aspectRatio: _compareAspect,
+              beforeLabel: 'Original',
+              afterLabel: _compareAfterLabel,
+              caption: 'Drag the divider. Both sides are the real files, drawn at the same size.',
+            ),
+            const SizedBox(height: RefraSpacing.large),
+          ],
           if (entry.isVideo)
             RefraSection(
               title: 'Trim',
@@ -593,13 +726,14 @@ class _EditorPageState extends State<EditorPage> {
           RefraSection(
             title: 'Upscale',
             children: [
+              ..._scaleRows(theme),
               _toolTile(
                 icon: Icons.hd_outlined,
-                label: 'Upscale',
+                label: 'Upscale ${_upscaleScale}×',
                 note: _upscaleProgress != null
                     ? 'Upscaling: ${(_upscaleProgress! * 100).round()}%'
-                    : '${_upscaleScale}× with a downloaded model',
-                onTap: _busy ? null : _upscale,
+                    : '${_formatDims((widget.entry.width ?? 0) * _upscaleScale, (widget.entry.height ?? 0) * _upscaleScale)} with a downloaded model',
+                onTap: _busy || !_scaleFits(_upscaleScale) ? null : _upscale,
                 progress: _upscaleProgress,
               ),
             ],

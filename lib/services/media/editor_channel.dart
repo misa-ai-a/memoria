@@ -36,6 +36,7 @@ class EditorChannel {
     required String name,
     required String modelPath,
     required int scale,
+    required int maxOutputPixels,
     ValueChanged<double>? onProgress,
   }) async {
     _listen();
@@ -45,7 +46,8 @@ class EditorChannel {
         'uri': uri,
         'name': name,
         'modelPath': modelPath,
-        'scale': scale,
+        'targetScale': scale,
+        'maxOutputPixels': maxOutputPixels,
       });
       if (result == null) {
         throw const EditorException('upscale-failed', 'no result');
@@ -56,10 +58,14 @@ class EditorChannel {
       }
       return UpscaleResult(
         uri: outUri,
+        path: result['path'] as String?,
         bytes: (result['bytes'] as num?)?.toInt() ?? 0,
         width: (result['width'] as num?)?.toInt() ?? 0,
         height: (result['height'] as num?)?.toInt() ?? 0,
         scale: (result['scale'] as num?)?.toInt() ?? scale,
+        sourceWidth: (result['sourceWidth'] as num?)?.toInt() ?? 0,
+        sourceHeight: (result['sourceHeight'] as num?)?.toInt() ?? 0,
+        sourceSampled: result['sourceSampled'] == true,
       );
     } on PlatformException catch (e) {
       throw EditorException(e.code, e.message ?? 'upscaling failed');
@@ -92,6 +98,7 @@ class EditorChannel {
       }
       return CompressResult(
         uri: outUri,
+        path: result['path'] as String?,
         bytes: (result['bytes'] as num?)?.toInt() ?? 0,
         width: (result['width'] as num?)?.toInt() ?? 0,
         height: (result['height'] as num?)?.toInt() ?? 0,
@@ -99,6 +106,20 @@ class EditorChannel {
       );
     } on PlatformException catch (e) {
       throw EditorException(e.code, e.message ?? 'compression failed');
+    }
+  }
+
+  /// What this device can hold for one upscale. The scale options are priced
+  /// from this instead of from a number picked on a developer machine.
+  static Future<EditorCapacity> capacity() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>('capacity');
+      return EditorCapacity(
+        largeMemoryClassMb: (result?['largeMemoryClassMb'] as num?)?.toInt() ?? 256,
+        totalMemMb: (result?['totalMemMb'] as num?)?.toInt() ?? 0,
+      );
+    } on PlatformException {
+      return const EditorCapacity(largeMemoryClassMb: 256, totalMemMb: 0);
     }
   }
 
@@ -153,8 +174,16 @@ class TrimResult {
   int get durationMs => endMs - startMs;
 }
 
+class EditorCapacity {
+  final int largeMemoryClassMb;
+  final int totalMemMb;
+
+  const EditorCapacity({required this.largeMemoryClassMb, required this.totalMemMb});
+}
+
 class CompressResult {
   final String uri;
+  final String? path;
   final int bytes;
   final int width;
   final int height;
@@ -162,6 +191,7 @@ class CompressResult {
 
   const CompressResult({
     required this.uri,
+    this.path,
     required this.bytes,
     required this.width,
     required this.height,
@@ -171,17 +201,25 @@ class CompressResult {
 
 class UpscaleResult {
   final String uri;
+  final String? path;
   final int bytes;
   final int width;
   final int height;
   final int scale;
+  final int sourceWidth;
+  final int sourceHeight;
+  final bool sourceSampled;
 
   const UpscaleResult({
     required this.uri,
+    this.path,
     required this.bytes,
     required this.width,
     required this.height,
     required this.scale,
+    this.sourceWidth = 0,
+    this.sourceHeight = 0,
+    this.sourceSampled = false,
   });
 }
 

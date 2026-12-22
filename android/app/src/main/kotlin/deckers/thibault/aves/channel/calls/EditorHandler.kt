@@ -46,6 +46,7 @@ class EditorHandler(
             "compress" -> ioScope.launch { safeSuspend(call, result, ::compress) }
             "upscale" -> ioScope.launch { safeSuspend(call, result, ::upscale) }
             "trim" -> ioScope.launch { safeSuspend(call, result, ::trimVideo) }
+            "capacity" -> result.success(capacity())
             else -> result.notImplemented()
         }
     }
@@ -72,10 +73,15 @@ class EditorHandler(
             return
         }
         val baseName = call.argument<String>("name") ?: "image"
-        val scale = call.argument<Number>("scale")?.toInt() ?: 4
+        val scale = call.argument<Number>("targetScale")?.toInt() ?: Upscaler.NATIVE_SCALE
+        val maxOutputPixels = call.argument<Number>("maxOutputPixels")?.toLong() ?: DEFAULT_MAX_OUTPUT_PIXELS
 
+        // The source is decoded no larger than the output budget allows at this
+        // factor, so a huge photo is sampled to what will fit instead of being
+        // decoded at full size and then failing.
+        val sourceCapPixels = maxOutputPixels / (scale.toLong() * scale)
         val bitmap = try {
-            decodeCapped(uriString, Upscaler.MAX_INPUT_EDGE)
+            decodeCappedToPixels(uriString, sourceCapPixels)
         } catch (e: Exception) {
             null
         }
@@ -85,14 +91,32 @@ class EditorHandler(
         }
 
         val upscaled = try {
-            Upscaler.upscale(bitmap, modelPath, scale) { done, total ->
-                onProgress(done.toDouble() / total)
+            if (scale > Upscaler.NATIVE_SCALE) {
+                // The model is a 4x one, so a larger factor is a second pass over
+                // the first result rather than interpolation dressed up as detail.
+                val first = Upscaler.upscale(bitmap, modelPath, Upscaler.NATIVE_SCALE, maxOutputPixels) { done, total ->
+                    onProgress(done.toDouble() / total / 2)
+                }
+                try {
+                    Upscaler.upscale(first.bitmap, modelPath, scale / Upscaler.NATIVE_SCALE, maxOutputPixels) { done, total ->
+                        onProgress(0.5 + done.toDouble() / total / 2)
+                    }
+                } finally {
+                    first.bitmap.recycle()
+                }
+            } else {
+                Upscaler.upscale(bitmap, modelPath, scale, maxOutputPixels) { done, total ->
+                    onProgress(done.toDouble() / total)
+                }
             }
         } catch (e: Throwable) {
             bitmap.recycle()
             result.error("upscale-run", e.message ?: "upscaling failed", null)
             return
         }
+        val sourceWidth = bitmap.width
+        val sourceHeight = bitmap.height
+        val sampled = sourceWidth.toLong() * sourceHeight < maxOutputPixels / (scale.toLong() * scale)
         bitmap.recycle()
 
         val out = ByteArrayOutputStream()
@@ -111,12 +135,51 @@ class EditorHandler(
         result.success(
             mapOf(
                 "uri" to saved.toString(),
+                "path" to galleryFile(targetName).absolutePath,
                 "bytes" to bytes.size,
                 "width" to outWidth,
                 "height" to outHeight,
                 "scale" to scale,
+                "sourceWidth" to sourceWidth,
+                "sourceHeight" to sourceHeight,
+                "sourceSampled" to sampled,
             )
         )
+    }
+
+    /** What this device can hold for one upscale, so the UI can price each factor. */
+    private fun capacity(): Map<String, Any> {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return mapOf(
+            "largeMemoryClassMb" to am.largeMemoryClass,
+            "memoryClassMb" to am.memoryClass,
+            "totalMemMb" to (am.memoryInfo.totalMem / 1048576).toInt(),
+        )
+    }
+
+    /**
+     * Decodes [uriString] with at most [maxPixels] pixels, halving until it fits.
+     * The long edge is not the unit here: the budget is what the operation will
+     * have to hold, so the decode is bounded by pixels rather than by a side.
+     */
+    private fun decodeCappedToPixels(uriString: String, maxPixels: Long): Bitmap? {
+        val bytes = context.contentResolver.openInputStream(uriString.toUri())?.use { it.readBytes() } ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while ((bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > maxPixels) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    private fun galleryFile(name: String): File {
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Memoria")
+        return File(dir, name)
     }
 
     private fun decodeCapped(uriString: String, maxEdge: Int): Bitmap? {
@@ -209,6 +272,7 @@ class EditorHandler(
             result.success(
                 mapOf(
                     "uri" to saved.toString(),
+                    "path" to galleryFile(targetName).absolutePath,
                     "bytes" to encoded.size,
                     "width" to outWidth,
                     "height" to outHeight,
@@ -379,7 +443,7 @@ class EditorHandler(
 
     /** Copies a finished video into the gallery, so it shows up in Aves at once. */
     private fun saveVideoToGallery(name: String, source: File): Uri? {
-        val relativePath = "${Environment.DIRECTORY_PICTURES}/Aves"
+        val relativePath = "${Environment.DIRECTORY_PICTURES}/Memoria"
         val mimeType = "video/mp4"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -399,7 +463,7 @@ class EditorHandler(
             return uri
         } else {
             @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Aves")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Memoria")
             if (!dir.exists() && !dir.mkdirs()) return null
             val file = File(dir, name)
             source.inputStream().use { input -> FileOutputStream(file).use { input.copyTo(it) } }
@@ -409,7 +473,7 @@ class EditorHandler(
     }
 
     private fun saveToGallery(name: String, bytes: ByteArray, mimeType: String = "image/jpeg"): Uri? {
-        val relativePath = "${Environment.DIRECTORY_PICTURES}/Aves"
+        val relativePath = "${Environment.DIRECTORY_PICTURES}/Memoria"
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -426,7 +490,7 @@ class EditorHandler(
             uri
         } else {
             @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Aves")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Memoria")
             if (!dir.exists() && !dir.mkdirs()) {
                 return null
             }
@@ -454,6 +518,9 @@ class EditorHandler(
 
     companion object {
         private const val PROBE_TAG = "UpscaleProbe"
+
+        /** Fallback budget when the caller sends none: about 24 MP of output. */
+        private const val DEFAULT_MAX_OUTPUT_PIXELS = 24_000_000L
 
         /**
          * CI-only measurement, not reachable from the UI: upscales synthetic
