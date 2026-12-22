@@ -234,7 +234,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                   side: BorderSide(color: theme.colorScheme.outlineVariant),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
-                child: Text('Reset', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurface)),
+                child: Text(
+                  'Reset',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    // Disabled has to look disabled, not just be disabled.
+                    color: (_dirty && !_saving) ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
+                  ),
+                ),
               ),
             ),
           _savePill(),

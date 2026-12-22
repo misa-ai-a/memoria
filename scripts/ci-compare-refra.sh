@@ -104,6 +104,20 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 sleep 8
 
+# The wizard's last tap can land on whatever the finished app opens first, and
+# the previous run ended up inside a settings sub-page. Force a clean start so
+# the grid is what gets captured, and say so in the log if it is not.
+adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 14
+dump after-wizard
+if ! grep -qiE 'Today|Yesterday|Photos' "$OUT/dump-after-wizard.xml" 2>/dev/null; then
+  echo "::warning::ReFra did not land on the grid after the wizard; relaunching once"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  sleep 12
+  dump after-wizard-2
+fi
+
 # If a tap fell through to the launcher, bring the app back before capturing.
 if dump home-check | grep -q 'Apps list'; then
   echo "app fell to the launcher, relaunching"
@@ -133,9 +147,16 @@ dump settings
 # which is what dropped every earlier run onto the launcher. A photo is opened
 # from the grid instead, and the app is relaunched (not backed out of) when a
 # later section needs to start from home.
-TAP 560 595; sleep 8
+TAP 249 630; sleep 9
 shot refra-04-viewer
 dump viewer
+if grep -qiE 'Group similar|Settings|Appearance' "$OUT/dump-viewer.xml" 2>/dev/null; then
+  echo "::warning::the photo tap opened a settings page, backing out and retrying once"
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  TAP 180 700; sleep 9
+  shot refra-04b-viewer-retry
+  dump viewer-retry
+fi
 
 # Whatever their viewer calls the edit action, it is in this dump.
 if ! tap_text "Edit" 1; then
