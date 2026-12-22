@@ -19,7 +19,7 @@ Rules that keep the count honest:
 
 | Pass | Build | Result | Failures |
 | --- | --- | --- | --- |
-| 1 | not run | - | - |
+| 1 | 78b04fe | FAIL | editor tool row renders its labels twice; app-icon thumbnails render black; three styles barely differ in light mode; grid tiles bleed off both edges |
 | 2 | not run | - | - |
 | 3 | not run | - | - |
 
@@ -200,3 +200,31 @@ Consecutive clean passes: **0**
 | 153 | UPD-2 | About page | Compact | - | - | - | |
 
 Total rows: 153 (51 screens x 3 styles).
+
+## Pass 1 findings (build 78b04fe, light theme, balanced profile)
+
+Looked at: 01-grid, 02-drawer, 07-albums, 09-search, 10-search-typed, 11-selection, 13-photo-viewer,
+14-editor, 18-editor-crop, 20-editor-blur, 24-editor-text, 26-editor-compress, 27-editor-upscale,
+31-settings-top, 33-settings-navigation-page, 36-appearance-page, 37-performance-page,
+40-style1/2/3-appearance.
+
+PASSED on sight:
+- SET-1 Settings list, Editorial: cards, per-section tinted chips, one-line subtitles.
+- SET-3 Performance page: pill group with Balanced on, three switches, the cost line under it.
+- SET-4 Navigation inner page, Compact: dense rows, hairline group, small monochrome icons.
+- GRID-1 Collection grid loads real photos and a video tile with its duration badge.
+
+FAILED, with the defect named:
+- ED-1 Editor tool row: the tool labels render twice, in two overlapping rows offset from
+  their icons, so the row reads as a smeared band. The icons are correct and the selection
+  highlight is correct; the label layer is duplicated.
+- SET-2 Appearance page: the four app-icon thumbnails render as plain black rounded squares.
+  The artwork is there but drawn at 52% inside a 1024 asset inside a 56 px box, so it is
+  effectively invisible. Needs a cropped thumbnail asset, not the launcher foreground.
+- STYLES: Editorial, Glass and Compact are almost indistinguishable in light mode. Glass only
+  looks like glass in dark mode; Compact differs only in density on the settings pages.
+- GRID-1 layout: the first tile touches the left screen edge and the last column is clipped on
+  the right, so the grid has no horizontal padding.
+
+Not covered by this run: sort change, hidden folders, backup upload and restore, permission
+states, empty and error states, the updater, save/save-as, undo/redo, dialogs and sheets.
