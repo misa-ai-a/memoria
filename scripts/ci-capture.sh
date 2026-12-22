@@ -416,6 +416,17 @@ shot 23-backup-page-search
 # ---------------------------------------------------------------------------
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 6
+# The settings walk leaves a filter chip active, and an empty grid swallows every
+# tap below it. Clear it until the grid has content again.
+for attempt in 1 2 3; do
+  adb shell uiautomator dump /sdcard/ui-clear.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/ui-clear.xml > /tmp/ui-clear.xml 2>/dev/null || true
+  if ! grep -q "No images" /tmp/ui-clear.xml; then break; fi
+  echo "clearing a filter chip, attempt $attempt"
+  adb shell input tap $((W * 282 / 1000)) $((H * 148 / 1000))
+  sleep 3
+done
+shot 39-collection-before-editor
 adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
 adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
@@ -423,6 +434,7 @@ sleep 3
 tap_by_needle "edit" 1 || true
 sleep 8
 shot 40-editor-entry
+same_as 39-collection-before-editor 40-editor-entry
 
 TOOLROW=$((H * 872 / 1000))
 
