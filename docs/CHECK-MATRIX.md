@@ -22,7 +22,12 @@ Rules that keep the count honest:
 | 1 | 78b04fe | FAIL | app-icon thumbnails render black; grid tiles bleed off both edges; three styles barely differ in light mode |
 | 2 | abb8ffd | FAIL | app-icon thumbnails still black; Appearance page stays light in a dark app; Glass title black on black |
 | 3 | d2ed19a | FAIL | Glass half fixed: readable title, but back arrow, search and status bar still dark on the near-black page |
-| 4 | 5c54c57 | running | - |
+| 4 | 5c54c57 | FAIL | Glass in light: readable title but back arrow, search and status bar still dark; expanded settings card white under white text |
+| 5 | 70739e1 | FAIL | Glass Appearance and Performance pages render light content on a dark page: light cards, dark labels, invisible title |
+| 6 | 4a880c3 | clean on the rows inspected | none in the 9 rows inspected; the rest of the matrix was not looked at in this pass |
+
+The three columns in the row table are the three most recent passes. A dash means the row has not
+been inspected yet, which is not a pass.
 
 Two entries in the pass 1 record were corrected after looking at the frames at full resolution
 instead of at contact-sheet scale: the editor tool row was never doubled (that was a scaling
@@ -52,7 +57,7 @@ Consecutive clean passes: **0**
 
 | # | Screen | What is walked | Style | P1 | P2 | P3 | Defect |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | GRID-1 | Collection grid, day sections | Editorial | - | - | - | |
+| 1 | GRID-1 | Collection grid, day sections | Editorial | - | - | pass | |
 | 2 | GRID-1 | Collection grid, day sections | Glass | - | - | - | |
 | 3 | GRID-1 | Collection grid, day sections | Compact | - | - | - | |
 | 4 | GRID-2 | Grid with an empty day / no media | Editorial | - | - | - | |
@@ -100,7 +105,7 @@ Consecutive clean passes: **0**
 | 46 | VID-2 | Video player controls shown | Editorial | - | - | - | |
 | 47 | VID-2 | Video player controls shown | Glass | - | - | - | |
 | 48 | VID-2 | Video player controls shown | Compact | - | - | - | |
-| 49 | ED-1 | Editor shell, tool row | Editorial | - | - | - | |
+| 49 | ED-1 | Editor shell, tool row | Editorial | - | - | pass | |
 | 50 | ED-1 | Editor shell, tool row | Glass | - | - | - | |
 | 51 | ED-1 | Editor shell, tool row | Compact | - | - | - | |
 | 52 | ED-2 | Crop panel | Editorial | - | - | - | |
@@ -133,14 +138,14 @@ Consecutive clean passes: **0**
 | 79 | ED-11 | Undo and redo state | Editorial | - | - | - | |
 | 80 | ED-11 | Undo and redo state | Glass | - | - | - | |
 | 81 | ED-11 | Undo and redo state | Compact | - | - | - | |
-| 82 | SET-1 | Settings list | Editorial | - | - | - | |
-| 83 | SET-1 | Settings list | Glass | - | - | - | |
-| 84 | SET-1 | Settings list | Compact | - | - | - | |
-| 85 | SET-2 | Appearance page | Editorial | - | - | - | |
-| 86 | SET-2 | Appearance page | Glass | - | - | - | |
+| 82 | SET-1 | Settings list | Editorial | - | - | pass | |
+| 83 | SET-1 | Settings list | Glass | - | - | pass | |
+| 84 | SET-1 | Settings list | Compact | - | - | pass | |
+| 85 | SET-2 | Appearance page | Editorial | - | - | pass | |
+| 86 | SET-2 | Appearance page | Glass | - | - | pass | |
 | 87 | SET-2 | Appearance page | Compact | - | - | - | |
-| 88 | SET-3 | Performance page | Editorial | - | - | - | |
-| 89 | SET-3 | Performance page | Glass | - | - | - | |
+| 88 | SET-3 | Performance page | Editorial | - | - | pass | |
+| 89 | SET-3 | Performance page | Glass | - | - | pass | |
 | 90 | SET-3 | Performance page | Compact | - | - | - | |
 | 91 | SET-4 | Navigation inner page | Editorial | - | - | - | |
 | 92 | SET-4 | Navigation inner page | Glass | - | - | - | |
