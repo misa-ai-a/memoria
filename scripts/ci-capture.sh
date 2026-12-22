@@ -601,6 +601,26 @@ shot 51b-wallpaper-choice
 tap_by_needle "apply" 1 || true
 sleep 8
 shot 52-wallpaper-applied
+# Glass, lit: the style card and the Light mode circle, then the collection.
+tap_by_needle "navigation menu" 1 || true
+sleep 3
+tap_by_needle "settings" 1 || true
+sleep 5
+tap_by_needle "appearance" 1 || true
+sleep 5
+shot 61-appearance
+tap_by_needle "glass" 1 || true
+sleep 4
+shot 62-glass-dark-settings
+tap_by_needle "light" 1 || true
+sleep 5
+shot 63-glass-light-settings
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input keyevent KEYCODE_BACK
+sleep 4
+shot 64-glass-light-home
+
 echo "--- wallpaper service state ---"
 adb shell dumpsys wallpaper 2>/dev/null | head -20 || true
 
