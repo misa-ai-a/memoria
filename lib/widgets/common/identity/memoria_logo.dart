@@ -1,4 +1,5 @@
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/theme/memoria_appearance.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/fx/borders.dart';
 import 'package:aves/widgets/common/fx/colors.dart';
@@ -14,7 +15,9 @@ class const MemoriaLogo({
   super.key,
   required final double size,
 }) extends StatelessWidget {
-  static const asset = 'assets/logo/memoria_mark.png';
+  /// The mark follows whichever launcher icon is chosen, so the app and the
+  /// launcher never show two different identities.
+  static String assetFor(String key) => 'assets/logo/memoria_mark_$key.png';
   static const markBackground = Color(0xFF17181C);
 
   @override
@@ -24,7 +27,7 @@ class const MemoriaLogo({
     Widget child = Padding(
       padding: EdgeInsets.all(size * 0.16),
       child: Image.asset(
-        asset,
+        assetFor(MAppearanceSettings.instance.iconKey),
         width: size,
         height: size,
         filterQuality: FilterQuality.medium,
