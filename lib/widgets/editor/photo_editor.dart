@@ -92,15 +92,22 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     });
   }
 
-  int get _upscaleBudgetMb => ((_capacity?.largeMemoryClassMb ?? 256) * _upscaleHeapShare).round();
+  /// The memory this operation may use, from the device's own total rather than
+  /// from its Java heap: the cost here is native, not heap.
+  int get _upscaleBudgetMb => (((_capacity?.totalMemMb ?? 2048) * _upscaleRamShare).round()).clamp(400, 4096);
 
-  int get _maxOutputPixels => ((_upscaleBudgetMb - _upscaleOverheadMb).clamp(4, 4096) * 1024 * 1024) ~/ 4;
+  int get _maxOutputPixels {
+    final usableMb = _upscaleBudgetMb - _upscaleOverheadMb;
+    if (usableMb <= 0) return 2000000;
+    final pixels = (usableMb * 1024 * 1024 / _upscaleBytesPerPixel).round();
+    return pixels.clamp(1000000, _upscaleMaxOutputPixels);
+  }
 
-  /// The output bitmap at 4 bytes a pixel, the 4x intermediate when the model
-  /// runs twice, and the model's own buffers.
+  /// What one upscale to [scale] costs: the fixed overhead, the output at the
+  /// measured bytes a pixel, and the 4x intermediate when the model runs twice.
   int _upscaleCostMb(int outPixels, int scale) {
-    final outputMb = outPixels * 4 / (1024 * 1024);
-    final intermediateMb = scale > 4 ? outPixels / (1024 * 1024) : 0.0;
+    final outputMb = outPixels * _upscaleBytesPerPixel / (1024 * 1024);
+    final intermediateMb = scale > 4 ? outPixels * 4 / (1024 * 1024) : 0.0;
     return (outputMb + intermediateMb + _upscaleOverheadMb).round();
   }
 
@@ -189,8 +196,19 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   static const List<int> _upscaleScales = [2, 3, 4, 8];
   int _upscaleScale = 2;
   EditorCapacity? _capacity;
-  static const int _upscaleOverheadMb = 90;
-  static const double _upscaleHeapShare = 0.5;
+  /// Measured on a 2 GB emulator with the real model, up to a 6144 x 6144
+  /// result: the model, its tile buffers and the runtime add about 600 MB before
+  /// any output pixels, and each output pixel costs about 19 bytes across the
+  /// bitmap and the buffers around it. The probe that produced these numbers is
+  /// scripts/ci-upscale-probe.sh.
+  static const int _upscaleOverheadMb = 600;
+  static const double _upscaleBytesPerPixel = 19;
+
+  /// One operation may use this share of the device's memory.
+  static const double _upscaleRamShare = 0.45;
+
+  /// Nothing above this was measured, so nothing above it is offered.
+  static const int _upscaleMaxOutputPixels = 65000000;
   bool _busy = false;
   CompressResult? _compressed;
   UpscaleResult? _upscaled;
