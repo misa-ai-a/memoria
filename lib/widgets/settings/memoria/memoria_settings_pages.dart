@@ -8,7 +8,7 @@ import 'package:aves/theme/memoria_appearance.dart';
 import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/theme/memoria_performance.dart';
 import 'package:aves/theme/memoria_tokens.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MemoriaAppearancePage extends StatelessWidget {
   const new({super.key});
