@@ -238,8 +238,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_panelScroll.hasClients) return;
+      // The result card sits at the top of the panel now, so the reveal is a
+      // scroll to the start: scrolling to the end carried the card off the top,
+      // which is how a finished upscale still looked like nothing happened.
       _panelScroll.animateTo(
-        _panelScroll.position.maxScrollExtent,
+        0,
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
       );
