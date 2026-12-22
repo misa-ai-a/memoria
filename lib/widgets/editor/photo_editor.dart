@@ -220,6 +220,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// failed. If a tap leaves this line empty, the tap never reached the row.
   String? _status;
 
+  /// Set when upscale is tapped with no downloaded model, so the panel can say so
+  /// and offer the model page instead of failing silently.
+  bool _needsModel = false;
+
   /// The panel scrolls, and a finished result card lands below the fold: on the
   /// emulator the compress wrote 87 KB and the screen looked untouched. After a
   /// result the panel scrolls to it, and a snackbar says what was written.
@@ -1638,21 +1642,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     );
   }
 
-  /// Dialogs are inserted at the navigator, above this page's own
-  /// Localizations, so a route built there had no MaterialLocalizations and threw
-  /// the moment it opened: that is why "A model is needed" and the custom size
-  /// dialog both looked like dead buttons. Every dialog in this page is wrapped.
-  Widget _localized(Widget child) {
-    return Localizations(
-      locale: Localizations.maybeLocaleOf(context) ?? const Locale('en'),
-      delegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      child: child,
-    );
-  }
-
   Widget _statusLine() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
@@ -1718,7 +1707,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           title: _presetTargets.contains(_targetBytes) ? 'Custom size' : 'Custom · ${(_targetBytes / 1000).round()} KB',
           reason: 'Type or slide any size from ${minTargetBytes ~/ 1000} KB up',
           selected: !_presetTargets.contains(_targetBytes),
-          onTap: _busy ? null : _askCustomTarget,
+          onTap: _busy ? null : () => setState(() => _detail = 'size'),
           trace: 'custom size row',
         ),
         const SizedBox(height: 4),
@@ -1742,6 +1731,16 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             numbers: 'was ${_originalWidth} × ${_originalHeight} · ${_sizeLabel(result.bytes)} · ${result.scale}× bigger',
             destination: 'Saved to Pictures/Memoria',
             onCompare: () => _showCompare(path: result.path, label: '${result.scale}×'),
+          ),
+        if (_needsModel)
+          _row(
+            Icons.download_outlined,
+            'A model is needed · Open models',
+            onTap: () async {
+              setState(() => _needsModel = false);
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => UpscaleModelsPage()));
+            },
+            trace: 'open models row',
           ),
         if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),
         for (final scale in _upscaleScales)
@@ -1793,59 +1792,51 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     });
   }
 
-  Future<void> _askCustomTarget() async {
-    final controller = TextEditingController(text: (_targetBytes / 1000).round().toString());
-    var value = (_targetBytes / 1000).clamp(minTargetBytes / 1000, 4000).toDouble();
-    final result = await showDialog<int>(
-      context: context,
-      builder: (context) => _localized(StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Target size'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+  /// The size picker lives in the panel, not in a dialog route: a route built at
+  /// the navigator has no MaterialLocalizations here and threw the moment it
+  /// opened, which is why tapping Custom size did nothing at all.
+  Widget _sizePicker() {
+    final minKb = minTargetBytes ~/ 1000;
+    final value = (_targetBytes / 1000).clamp(minKb.toDouble(), 4000.0);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Row(
             children: [
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Size in KB', suffixText: 'KB'),
-                onChanged: (text) {
-                  final parsed = int.tryParse(text);
-                  if (parsed == null) return;
-                  setDialogState(() => value = parsed.clamp(minTargetBytes / 1000, 4000).toDouble());
-                },
+              Text('$minKb KB', style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant)),
+              Expanded(
+                child: Slider(
+                  value: value,
+                  min: minKb.toDouble(),
+                  max: 4000,
+                  divisions: 4000 - minKb,
+                  label: '${value.round()} KB',
+                  onChanged: (v) => setState(() => _targetBytes = (v * 1000).round()),
+                ),
               ),
-              const SizedBox(height: 16),
-              Slider(
-                value: value,
-                min: minTargetBytes / 1000,
-                max: 4000,
-                divisions: 4000 - (minTargetBytes ~/ 1000),
-                label: '${value.round()} KB',
-                onChanged: (v) => setDialogState(() {
-                  value = v;
-                  controller.text = v.round().toString();
-                }),
-              ),
-              Text(
-                'Smallest usable is about ${minTargetBytes ~/ 1000} KB: below that the photo is a thumbnail.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text('4 MB', style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant)),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.of(context).pop((value * 1000).round()), child: const Text('Use this size')),
-          ],
         ),
-      )),
+        _row(
+          Icons.check,
+          'Use ${(_targetBytes / 1000).round()} KB',
+          onTap: () => setState(() => _detail = null),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Below $minKb KB the photo is a thumbnail, so that is the floor.',
+              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ),
+      ],
     );
-    controller.dispose();
-    if (result != null && mounted) {
-      setState(() => _targetBytes = result);
-      _trace('custom size: ${(result / 1000).round()} KB');
-      _showChosenTarget();
-    }
   }
 
   Future<void> _compressPhoto() async {
@@ -1917,20 +1908,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     await manager.refresh();
     if (!mounted) return;
     if (!manager.hasUsableModel) {
-      final goToModels = await showDialog<bool>(
-        context: context,
-        builder: (context) => _localized(AlertDialog(
-          title: const Text('A model is needed'),
-          content: const Text('Upscaling runs on a downloaded model. Download one, then come back.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
-            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Open models')),
-          ],
-        )),
-      );
-      if (goToModels == true && mounted) {
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => UpscaleModelsPage()));
-      }
+      // In the panel, not in a dialog route: a route built at the navigator has
+      // no MaterialLocalizations here and threw the moment it opened.
+      _trace('upscale needs a model');
+      setState(() => _needsModel = true);
       return;
     }
     final model = manager.activeModel!;
@@ -1989,6 +1970,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         return _scrubber(label: 'Colour', value: _saturation, min: -1, max: 1, onChanged: (v) => setState(() => _saturation = v));
       case 'warmth':
         return _scrubber(label: 'Warmth', value: _warmth, min: -1, max: 1, onChanged: (v) => setState(() => _warmth = v));
+      case 'size':
+        return _sizePicker();
       case 'blur':
         return _scrubber(
           label: 'Blur',
