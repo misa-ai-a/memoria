@@ -150,15 +150,8 @@ sleep 3
 step balanced
 shot 41a-compress-balanced
 
-# The action row sits below the targets: scroll the panel itself, then find the
-# row by its label rather than by a fraction of the screen.
-for i in 1 2 3 4; do
-  adb shell input swipe $((W * 500 / 1000)) $((H * 680 / 1000)) $((W * 500 / 1000)) $((H * 540 / 1000)) 250
-  sleep 1
-done
-sleep 1
-step actions
-shot 41b-compress-actions
+# The action row is the first row of the panel now, so it is already in view:
+# scrolling first would carry it off the top.
 tap_by_needle "compress a copy" 1 || { echo "::error::Compress a copy row not found"; exit 1; }
 sleep 25
 step result
