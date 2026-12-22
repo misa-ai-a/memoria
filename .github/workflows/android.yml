@@ -341,6 +341,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci-compare-ours.sh
 
+      # Our own frames upload before the reference capture starts, so a slow
+      # reference run can never cost us the frames of our own app.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ours-captures
+          path: screenshots-ours/
+          if-no-files-found: warn
+
       # ReFra's current release has minSdk 29, so it needs the newer emulator.
       - name: Capture ReFra
         uses: reactivecircus/android-emulator-runner@v2
