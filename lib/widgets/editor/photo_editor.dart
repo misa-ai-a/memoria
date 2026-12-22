@@ -220,6 +220,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// failed. If a tap leaves this line empty, the tap never reached the row.
   String? _status;
 
+  /// A result that is not a file: the photo was already under the target, so no
+  /// copy was made. Shown in the panel, because a snackbar is gone before the
+  /// user looks.
+  String? _note;
+
   /// A failure worth showing in the panel. The running commentary that found the
   /// silent-failure causes is gone; a failure still names itself here.
   String? _failure;
@@ -1681,6 +1686,17 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         // panel shorter than its contents, which is how a working compress came
         // to look like a dead button.
         _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto, trace: 'compress row'),
+        if (_note != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_outline, size: 18, color: _t.colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_note!, style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurface))),
+              ],
+            ),
+          ),
         if (result != null)
           _resultCard(
             headline: '${_sizeLabel(result.bytes)} now',
@@ -1856,6 +1872,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     // leave the file alone instead of quietly inflating it.
     if (_originalBytes > 0 && _originalBytes <= _targetBytes) {
       _trace('compress: skipped, ${_originalBytes} bytes already under ${_targetBytes}');
+      setState(() => _note = 'Already ${_sizeLabel(_originalBytes)}, under your ${_sizeLabel(_targetBytes)} target - no copy made');
       _revealResult('Already ${_sizeLabel(_originalBytes)}, under your ${_sizeLabel(_targetBytes)} target - no copy made');
       return;
     }
