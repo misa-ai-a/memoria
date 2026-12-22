@@ -96,7 +96,8 @@ class AIcons {
   static const routeOff = Symbols.conversion_path_off;
 
   // view
-  static const layout = Symbols.grid_view;
+  // Our own collection mark: four tiles, the first one accented. Not a stock glyph.
+  static const layout = Symbols.grid_view; // replaced at the call sites by MemoriaGridIcon
   static const layoutMosaic = Symbols.view_comfy;
   static const layoutGrid = Symbols.view_compact;
   static const layoutList = Symbols.view_list;

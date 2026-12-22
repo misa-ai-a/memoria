@@ -5,6 +5,7 @@ import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_lens.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
+import 'package:aves/widgets/common/identity/memoria_grid_icon.dart';
 import 'package:aves/theme/text.dart';
 import 'package:aves/view/view.dart';
 import 'package:aves/widgets/collection/app_bar.dart';
@@ -160,7 +161,11 @@ class _LayoutBarState extends State<LayoutBar> {
               child: ChangeHighlightText(
                 TextSpan(
                   children: [
-                    IconSpan(icon: categoryIcon),
+                    // Our own mark for the collection control; the other selectors keep
+                    // their theme glyphs.
+                    categoryIcon == AIcons.layout
+                        ? const WidgetSpan(alignment: PlaceholderAlignment.middle, child: MemoriaGridIcon(size: 22))
+                        : IconSpan(icon: categoryIcon),
                     const TextSpan(text: AText.separator),
                     IconSpan(icon: getIcon(current)),
                   ],

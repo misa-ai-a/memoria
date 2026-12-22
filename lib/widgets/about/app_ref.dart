@@ -4,7 +4,7 @@ import 'package:aves/theme/styles.dart';
 import 'package:aves/widgets/about/policy_page.dart';
 import 'package:aves/widgets/common/basic/link_chip.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
-import 'package:aves/widgets/common/identity/aves_logo.dart';
+import 'package:aves/widgets/common/identity/memoria_logo.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AppReference extends StatelessWidget {
@@ -56,7 +56,7 @@ class AppReference extends StatelessWidget {
       mainAxisSize: .min,
       spacing: 8,
       children: [
-        AvesLogo(
+        MemoriaLogo(
           size: textScaler.scale(fontSize) * 1.3,
         ),
         Text(
