@@ -168,6 +168,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   double _textSize = 42;
   String _subTab = 'basics';
 
+  /// Zoom inside the preview. Only the tools where a finger has to land
+  /// precisely get it, so a pinch never competes with a tool that does not use
+  /// it. The whole preview is transformed, handles included, so what is zoomed
+  /// is what is edited.
+  final TransformationController _zoomController = TransformationController();
+
+  bool get _zoomApplies => _tool == _Tool.crop || _tool == _Tool.blur || _tool == _Tool.draw;
+
   /// Compress and Upscale run in the editor and leave their result here.
   int _targetBytes = 1000000;
 
@@ -420,7 +428,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         _previewSize = size;
         final quarterTurn = _rotate % 180 != 0;
         final inner = quarterTurn ? Size(size.height, size.width) : size;
-        return ClipRect(
+        Widget content = ClipRect(
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -487,6 +495,25 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
               if (_tool == _Tool.crop) _cropOverlay(size),
             ],
           ),
+        );
+        if (_zoomApplies) {
+          // Pinch to zoom, two fingers to pan, double tap to fit. With the draw
+          // tool one finger paints and only two fingers move the picture, so the
+          // brush keeps its own gesture.
+          content = InteractiveViewer(
+            transformationController: _zoomController,
+            minScale: 1,
+            maxScale: 6,
+            panEnabled: _tool != _Tool.draw,
+            scaleEnabled: true,
+            boundaryMargin: const EdgeInsets.all(80),
+            clipBehavior: Clip.hardEdge,
+            child: content,
+          );
+        }
+        return GestureDetector(
+          onDoubleTap: _zoomApplies ? () => _zoomController.value = Matrix4.identity() : null,
+          child: content,
         );
       },
     );
@@ -615,6 +642,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         setState(() {
           _detail = null;
           _tool = _tool == tool ? _Tool.none : tool;
+          // A new tool starts from the whole picture, not from wherever the
+          // last one was zoomed into.
+          _zoomController.value = Matrix4.identity();
         });
         _revealTool(index);
       },
