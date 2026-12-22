@@ -47,7 +47,10 @@ tap_by_needle() {
 }
 
 step install
-adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
+# adb install can hang on a cold emulator: the last run sat on it until the step
+# deadline killed the job and took the frames with it.
+adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
+timeout 420 adb install -r "$APK" || { echo "retrying install"; sleep 5; timeout 420 adb install -r "$APK"; } || { echo "::error::install failed"; exit 1; }
 
 adb shell mkdir -p /sdcard/Pictures
 # Photos only. The video sorts first and its Edit action opens the video editor,

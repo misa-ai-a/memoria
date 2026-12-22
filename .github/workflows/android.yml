@@ -296,7 +296,7 @@ jobs:
         # A hung adb call once sat in this job for half an hour and took the
         # frames with it. The script gets a deadline of its own, and the upload
         # below still runs, so whatever it captured comes back.
-        timeout-minutes: 15
+        timeout-minutes: 22
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
