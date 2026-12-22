@@ -107,7 +107,7 @@ jobs:
           echo "SIZE_BYTES=$(stat -c %s "$APK")" >> "$GITHUB_ENV"
           echo "MD5=$(md5sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: memoria-izzy-arm64
           path: build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
@@ -243,7 +243,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci-capture-gesture.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
@@ -354,7 +354,7 @@ jobs:
 
       # Our own frames upload before the reference capture starts, so a slow
       # reference run can never cost us the frames of our own app.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ours-captures
@@ -373,7 +373,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci-compare-refra.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: compare-captures
