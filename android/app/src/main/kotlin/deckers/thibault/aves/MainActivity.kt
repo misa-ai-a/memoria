@@ -175,6 +175,15 @@ open class MainActivity : FlutterFragmentActivity() {
                 Handler(Looper.getMainLooper()).post { editorChannel.invokeMethod("upscaleProgress", progress) }
             }
         )
+        // CI-only memory measurement for the upscale ceiling. It is started by
+        // an intent extra, never by the UI, so it cannot fire in normal use.
+        if (intent?.getBooleanExtra("upscaleProbe", false) == true) {
+            val modelPath = intent.getStringExtra("modelPath") ?: "${filesDir}/models/realesrgan_x4_anime.onnx"
+            val edges = intent.getStringExtra("edges")?.split(",")?.mapNotNull { it.trim().toIntOrNull() }
+                ?: listOf(256, 512, 768, 1024)
+            val probeScale = intent.getIntExtra("scale", 4)
+            EditorHandler.runProbe(this, modelPath, edges, probeScale)
+        }
         MethodChannel(messenger, EmbeddedDataHandler.CHANNEL).setMethodCallHandler(EmbeddedDataHandler(this))
         MethodChannel(messenger, GeocodingHandler.CHANNEL).setMethodCallHandler(GeocodingHandler(this))
         MethodChannel(messenger, GlobalSearchHandler.CHANNEL).setMethodCallHandler(GlobalSearchHandler(this))

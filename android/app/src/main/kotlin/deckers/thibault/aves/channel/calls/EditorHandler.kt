@@ -1,6 +1,7 @@
 package deckers.thibault.aves.channel.calls
 
 import android.content.ContentValues
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -10,6 +11,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
+import android.os.Debug
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -449,4 +451,72 @@ class EditorHandler(
         private const val MIN_QUALITY = 25
         private const val MIN_EDGE = 320
     }
+
+    companion object {
+        private const val PROBE_TAG = "UpscaleProbe"
+
+        /**
+         * CI-only measurement, not reachable from the UI: upscales synthetic
+         * images of growing size with the real model and logs peak memory for
+         * each, so the scale ceiling comes from a run instead of from arithmetic
+         * that forgot the model's own allocations.
+         */
+        fun runProbe(context: Context, modelPath: String, edges: List<Int>, scale: Int) {
+            Thread {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                Log.i(
+                    PROBE_TAG,
+                    "device totalMemMB=${am.memoryInfo.totalMem / 1048576} memoryClassMB=${am.memoryClass} largeMemoryClassMB=${am.largeMemoryClass} model=${File(modelPath).length() / 1024}KB",
+                )
+                for (edge in edges) {
+                    val px = IntArray(edge * edge)
+                    for (y in 0 until edge) {
+                        for (x in 0 until edge) {
+                            px[y * edge + x] = (0xFF shl 24) or ((x * 255 / edge) shl 16) or ((y * 255 / edge) shl 8) or 0x40
+                        }
+                    }
+                    val src = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
+                    src.setPixels(px, 0, edge, 0, 0, edge, edge)
+                    px.fill(0)
+                    val rt = Runtime.getRuntime()
+                    var peakNative = Debug.getNativeHeapAllocatedSize()
+                    var peakJava = rt.totalMemory() - rt.freeMemory()
+                    val started = System.currentTimeMillis()
+                    try {
+                        val result = Upscaler.upscale(src, modelPath, scale) { _, _ ->
+                            peakNative = maxOf(peakNative, Debug.getNativeHeapAllocatedSize())
+                            peakJava = maxOf(peakJava, rt.totalMemory() - rt.freeMemory())
+                        }
+                        val ms = System.currentTimeMillis() - started
+                        val outPx = result.bitmap.width.toLong() * result.bitmap.height
+                        Log.i(
+                            PROBE_TAG,
+                            "edge=$edge scale=$scale out=${result.bitmap.width}x${result.bitmap.height} outPx=$outPx ms=$ms peakNativeMB=${peakNative / 1048576} peakJavaMB=${peakJava / 1048576} ${procMemory()} result=ok",
+                        )
+                        result.bitmap.recycle()
+                    } catch (t: Throwable) {
+                        val ms = System.currentTimeMillis() - started
+                        Log.i(
+                            PROBE_TAG,
+                            "edge=$edge scale=$scale ms=$ms peakNativeMB=${peakNative / 1048576} peakJavaMB=${peakJava / 1048576} ${procMemory()} result=failed ${t.javaClass.simpleName} ${t.message}",
+                        )
+                    }
+                    src.recycle()
+                    System.gc()
+                }
+                Log.i(PROBE_TAG, "probe done")
+            }.start()
+        }
+
+        /** Peak resident set of this process, which is what the system actually kills on. */
+        private fun procMemory(): String = try {
+            val lines = File("/proc/self/status").readLines()
+            val rss = lines.firstOrNull { it.startsWith("VmRSS:") }?.split(Regex("\\s+"))?.getOrNull(1) ?: "?"
+            val peak = lines.firstOrNull { it.startsWith("VmHWM:") }?.split(Regex("\\s+"))?.getOrNull(1) ?: "?"
+            "rssKB=$rss peakRssKB=$peak"
+        } catch (e: Exception) {
+            "rssKB=?"
+        }
+    }
+
 }

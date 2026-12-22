@@ -16,6 +16,10 @@ on:
         description: "Capture the walk with the system in dark mode"
         type: boolean
         default: false
+      probe:
+        description: "Measure upscale memory against the real model instead of running the walk"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -153,6 +157,68 @@ jobs:
           else
             gh release create "$TAG" "$APK" --title "Gallery fork - editor look (arm64)" --notes-file notes.md
           fi
+
+  # What upscaling costs on the device: the model's own buffers are invisible in
+  # arithmetic, so they are measured here before any scale option is offered.
+  upscale-probe:
+    needs: analyze
+    if: ${{ github.event.inputs.probe == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;28.2.13676358" > /dev/null || true
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Build debug APK
+        run: |
+          flutter pub get
+          flutter build apk --debug --flavor izzy --target lib/main_izzy.dart --target-platform android-x64
+
+      - name: Fetch the upscale model
+        run: |
+          set -euo pipefail
+          curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
+          test -s /tmp/realesrgan.ort
+          echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot emulator and measure upscale memory
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/ci-upscale-probe.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upscale-probe
+          path: screenshots/upscale-probe.txt
+          if-no-files-found: warn
 
   screenshots:
     needs: analyze
