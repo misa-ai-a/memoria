@@ -606,9 +606,12 @@ tap_by_needle "navigation menu" 1 || true
 sleep 3
 tap_by_needle "settings" 1 || true
 sleep 5
-# Settings has a section header and a row that both say Appearance; the row is the
-# one that opens the page. Its position is measured from a real Settings frame.
-adb shell input tap $((W * 500 / 1000)) $((H * 297 / 1000))
+# Settings keeps Appearance inside an expandable section: the header only expands
+# it, and the row inside is what opens the page. Both are found by label.
+tap_by_needle "appearance & performance" 1 || true
+sleep 4
+shot 60-settings-expanded
+tap_by_needle "appearance" 2 || tap_by_needle "appearance" 1 || true
 sleep 6
 shot 61-appearance
 # The style card is the first Glass on the page; the app icon row has one too.
