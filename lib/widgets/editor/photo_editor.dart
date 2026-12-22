@@ -220,6 +220,24 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// failed. If a tap leaves this line empty, the tap never reached the row.
   String? _status;
 
+  /// The panel scrolls, and a finished result card lands below the fold: on the
+  /// emulator the compress wrote 87 KB and the screen looked untouched. After a
+  /// result the panel scrolls to it, and a snackbar says what was written.
+  final ScrollController _panelScroll = ScrollController();
+
+  void _revealResult(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_panelScroll.hasClients) return;
+      _panelScroll.animateTo(
+        _panelScroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
   void _trace(String message) {
     debugPrint('MEMORIA-EDITOR $message');
     if (!mounted) return;
@@ -1397,6 +1415,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           if (_status != null && (_tool == _Tool.compress || _tool == _Tool.upscale)) _statusLine(),
           Flexible(
             child: SingleChildScrollView(
+              controller: _panelScroll,
               padding: const EdgeInsets.only(bottom: 8),
               child: _detail != null
                   ? _detailContent()
@@ -1749,6 +1768,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   /// An exact target size, typed or slid. The floor is where the photo stops
   /// being recognisable on this encoder, not a round number.
+  void _showChosenTarget() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_panelScroll.hasClients) return;
+      _panelScroll.animateTo(0, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+    });
+  }
+
   Future<void> _askCustomTarget() async {
     final controller = TextEditingController(text: (_targetBytes / 1000).round().toString());
     var value = (_targetBytes / 1000).clamp(minTargetBytes / 1000, 4000).toDouble();
@@ -1799,6 +1825,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     controller.dispose();
     if (result != null && mounted) {
       setState(() => _targetBytes = result);
+      _trace('custom size: ${(result / 1000).round()} KB');
+      _showChosenTarget();
     }
   }
 
@@ -1817,6 +1845,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       if (mounted) {
         setState(() => _compressed = result);
         _trace('compress: done, ${result.bytes} bytes');
+        _revealResult('Compressed to ${_sizeLabel(result.bytes)} - was ${_sizeLabel(_originalBytes)} - saved to Pictures/Memoria');
       }
     } on EditorException catch (e) {
       if (mounted) {
@@ -1824,7 +1853,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         setState(() => _error = e.message);
         // The error line sits under the panel, so on a phone it can be out of
         // sight: a failed compress looked like nothing happening at all.
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: ${e.message}')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not compress: ${e.code} ${e.message}')));
       }
     } on Object catch (e) {
       if (mounted) {
@@ -1882,16 +1911,18 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       );
       if (mounted) {
         setState(() => _upscaled = result);
+        _trace('upscale: done, ${result.width} x ${result.height}');
+        _revealResult('Upscaled to ${result.width} x ${result.height} - saved to Pictures/Memoria');
       }
     } on EditorException catch (e) {
       if (mounted) {
-        _trace('compress failed: ${e.code} ${e.message}');
+        _trace('upscale failed: ${e.code} ${e.message}');
         setState(() => _error = e.message);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: ${e.message}')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: ${e.code} ${e.message}')));
       }
     } on Object catch (e) {
       if (mounted) {
-        _trace('compress failed: $e');
+        _trace('upscale failed: $e');
         setState(() => _error = e.toString());
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not upscale: $e')));
       }
@@ -1931,6 +1962,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   @override
   void dispose() {
+    _panelScroll.dispose();
     _textController.dispose();
     _toolScroll.dispose();
     _pulse.dispose();
