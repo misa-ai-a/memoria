@@ -40,8 +40,14 @@ tap_by_needle() {
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 
 adb shell mkdir -p /sdcard/Pictures
-for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
+# Photos only. The video sorts first and its Edit action opens the video editor,
+# which cost two round trips of backing out.
 for f in /tmp/samples/*; do
+  case "$f" in *.mp4|*.mov|*.webm) continue ;; esac
+  adb push "$f" /sdcard/Pictures/ > /dev/null
+done
+for f in /tmp/samples/*; do
+  case "$f" in *.mp4|*.mov|*.webm) continue ;; esac
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$(basename "$f")" > /dev/null 2>&1 || true
 done
 
@@ -80,6 +86,14 @@ open_photo_editor() {
     sleep 8
     adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
     adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+    if [ ! -s /tmp/ui-ed.xml ]; then
+      # A dump taken mid-animation comes back empty; that is not a failed tap.
+      echo "empty dump after tile $i, retrying"
+      sleep 4
+      adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
+      adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+    fi
+    echo "dump bytes: $(stat -c %s /tmp/ui-ed.xml 2>/dev/null || echo 0)"
     if grep -q "Trim" /tmp/ui-ed.xml; then
       echo "tile $i is the video, backing out"
       adb shell input keyevent KEYCODE_BACK
@@ -88,11 +102,14 @@ open_photo_editor() {
       sleep 3
       continue
     fi
-    if grep -qi "compress" /tmp/ui-ed.xml; then
+    if grep -qiE "compress|upscale" /tmp/ui-ed.xml; then
       echo "tile $i opened the photo editor"
       return 0
     fi
-    echo "tile $i did not reach the editor, backing out"
+    echo "tile $i did not reach the editor, visible text:"
+    grep -o 'text="[^"]*"' /tmp/ui-ed.xml 2>/dev/null | sort -u | head -12 || true
+    shot "40-tile$i-not-editor"
+    echo "backing out"
     adb shell input keyevent KEYCODE_BACK
     sleep 2
     adb shell input keyevent KEYCODE_BACK
