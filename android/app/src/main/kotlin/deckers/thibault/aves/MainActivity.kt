@@ -167,6 +167,7 @@ open class MainActivity : FlutterFragmentActivity() {
         BackupHandler(this, messenger)
         PhotoEditHandler(this, messenger)
         MethodChannel(messenger, DebugHandler.CHANNEL).setMethodCallHandler(DebugHandler(this))
+        MethodChannel(messenger, IconAliasHandler.CHANNEL).setMethodCallHandler(IconAliasHandler(this))
         MethodChannel(messenger, DeviceHandler.CHANNEL).setMethodCallHandler(DeviceHandler(this))
         val editorChannel = MethodChannel(messenger, EditorHandler.CHANNEL)
         editorChannel.setMethodCallHandler(

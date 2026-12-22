@@ -6,6 +6,7 @@
 // re-themes the app instead of repainting one screen.
 
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/services/memoria_icon_service.dart';
 import 'package:aves/theme/memoria_style.dart';
 import 'package:aves/theme/memoria_tokens.dart';
 import 'package:aves_model/aves_model.dart';
@@ -21,16 +22,22 @@ class MAppearanceSettings extends ChangeNotifier {
   static const _kAmoled = 'memoria.appearance.amoled';
   static const _kAccent = 'memoria.appearance.accent';
   static const _kStyle = 'memoria.appearance.style';
+  static const _kIcon = 'memoria.appearance.icon';
 
   MAppearance _mode = MAppearance.auto;
   bool _amoled = false;
   String _accentName = MAccents.defaultName;
   MStyle _style = MStyle.editorial;
+  // C, the four-tile mark, is the default the owner picked.
+  String _iconKey = 'c';
 
   MAppearance get mode => _mode;
   bool get amoled => _amoled;
   String get accentName => _accentName;
   MStyle get style => _style;
+
+  /// Which launcher icon is on: a, b, c or d.
+  String get iconKey => _iconKey;
   Color get accent => MAccents.palette[_accentName] ?? MAccents.palette[MAccents.defaultName]!;
 
   ThemeMode get themeMode => switch (_mode) {
@@ -63,6 +70,7 @@ class MAppearanceSettings extends ChangeNotifier {
       }
       _amoled = prefs.getBool(_kAmoled) ?? _amoled;
       _accentName = prefs.getString(_kAccent) ?? _accentName;
+      _iconKey = prefs.getString(_kIcon) ?? _iconKey;
       final style = prefs.getString(_kStyle);
       if (style != null) {
         _style = MStyle.values.firstWhere((v) => v.name == style, orElse: () => _style);
@@ -71,6 +79,7 @@ class MAppearanceSettings extends ChangeNotifier {
       // Defaults stand if preferences are unavailable.
     }
     syncToAppSettings();
+    await MemoriaIconService.setIcon(_iconKey);
     notifyListeners();
   }
 
@@ -95,6 +104,13 @@ class MAppearanceSettings extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> setIcon(String key) async {
+    _iconKey = key;
+    notifyListeners();
+    await MemoriaIconService.setIcon(key);
+    await _persist();
+  }
+
   Future<void> setStyle(MStyle value) async {
     _style = value;
     notifyListeners();
@@ -108,6 +124,7 @@ class MAppearanceSettings extends ChangeNotifier {
       await prefs.setBool(_kAmoled, _amoled);
       await prefs.setString(_kAccent, _accentName);
       await prefs.setString(_kStyle, _style.name);
+      await prefs.setString(_kIcon, _iconKey);
     } catch (_) {
       // Best effort.
     }

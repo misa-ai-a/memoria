@@ -44,6 +44,25 @@ class MemoriaAppearancePage extends StatelessWidget {
                   ),
                 ),
               ),
+              const MSectionLabel('App icon'),
+              MCard(
+                child: Padding(
+                  padding: const EdgeInsets.all(MSpace.s),
+                  child: Row(
+                    children: [
+                      for (final choice in const [('a', 'Prints'), ('b', 'Glass'), ('c', 'Tiles'), ('d', 'Square')])
+                        Expanded(
+                          child: _IconChoice(
+                            iconKey: choice.$1,
+                            label: choice.$2,
+                            selected: appearance.iconKey == choice.$1,
+                            onTap: () => appearance.setIcon(choice.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               const MPreviewCard(),
               const MSectionLabel('Theme'),
               MCard(
@@ -259,6 +278,56 @@ class _StyleCard extends StatelessWidget {
               style.label,
               style: theme.textTheme.labelMedium?.copyWith(
                 color: selected ? theme.colorScheme.primary : spec.labelStyle(context).color,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One launcher icon choice. The thumbnail is the same asset the launcher uses,
+/// so the picker never promises an icon the phone will not draw.
+class _IconChoice extends StatelessWidget {
+  final String iconKey;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const new({required this.iconKey, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: const Color(0xFF17181C),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: selected ? theme.colorScheme.primary : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+              padding: const EdgeInsets.all(5),
+              child: Image.asset('assets/logo/memoria_mark_$iconKey.png', fit: BoxFit.contain),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
