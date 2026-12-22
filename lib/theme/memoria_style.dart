@@ -68,13 +68,13 @@ class MStyleSpec {
   /// Fill of a card or group.
   Color get card => switch (style) {
         MStyle.editorial => dark ? const Color(0xFF1B1B1F) : Colors.white,
-        MStyle.glass => dark ? Colors.white.withValues(alpha: amoled ? 0.05 : 0.07) : Colors.white,
+        MStyle.glass => Colors.white.withValues(alpha: amoled ? 0.05 : (dark ? 0.07 : 0.10)),
         MStyle.compact => dark ? const Color(0xFF1B1B1F) : Colors.white,
       };
 
   Color? get cardBorder => switch (style) {
         MStyle.editorial => null,
-        MStyle.glass => Colors.white.withValues(alpha: dark ? 0.10 : 0.6),
+        MStyle.glass => Colors.white.withValues(alpha: dark ? 0.10 : 0.16),
         MStyle.compact => (dark ? const Color(0xFF2A2A31) : const Color(0xFFE6E6EC)),
       };
 
@@ -181,7 +181,13 @@ abstract final class MStyles {
       accent: MAppearanceSettings.instance.accent,
       amoled: MAppearanceSettings.instance.amoled,
     );
-    final scheme = base.colorScheme.copyWith(
+    // Glass draws a near-black page whatever the app's theme is, so the scheme
+    // has to be a dark one or every colour derived from it (title, icons,
+    // system bars) comes out dark on black.
+    final glass = style == MStyle.glass;
+    final sourceScheme = glass ? ColorScheme.fromSeed(seedColor: base.colorScheme.primary, brightness: Brightness.dark) : base.colorScheme;
+    final sourceText = glass ? base.textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white) : base.textTheme;
+    final scheme = sourceScheme.copyWith(
       surface: spec.page,
       surfaceContainerLowest: spec.page,
       surfaceContainerLow: spec.card,
@@ -192,7 +198,7 @@ abstract final class MStyles {
           ? (brightness == Brightness.dark ? const Color(0xFF2C2C33) : const Color(0xFFE3E3E9))
           : (brightness == Brightness.dark ? const Color(0xFF34343E) : const Color(0xFFE2E0EC)),
     );
-    final text = base.textTheme.copyWith(
+    final text = sourceText.copyWith(
       displaySmall: switch (style) {
         MStyle.editorial => const TextStyle(fontSize: 34, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -1.0),
         MStyle.glass => const TextStyle(fontSize: 28, height: 1.15, fontWeight: FontWeight.w700, letterSpacing: -0.5),
@@ -215,6 +221,7 @@ abstract final class MStyles {
       },
     );
     return base.copyWith(
+      brightness: glass ? Brightness.dark : brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: spec.page,
       textTheme: text,
