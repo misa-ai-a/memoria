@@ -33,15 +33,14 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        safe(result) {
+        safe(call, result) { _, res ->
             when (call.method) {
                 "set" -> {
-                    val name = call.argument<String>("name")
-                    setIcon(name)
-                    result.success(true)
+                    setIcon(call.argument<String>("name"))
+                    res.success(true)
                 }
-                "current" -> result.success(currentIcon())
-                else -> result.notImplemented()
+                "current" -> res.success(currentIcon())
+                else -> res.notImplemented()
             }
         }
     }
