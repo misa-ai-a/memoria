@@ -585,5 +585,24 @@ sleep 2
 shot 48-slider-drag
 sleep 6
 shot 48b-slider-after
+# Set wallpaper from the normal viewer action list: the menu row, the dialog with
+# Home / Lock / Home and lock, and the confirmation after it applies.
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+sleep 3
+shot 50-viewer-menu
+tap_by_needle "set wallpaper" 1 || true
+sleep 4
+shot 51-wallpaper-dialog
+tap_by_needle "home and lock" 1 || tap_by_needle "lock screen" 1 || true
+sleep 2
+shot 51b-wallpaper-choice
+tap_by_needle "apply" 1 || true
+sleep 8
+shot 52-wallpaper-applied
+echo "--- wallpaper service state ---"
+adb shell dumpsys wallpaper 2>/dev/null | head -20 || true
+
 echo "--- editor log lines ---"
 adb logcat -d -v brief | grep -iE "upscale|compress|OutOfMemory|Exception" | tail -25 || true
