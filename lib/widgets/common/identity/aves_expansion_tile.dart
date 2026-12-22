@@ -112,14 +112,14 @@ class const AvesExpansionTile({
 
 /// One quiet line per Settings section, keyed by the section's stable key.
 const _sectionBlurbs = <String, String>{
-  'navigation': 'Drawer, bottom bar and what each tab shows',
-  'thumbnails': 'Grid size, spacing and how photos are sorted',
+  'navigation': 'Drawer, bottom bar and tab actions',
+  'thumbnails': 'Grid size, spacing and sort order',
   'viewer': 'What opens when you tap a photo',
   'video': 'Playback and the video editor',
   'privacy': 'Hidden folders and what stays on the phone',
   'accessibility': 'Animation, text size and contrast',
   'display': 'Theme, colours and screen behaviour',
   'language': 'App language, dates and units',
-  'memoria': 'Theme, AMOLED black, accent colour and performance',
+  'memoria': 'Theme, AMOLED black, accent colour',
   'backup': 'Where your photos are backed up to',
 };
