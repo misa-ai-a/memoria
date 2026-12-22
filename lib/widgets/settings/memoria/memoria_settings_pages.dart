@@ -398,6 +398,29 @@ class MSegmented<T> extends StatelessWidget {
   }
 }
 
+/// A quiet label above a group, the way the reference app separates blocks
+/// without drawing a divider.
+class MSectionLabel extends StatelessWidget {
+  final String text;
+
+  const new(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(MSpace.xxs, MSpace.l, MSpace.xxs, MSpace.xs),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+      ),
+    );
+  }
+}
+
 class MCard extends StatelessWidget {
   final Widget child;
 
