@@ -25,6 +25,13 @@ Rules that keep the count honest:
 
 Consecutive clean passes: **0**
 
+## Known gaps recorded, not yet rows
+
+- `LAYOUT-DIALOG-GLYPH`: the layout dialog's section header still draws the stock
+  Material grid glyph. The collection control in the app bar uses Memoria's own
+  four-tile mark. Changing the dialog needs its `IconData` parameter turned into a
+  widget, so it waits for the next pass through that file, with a render to check.
+
 ## Rows
 
 | # | Screen | What is walked | Style | P1 | P2 | P3 | Defect |
