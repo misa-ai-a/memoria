@@ -549,6 +549,9 @@ class EditorHandler(
 
         private const val PROBE_TAG = "UpscaleProbe"
 
+        /** The probe deliberately runs past the shipping budget: it is measuring where the phone gives up. */
+        private const val PROBE_MAX_OUTPUT_PIXELS = 200_000_000L
+
         private val METADATA_TAGS = arrayOf(
             ExifInterface.TAG_DATETIME_ORIGINAL,
             ExifInterface.TAG_DATETIME,
@@ -594,7 +597,7 @@ class EditorHandler(
                     var peakJava = rt.totalMemory() - rt.freeMemory()
                     val started = System.currentTimeMillis()
                     try {
-                        val result = Upscaler.upscale(src, modelPath, scale) { _, _ ->
+                        val result = Upscaler.upscale(src, modelPath, scale, PROBE_MAX_OUTPUT_PIXELS) { _, _ ->
                             peakNative = maxOf(peakNative, Debug.getNativeHeapAllocatedSize())
                             peakJava = maxOf(peakJava, rt.totalMemory() - rt.freeMemory())
                         }
