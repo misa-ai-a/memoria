@@ -34,6 +34,8 @@ Finished means seen working in a build, not written.
 | In-app updater | not built yet |
 | Crash reporting | not configured in this build |
 | Small screens (dialogs, sheets, empty states) | not yet given the three styles |
+| Internal Dart package name | still `aves`; invisible to users, renaming every import is deferred |
+| Launcher icon and in-app logo | still the upstream artwork; replaced once the new mark is chosen |
 
 The honest summary: the engine is mature because it comes from Aves; the surface
 is being rebuilt and most screens have not yet been walked in every style.
@@ -52,8 +54,10 @@ signing certificate fingerprint before it publishes anything.
 
 ## Continuous integration, and why it is not here
 
-The build and the screenshot runs use GitHub Actions on a mirror of this
-repository, `misa-ai-a/memoria`, because that is where the Actions minutes are.
+The build and the screenshot runs use GitHub Actions on a public mirror of this
+repository, `misa-ai-a/memoria`: a public repository gets unlimited Actions
+minutes on the free plan and a private one spends the owner's quota, so the
+mirror is public and this repository is the source of truth.
 This repository is the source of truth; the mirror only runs the workflow in
 `.github/workflows/android.yml` against the same commits. Nothing about the app
 depends on the mirror.
@@ -67,6 +71,12 @@ The workflow has three jobs that matter:
   build and stores the frames, so a change can be looked at rather than assumed.
 
 A capture run is never started on a commit that has not passed `analyze` first.
+
+## Checking
+
+`docs/CHECK-MATRIX.md` is the list every pass is walked against: 51 screens and
+states crossed with the three styles, 153 rows. Three consecutive passes with
+zero failures is what "done" means here, and a single defect resets the count.
 
 ## Releases
 

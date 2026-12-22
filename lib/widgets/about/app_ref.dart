@@ -19,6 +19,9 @@ class AppReference extends StatelessWidget {
   /// Kept as an alias so older call sites keep pointing somewhere real; it now
   /// resolves to Memoria's own repo, never the upstream project.
   static const avesGithub = memoriaGithub;
+  // These two help links explain behaviour inherited from the upstream engine,
+  // so they go to the upstream FAQ where the answers actually exist.
+  static const avesFaq = '$upstreamGithub/wiki/FAQ';
 
   const new({super.key});
 

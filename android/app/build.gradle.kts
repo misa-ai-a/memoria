@@ -9,6 +9,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The Android package id of this app. It is what the system shows and what an
+// update matches against, so it is ours: com.anurag008w.memoria.
+val appId = "com.anurag008w.memoria"
+// The Java/Kotlin package of the sources. Build-time only, never shown, and not
+// worth a project-wide source move today.
 val packageName = "deckers.thibault.aves"
 
 // Keys
@@ -61,7 +66,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = packageName
+        applicationId = appId
         minSdk = maxOf(flutter.minSdkVersion, 24) // onnxruntime-android 1.23 needs API 24; the floor we support is Android 9
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

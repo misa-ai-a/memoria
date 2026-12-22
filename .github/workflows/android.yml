@@ -93,7 +93,7 @@ jobs:
           VCODE=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
           echo "versionCode: $VCODE"
           if [ -z "$VCODE" ] || [ "$VCODE" -le 18902 ]; then
-            echo "::error::versionCode $VCODE is not above the installed build (18902); Android would refuse the update"
+            echo "::error::versionCode $VCODE is not above the last published build (18902); Android would refuse the update"
             exit 1
           fi
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
@@ -109,7 +109,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: aves-izzy-arm64
+          name: memoria-izzy-arm64
           path: build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
           if-no-files-found: error
 
