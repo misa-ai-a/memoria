@@ -82,12 +82,21 @@ class EditorChannel {
     required String uri,
     required String name,
     required int maxBytes,
+    String? mimeType,
+    int rotationDegrees = 0,
+    bool isFlipped = false,
   }) async {
     try {
       final result = await _channel.invokeMapMethod<String, Object?>('compress', {
         'uri': uri,
         'name': name,
         'maxBytes': maxBytes,
+        // The Android side decodes through Glide and applies the EXIF
+        // orientation itself, so it needs the source type and how the gallery
+        // is displaying this photo.
+        'mimeType': mimeType,
+        'rotationDegrees': rotationDegrees,
+        'isFlipped': isFlipped,
       });
       if (result == null) {
         throw const EditorException('compress-failed', 'no result');

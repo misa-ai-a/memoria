@@ -17,6 +17,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.net.toUri
+import kotlinx.coroutines.withContext
+import com.bumptech.glide.Glide
+import com.bumptech.glide.request.FutureTarget
+import deckers.thibault.aves.glide.AvesAppGlideModule
+import deckers.thibault.aves.model.ContentAddress
+import deckers.thibault.aves.utils.MimeTypes
+import deckers.thibault.aves.utils.image.BitmapUtils
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safeSuspend
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -246,25 +253,37 @@ class EditorHandler(
         val maxBytes = call.argument<Number>("maxBytes")?.toLong() ?: DEFAULT_MAX_BYTES
         val baseName = call.argument<String>("name") ?: "image"
 
-        val source = context.contentResolver.openInputStream(uriString.toUri())
-            ?: run {
-                result.error("compress-open", "cannot open $uriString", null)
-                return
-            }
-        source.use { stream ->
-            val bytes = stream.readBytes()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val sampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight)
-            val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+        val mimeType = call.argument<String>("mimeType") ?: MimeTypes.JPEG
+        val rotationDegrees = call.argument<Number>("rotationDegrees")?.toInt() ?: 0
+        val isFlipped = call.argument<Boolean>("isFlipped") ?: false
+
+        // Decode the way Aves' own export does (ImageProvider.convertSingle): the
+        // source goes through Glide's full-image pipeline, which handles HEIF,
+        // tiled and multi-page sources that a raw BitmapFactory decode cannot,
+        // and the EXIF orientation is applied explicitly afterwards. A raw decode
+        // of a phone photo can come back rotated, and then the copy is saved
+        // sideways.
+        val contentAddress = ContentAddress(
+            mimeType = mimeType,
+            uri = uriString.toUri(),
+            path = null,
+            pageId = null,
+        )
+        var target: FutureTarget<Bitmap>? = null
+        try {
+            target = Glide.with(context.applicationContext)
+                .asBitmap()
+                .apply(AvesAppGlideModule.uncachedFullImageOptions)
+                .load(AvesAppGlideModule.getModel(context, contentAddress))
+                .submit()
+            var bitmap = withContext(Dispatchers.IO) { target.get() }
                 ?: run {
                     result.error("compress-decode", "cannot decode $uriString", null)
                     return
                 }
+            Glide.with(context.applicationContext).clear(target)
+            target = null
+            bitmap = BitmapUtils.applyExifOrientation(context, bitmap, rotationDegrees, isFlipped) ?: bitmap
             bitmap = scaleDown(bitmap)
 
             // Search quality first, then halve the edges and search again, until
@@ -313,6 +332,9 @@ class EditorHandler(
                     "metadataCopied" to metadataCopied,
                 )
             )
+        } finally {
+            // clearing the Glide target must happen after the bitmap is written
+            Glide.with(context.applicationContext).clear(target)
         }
     }
 

@@ -1841,6 +1841,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         uri: widget.entry.uri,
         name: _baseName,
         maxBytes: _targetBytes,
+        mimeType: widget.entry.mimeType,
+        rotationDegrees: widget.entry.rotationDegrees,
+        isFlipped: widget.entry.isFlipped,
       );
       if (mounted) {
         setState(() => _compressed = result);
