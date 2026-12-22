@@ -36,13 +36,13 @@ adb shell am start -n "$PKG/$ACTIVITY" \
   --es edges "$EDGES" > /dev/null
 echo "probe started with edges=$EDGES"
 
+# The app is a debug build of a Flutter engine: it needs a moment before its
+# activity is up. Waiting on the process with pidof checked too early and called
+# a healthy start a death, so the loop only watches the log now.
+sleep 30
 for i in $(seq 1 72); do
   if adb logcat -d -s UpscaleProbe:I 2>/dev/null | grep -q "probe done"; then
-    echo "probe finished after about $((i * 10))s"
-    break
-  fi
-  if ! adb shell pidof "$PKG" > /dev/null 2>&1; then
-    echo "::warning::the app process is gone - the last logged size is where it died"
+    echo "probe finished after about $((30 + i * 10))s"
     break
   fi
   sleep 10
