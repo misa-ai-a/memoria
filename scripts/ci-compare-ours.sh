@@ -209,26 +209,23 @@ settings_fresh
 shot 31-settings-top
 dump settings-top
 
-# Appearance and Performance are the two pages the rebuild owns. They sit near
-# the bottom of the settings list, so the list is scrolled first and the section
-# is opened from there.
+# Appearance and Performance are the two pages the rebuild owns. Their section
+# sits last in the list, so it is opened from the unscrolled settings screen at
+# the position the capture shows it, then each tile inside it.
 settings_fresh
-adb shell input swipe $((W * 500 / 1000)) $((H * 820 / 1000)) $((W * 500 / 1000)) $((H * 200 / 1000)) 400
-sleep 2
-adb shell input swipe $((W * 500 / 1000)) $((H * 820 / 1000)) $((W * 500 / 1000)) $((H * 200 / 1000)) 400
-sleep 3
-shot 34-settings-scrolled
-TAP 500 700; sleep 4
+shot 34-settings-top-with-memoria
+TAP 500 793; sleep 4
 shot 35-memoria-section
 dump memoria-section
-TAP 500 760; sleep 5
+TAP 500 875; sleep 6
 shot 36-appearance-page
 dump appearance-page
 adb shell input keyevent KEYCODE_BACK; sleep 3
-TAP 500 820; sleep 5
+TAP 500 793; sleep 3
+TAP 500 938; sleep 6
 shot 37-performance-page
 dump performance-page
-adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 3
 
 for entry in "navigation:164" "thumbnails:246" "viewer:327" "video:409" "privacy:490" \
              "accessibility:572" "display:653" "language:735" "cloud-backup:816"; do
