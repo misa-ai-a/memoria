@@ -1568,9 +1568,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     required String reason,
     required bool selected,
     required VoidCallback? onTap,
+    String? trace,
   }) {
     final theme = _t;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       child: InkWell(
         onTap: onTap,
@@ -1610,6 +1611,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           ),
         ),
       ),
+    );
+    if (trace == null) return row;
+    return Listener(
+      onPointerDown: (_) => _trace('$trace: pointer down'),
+      child: row,
     );
   }
 
