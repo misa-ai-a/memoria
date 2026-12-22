@@ -609,8 +609,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// rounded chip, the way ReFra's row reads at a glance.
   Widget _tabBar() {
     final theme = _t;
+    // 6 + 50 + 5 + label + 6. The row was 74 tall, which was 9 px short of the
+    // icon and label it holds, so the labels were clipped at the screen edge.
     return SizedBox(
-      height: 74,
+      height: 86,
       child: ShaderMask(
         // The row continues past the edge; a fade says so without squeezing a
         // seventh tool into a width that would make all of them cramped.
