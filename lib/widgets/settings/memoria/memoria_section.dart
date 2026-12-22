@@ -63,5 +63,6 @@ class _PageTile extends SettingsTile {
         subtitle: (_) => Text(_subtitle),
         routeName: '/settings/memoria/${_title.toLowerCase()}',
         builder: _builder,
+        trailing: const Icon(Icons.chevron_right),
       );
 }

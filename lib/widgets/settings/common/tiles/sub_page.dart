@@ -8,12 +8,14 @@ class const SettingsSubPageTile({
   final WidgetBuilder? subtitle,
   required final String routeName,
   required final WidgetBuilder builder,
+  final Widget? trailing,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(title(context) ?? AText.valueNotAvailable),
       subtitle: subtitle?.call(context),
+      trailing: trailing,
       onTap: () {
         Navigator.maybeOf(context)?.push(
           MaterialPageRoute(

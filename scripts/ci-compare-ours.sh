@@ -210,23 +210,24 @@ shot 31-settings-top
 dump settings-top
 
 # Appearance and Performance are the first two cards in Settings now, so their
-# position is fixed: open the first card, then the tile inside it.
+# position is fixed. Each page is captured from a fresh Settings screen, and the
+# Performance page comes first: it is the one that has never been seen, so a
+# wrong tap later in the walk cannot cost us that frame.
 settings_fresh
 shot 34-settings-top-with-memoria
 TAP 500 150; sleep 4
 shot 35-memoria-section
 dump memoria-section
-# The header occupies y 263..496, so a second tap at 250 collapsed it again.
-# The two tiles sit below the header: Appearance first, Performance second.
-TAP 500 290; sleep 6
-shot 36-appearance-page
-dump appearance-page
-adb shell input keyevent KEYCODE_BACK; sleep 3
-TAP 500 150; sleep 4
-TAP 500 340; sleep 6
+# header spans y 231..496; the two rows sit below it, Performance second
+TAP 500 377; sleep 6
 shot 37-performance-page
 dump performance-page
-adb shell input keyevent KEYCODE_BACK; sleep 3
+
+settings_fresh
+TAP 500 150; sleep 4
+TAP 500 279; sleep 6
+shot 36-appearance-page
+dump appearance-page
 
 for entry in "navigation:164" "thumbnails:246" "viewer:327" "video:409" "privacy:490" \
              "accessibility:572" "display:653" "language:735" "cloud-backup:816"; do

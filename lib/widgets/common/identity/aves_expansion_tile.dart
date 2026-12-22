@@ -116,7 +116,7 @@ const _sectionBlurbs = <String, String>{
   'thumbnails': 'Grid size, spacing and sort order',
   'viewer': 'What opens when you tap a photo',
   'video': 'Playback and the video editor',
-  'privacy': 'Hidden folders and what stays on the phone',
+  'privacy': 'Hidden folders and on-device only',
   'accessibility': 'Animation, text size and contrast',
   'display': 'Theme, colours and screen behaviour',
   'language': 'App language, dates and units',

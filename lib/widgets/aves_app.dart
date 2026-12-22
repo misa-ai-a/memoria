@@ -24,6 +24,7 @@ import 'package:aves/ref/mime_types.dart';
 import 'package:aves/services/accessibility_service.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/colors.dart';
+import 'package:aves/theme/memoria_appearance.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/text.dart';
 import 'package:aves/theme/themes.dart';
@@ -313,7 +314,18 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                 // so we handle it through the app settings and more fine-grained behaviour
                                 disableAnimations: false,
                               ),
-                              child: MaterialApp(
+                              child: ListenableBuilder(
+                                listenable: MAppearanceSettings.instance,
+                                // The Appearance page owns the theme. Rebuilding here is what
+                                // makes a swatch or a mode change visible immediately, without
+                                // a restart, everywhere the theme is used.
+                                builder: (context, _) {
+                                  final mAccent = MAppearanceSettings.instance.accent;
+                                  final mLight = Themes.lightTheme(mAccent, initialized, knownLocale);
+                                  final mDark = MAppearanceSettings.instance.amoled
+                                      ? Themes.blackTheme(mAccent, initialized, knownLocale)
+                                      : Themes.darkTheme(mAccent, initialized, knownLocale);
+                                  return MaterialApp(
                                 navigatorKey: navigatorKey,
                                 home: home,
                                 onUnknownRoute: (settings) {
@@ -334,9 +346,9 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                   child: child,
                                 ),
                                 onGenerateTitle: (context) => context.l10n.appName,
-                                theme: lightTheme,
-                                darkTheme: darkTheme,
-                                themeMode: themeBrightness.appThemeMode,
+                                theme: mLight,
+                                darkTheme: mDark,
+                                themeMode: MAppearanceSettings.instance.themeMode,
                                 locale: settingsLocale,
                                 localizationsDelegates: const [
                                   // order matters for resolution of sublocales (e.g. `en_Shaw` before `en`)
@@ -348,6 +360,8 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                 ],
                                 supportedLocales: AvesApp.supportedLocales,
                                 scrollBehavior: AvesScrollBehavior(),
+                              );
+                                },
                               ),
                             );
                           },
@@ -463,6 +477,9 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
     await device.init();
     await mobileServices.init();
     await settings.init(monitorPlatformSettings: true, shouldSanitize: true);
+    // The Appearance page's own choice has to be applied before the first frame,
+    // otherwise the app opens in the platform theme and switches a moment later.
+    await MAppearanceSettings.instance.load();
     settings.isRotationLocked = await windowService.isRotationLocked();
     settings.longPressTimeoutMillis = await AccessibilityService.getLongPressTimeout();
     settings.areAnimationsRemoved = await AccessibilityService.areAnimationsRemoved();

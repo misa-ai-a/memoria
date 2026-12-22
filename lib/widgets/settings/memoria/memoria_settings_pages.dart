@@ -67,7 +67,7 @@ class MemoriaAppearancePage extends StatelessWidget {
                   padding: const EdgeInsets.all(MSpace.m),
                   child: Wrap(
                     spacing: MSpace.m,
-                    runSpacing: MSpace.m,
+                    runSpacing: MSpace.xs,
                     children: [
                       for (final entry in MAccents.palette.entries)
                         _Swatch(
@@ -211,14 +211,14 @@ class MPreviewCard extends StatelessWidget {
     final accent = theme.colorScheme.primary;
     Widget tile(Color c) => Expanded(
           child: Container(
-            height: 34,
+            height: 30,
             margin: const EdgeInsets.all(2),
             decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(6)),
           ),
         );
     return MCard(
       child: Padding(
-        padding: const EdgeInsets.all(MSpace.m),
+        padding: const EdgeInsets.all(MSpace.s),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -328,8 +328,8 @@ class _Swatch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
