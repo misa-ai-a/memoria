@@ -184,7 +184,8 @@ shot 44-upscale-panel
 tap_by_needle "2x" 1 || tap_by_needle "2×" 1 || true
 sleep 3
 shot 44a-upscale-factor
-tap_by_needle "upscale 2" 1 || tap_by_needle "upscale" 2 || true
+# The action row is at the top of the upscale panel now, so it is in the dump.
+tap_by_needle "upscale 2" 1 || { echo "::error::upscale action row not found"; exit 1; }
 sleep 120
 shot 45-upscale-result
 dump_ui /tmp/ui-up.xml

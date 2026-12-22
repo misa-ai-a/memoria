@@ -1663,6 +1663,18 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // The action comes first. It used to sit under five choice rows in a
+        // panel shorter than its contents, which is how a working compress came
+        // to look like a dead button.
+        _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto, trace: 'compress row'),
+        if (result != null)
+          _resultCard(
+            headline: '${_sizeLabel(result.bytes)} now',
+            numbers: 'was ${_sizeLabel(_originalBytes)} · ${result.width} × ${result.height} · quality ${result.quality}',
+            destination: 'Saved to Pictures/Memoria',
+            onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
+          ),
+        if (_busy) _progressLine(null, 'Compressing a copy…'),
         _choiceRow(
           title: 'Small · 500 KB',
           reason: 'For sending on chat, where a big file will not go',
@@ -1695,15 +1707,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           trace: 'custom size row',
         ),
         const SizedBox(height: 4),
-        if (_busy) _progressLine(null, 'Compressing a copy…'),
-        _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto, trace: 'compress row'),
-        if (result != null)
-          _resultCard(
-            headline: '${_sizeLabel(result.bytes)} now',
-            numbers: 'was ${_sizeLabel(_originalBytes)} · ${result.width} × ${result.height} · quality ${result.quality}',
-            destination: 'Saved to Pictures/Memoria',
-            onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
-          ),
       ],
     );
   }
@@ -1717,6 +1720,15 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        _row(Icons.hd_outlined, 'Upscale ${_upscaleScale}×', onTap: _busy || !_scaleFits(_upscaleScale) ? null : _upscalePhoto, trace: 'upscale row'),
+        if (result != null)
+          _resultCard(
+            headline: '${result.width} × ${result.height} now',
+            numbers: 'was ${_originalWidth} × ${_originalHeight} · ${_sizeLabel(result.bytes)} · ${result.scale}× bigger',
+            destination: 'Saved to Pictures/Memoria',
+            onCompare: () => _showCompare(path: result.path, label: '${result.scale}×'),
+          ),
+        if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),
         for (final scale in _upscaleScales)
           Builder(builder: (context) {
             final fits = width > 0 && height > 0 && _scaleFits(scale);
@@ -1737,7 +1749,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
               onTap: fits && !_busy ? () => setState(() => _upscaleScale = scale) : null,
             );
           }),
-        _row(Icons.hd_outlined, 'Upscale ${_upscaleScale}×', onTap: _busy || !_scaleFits(_upscaleScale) ? null : _upscalePhoto, trace: 'upscale row'),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Align(
@@ -1748,14 +1759,6 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             ),
           ),
         ),
-        if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),
-        if (result != null)
-          _resultCard(
-            headline: '${result.width} × ${result.height} now',
-            numbers: 'was ${_originalWidth} × ${_originalHeight} · ${_sizeLabel(result.bytes)} · ${result.scale}× bigger',
-            destination: 'Saved to Pictures/Memoria',
-            onCompare: () => _showCompare(path: result.path, label: '${result.scale}×'),
-          ),
       ],
     );
   }
