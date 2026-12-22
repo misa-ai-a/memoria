@@ -50,7 +50,7 @@ class MStyleSpec {
   /// `Theme.of(context).brightness` was not enough: inside the settings routes
   /// it came back light while the app itself was dark, so a page styled from it
   /// stayed light in a dark app.
-  static Brightness resolvedBrightness(BuildContext context) => switch (MAppearanceSettings.instance.style == MStyle.glass ? ThemeMode.dark : MAppearanceSettings.instance.themeMode) {
+  static Brightness resolvedBrightness(BuildContext context) => switch (MAppearanceSettings.instance.themeMode) {
         ThemeMode.dark => Brightness.dark,
         ThemeMode.light => Brightness.light,
         ThemeMode.system => MediaQuery.platformBrightnessOf(context),
@@ -61,20 +61,23 @@ class MStyleSpec {
   /// Page behind everything.
   Color get page => switch (style) {
         MStyle.editorial => dark ? const Color(0xFF121214) : const Color(0xFFFBF9F5),
-        MStyle.glass => amoled ? Colors.black : const Color(0xFF0A0A0D),
+        // Glass has a light palette too: the same pane, lit instead of shaded.
+        MStyle.glass => dark ? (amoled ? Colors.black : const Color(0xFF0A0A0D)) : const Color(0xFFEFF1F6),
         MStyle.compact => dark ? (amoled ? Colors.black : const Color(0xFF141417)) : const Color(0xFFF7F7F9),
       };
 
   /// Fill of a card or group.
   Color get card => switch (style) {
         MStyle.editorial => dark ? const Color(0xFF1B1B1F) : Colors.white,
-        MStyle.glass => Colors.white.withValues(alpha: amoled ? 0.05 : (dark ? 0.07 : 0.10)),
+        MStyle.glass => dark
+            ? Colors.white.withValues(alpha: amoled ? 0.05 : 0.07)
+            : Colors.white.withValues(alpha: 0.78),
         MStyle.compact => dark ? const Color(0xFF1B1B1F) : Colors.white,
       };
 
   Color? get cardBorder => switch (style) {
         MStyle.editorial => null,
-        MStyle.glass => Colors.white.withValues(alpha: dark ? 0.10 : 0.16),
+        MStyle.glass => dark ? Colors.white.withValues(alpha: 0.10) : Colors.black.withValues(alpha: 0.07),
         MStyle.compact => (dark ? const Color(0xFF2A2A31) : const Color(0xFFE6E6EC)),
       };
 
@@ -115,10 +118,10 @@ class MStyleSpec {
   /// in the row.
   bool get labelOutside => style == MStyle.editorial;
 
-  /// Colour of text that sits on the page itself, not on a card. Glass keeps a
-  /// near-black page in both themes, so its page text has to be light in both:
-  /// the pass 1 Settings frame in light mode had a black title on a black page.
-  Color? get onPageText => style == MStyle.glass ? Colors.white : null;
+  /// Colour of text that sits on the page itself, not on a card. Glass draws its
+  /// own page colour in both palettes, so page text has to follow that page, not
+  /// the app scheme: light text on the dark pane, ink on the lit one.
+  Color? get onPageText => style == MStyle.glass ? (dark ? Colors.white : const Color(0xFF15161B)) : null;
 
   /// A bubble behind a leading icon: editorial and glass use a soft tinted one,
   /// compact uses none at all.
@@ -158,7 +161,7 @@ class MStyleSpec {
           fontSize: 12,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.6,
-          color: Colors.white.withValues(alpha: 0.66),
+          color: dark ? Colors.white.withValues(alpha: 0.66) : Colors.black.withValues(alpha: 0.58),
         ),
       MStyle.compact => base.copyWith(
           fontSize: 11,
@@ -181,12 +184,19 @@ abstract final class MStyles {
       accent: MAppearanceSettings.instance.accent,
       amoled: MAppearanceSettings.instance.amoled,
     );
-    // Glass draws a near-black page whatever the app's theme is, so the scheme
-    // has to be a dark one or every colour derived from it (title, icons,
-    // system bars) comes out dark on black.
+    // Glass draws its own page colour, so its scheme has to be built at the
+    // palette's brightness rather than the app's: a dark scheme over a lit pane
+    // leaves dark-on-dark text, and a light scheme over the dark pane leaves
+    // light-on-light text.
     final glass = style == MStyle.glass;
-    final sourceScheme = glass ? ColorScheme.fromSeed(seedColor: base.colorScheme.primary, brightness: Brightness.dark) : base.colorScheme;
-    final sourceText = glass ? base.textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white) : base.textTheme;
+    final glassDark = brightness == Brightness.dark;
+    final sourceScheme = glass ? ColorScheme.fromSeed(seedColor: base.colorScheme.primary, brightness: brightness) : base.colorScheme;
+    final sourceText = glass
+        ? base.textTheme.apply(
+            bodyColor: glassDark ? Colors.white : const Color(0xFF15161B),
+            displayColor: glassDark ? Colors.white : const Color(0xFF15161B),
+          )
+        : base.textTheme;
     final scheme = sourceScheme.copyWith(
       surface: spec.page,
       surfaceContainerLowest: spec.page,
@@ -221,7 +231,7 @@ abstract final class MStyles {
       },
     );
     return base.copyWith(
-      brightness: glass ? Brightness.dark : brightness,
+      brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: spec.page,
       textTheme: text,
