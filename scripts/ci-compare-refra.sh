@@ -147,13 +147,16 @@ dump settings
 # which is what dropped every earlier run onto the launcher. A photo is opened
 # from the grid instead, and the app is relaunched (not backed out of) when a
 # later section needs to start from home.
-TAP 249 630; sleep 9
+# The first tile in their grid is a video, which opens the video viewer and
+# leads into their Editors settings instead of a photo editor. The dump gives
+# the photo tiles' exact bounds, so the first PHOTO is tapped by its centre.
+TAP 625 640; sleep 9
 shot refra-04-viewer
 dump viewer
 if grep -qiE 'Group similar|Settings|Appearance' "$OUT/dump-viewer.xml" 2>/dev/null; then
   echo "::warning::the photo tap opened a settings page, backing out and retrying once"
   adb shell input keyevent KEYCODE_BACK; sleep 3
-  TAP 180 700; sleep 9
+  TAP 625 791; sleep 9
   shot refra-04b-viewer-retry
   dump viewer-retry
 fi

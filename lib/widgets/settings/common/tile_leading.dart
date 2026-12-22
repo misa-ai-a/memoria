@@ -15,10 +15,14 @@ class const SettingsTileLeading({
     // A saturated chip, not an outline: the section's own colour fills the
     // circle and the icon sits on it in white, the way the rebuilt surfaces
     // mark a group.
+    // One accent for every section chip. Ten sections in ten colours would be
+    // decoration; a single accent means the chip marks "this is a section" and
+    // nothing else, and it follows the user's accent choice.
+    final chipColor = Theme.of(context).colorScheme.primary;
     return AnimatedContainer(
       padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: color,
+        color: chipColor,
         shape: BoxShape.circle,
       ),
       duration: ADurations.themeColorModeAnimation,
