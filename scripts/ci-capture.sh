@@ -33,6 +33,10 @@ adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0 > /dev/null 2>&1 || true
 done
+# The first full-screen photo raises Android's "Viewing full screen" tutorial,
+# which covered the top of the screen in an earlier capture and swallowed the
+# tap that was meant to open the viewer menu. Answered once, for the whole run.
+adb shell settings put secure immersive_mode_confirmations confirmed > /dev/null 2>&1 || true
 
 adb shell mkdir -p /sdcard/Pictures
 for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
@@ -507,22 +511,29 @@ sleep 3
 adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 6
 adb exec-out screencap -p > "$OUT/02b-photo-viewer.png"
-adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
-sleep 3
-adb shell uiautomator dump /sdcard/ui-menu.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-menu.xml > /tmp/ui-menu.xml 2>/dev/null || true
-echo "--- overflow menu entries ---"
-grep -o 'text="[^"]*"' /tmp/ui-menu.xml 2>/dev/null | sort -u | head -20 || echo "no menu dump"
-tap_by_needle "edit" 1 || true
+# The viewer's overflow is a measured button, and the first tap on a settled
+# viewer only brings the bar back: the helper retries and checks the menu is up.
+if ! open_viewer_menu; then echo "::error::viewer menu did not open before the photo edit step"; fi
+sleep 1
+tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row in the viewer menu"
 # Edit on a photo offers the gallery's own editor first and the other editors
 # installed on the phone under it, in the system's own chooser.
 sleep 6
 shot 18-photo-edit-chooser
+echo "--- what is on screen after Edit on a photo ---"
+ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
+if ui_dump && ! grep -qi "memoria\|open with\|complete action" /tmp/ui.xml; then
+  echo "::error::Edit on a photo did not open a chooser"
+fi
 echo "--- editors the system reports for an image ---"
 adb shell cmd package query-activities -a android.intent.action.EDIT -t image/jpeg 2>/dev/null | grep -E "packageName|name=" | head -12 || true
-tap_by_needle "memoria editor" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 700 / 1000))
+tap_by_needle "memoria" 1 || echo "::error::no Memoria entry in the chooser"
 sleep 8
 shot 19-photo-editor-from-chooser
+# Picking Memoria's own entry has to land in the photo editor, not the viewer.
+if ui_dump && ! grep -qi "compress\|save" /tmp/ui.xml; then
+  echo "::error::Memoria's chooser entry did not open the photo editor"
+fi
 shot 03-editor
 # The tool-by-tool walk of the editor used to live here. It is gone because the
 # audit at the owner's own 1080 x 2280 shape runs first and covers every tool
@@ -634,21 +645,34 @@ shot 10-filter-chips
 # Video editor, last so its navigation cannot disturb the flows above.
 # Upscaling just wrote a new PNG, so the newest tile is no longer the sample
 # video: switch to the Videos tab first so the only tile is the video.
+# am start alone resumed the task on whatever screen the walk had left open, so
+# an earlier capture of this block showed the Recycle Bin three times. Stop the
+# app first so the Videos tab is reached from the grid.
+adb shell am force-stop "$PKG"
+sleep 2
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
-sleep 5
-adb shell input tap $((W * 373 / 1000)) $((H * 862 / 1000))
+sleep 6
+if ui_dump && grep -qi "recycle bin" /tmp/ui.xml; then
+  echo "::error::the app did not start on the grid for the video step"
+fi
+tap_by_needle "videos" 1 || adb shell input tap $((W * 373 / 1000)) $((H * 862 / 1000))
 sleep 6
 shot 13-video-grid
 adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
 shot 13b-video-viewer
-adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
-sleep 3
-tap_menu_row "edit" || tap_by_needle "edit" 1 || true
+if ! open_viewer_menu; then echo "::error::video viewer menu did not open"; fi
+sleep 1
+tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row on the video viewer"
 # Edit on a video must not open a trim screen of ours: it hands the file to the
 # system chooser so the owner can pick whichever editor he has installed.
 sleep 6
 shot 14-video-edit-chooser
+echo "--- what is on screen after Edit on a video ---"
+ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
+if ui_dump && grep -qi "trim" /tmp/ui.xml; then
+  echo "::error::a trim screen is still reachable from a video"
+fi
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 
