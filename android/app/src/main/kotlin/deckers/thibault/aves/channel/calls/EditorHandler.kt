@@ -290,7 +290,12 @@ class EditorHandler(
             val (sw, sh) = bounds
             val longEdge = maxOf(sw, sh)
             val factor = if (longEdge > MAX_EDGE) MAX_EDGE.toDouble() / longEdge else 1.0
-            val need = bitmapMb((sw * factor).toInt(), (sh * factor).toInt()) * 3
+            // The decode, its orientation copy while both are alive, and the
+            // encoder's buffer. Counted from the source's own size so the number
+            // is the one this photo really needs, not a guess.
+            val decodedMb = bitmapMb((sw * factor).toInt(), (sh * factor).toInt())
+            val need = decodedMb * 2 + bitmapMb(1, (sourceBytesMb(uriString.toUri()) * 1024 * 1024).toInt())
+            Log.i(TAG, "compress: price ${need}MB (decode ${decodedMb}MB) free ${freeMb()}MB")
             val refusal = requireMemory(need, freeMb(), "Compressing a photo this size")
             if (refusal != null) {
                 result.error("oom", refusal, null)
@@ -315,13 +320,22 @@ class EditorHandler(
                     result.error("compress-decode", "cannot decode $uriString", null)
                     return
                 }
-            // The Glide target is NOT cleared here. Clearing it hands the bitmap
-            // back to Glide's pool while this function still needs it, and the
-            // compressor then receives a recycled bitmap: "Can't compress a
-            // recycled bitmap". The single clear is in the finally below, after
-            // the copy has been written.
+            // Glide owns the bitmap it decoded. Recycling it here is what killed
+            // the app on a large photo: the single clear in the finally then
+            // hands the recycled bitmap back to Glide's pool on the main thread,
+            // and LruBitmapPool.put throws "Cannot pool recycled bitmap", which
+            // takes the process down. So this bitmap is never recycled by us, and
+            // [mine] tracks whether the current bitmap is a copy we made.
+            val glideOwned = bitmap
+            var mine = false
             bitmap = BitmapUtils.applyExifOrientation(context, bitmap, rotationDegrees, isFlipped) ?: bitmap
+            val oriented = bitmap
             bitmap = scaleDown(bitmap)
+            if (bitmap !== oriented) mine = true
+
+            fun releaseIfMine(b: Bitmap, isMine: Boolean) {
+                if (isMine && b !== glideOwned) runCatching { b.recycle() }
+            }
 
             // Search quality first, then halve the edges and search again, until
             // the target is met or the photo is down to [MIN_EDGE] px. A single
@@ -335,8 +349,9 @@ class EditorHandler(
             while (encoded.size > maxBytes && maxOf(bitmap.width, bitmap.height) > MIN_EDGE) {
                 val smaller = Bitmap.createScaledBitmap(bitmap, (bitmap.width / 2).coerceAtLeast(1), (bitmap.height / 2).coerceAtLeast(1), true)
                 if (smaller === bitmap) break
-                runCatching { bitmap.recycle() }
+                releaseIfMine(bitmap, mine)
                 bitmap = smaller
+                mine = true
                 quality = 80
                 encoded = encodeJpeg(bitmap, quality)
                 while (encoded.size > maxBytes && quality > MIN_QUALITY) {
@@ -350,7 +365,7 @@ class EditorHandler(
             // copy that misses it is not written at all: a file that silently
             // lands over its own stated size is worse than a clear refusal.
             if (encoded.size > maxBytes) {
-                runCatching { bitmap.recycle() }
+                releaseIfMine(bitmap, mine)
                 result.error(
                     "compress-target",
                     "cannot reach ${maxBytes / 1000} KB without wrecking the picture; the smallest this encoder gets to is ${encoded.size / 1000} KB",
@@ -358,7 +373,7 @@ class EditorHandler(
                 )
                 return
             }
-            runCatching { bitmap.recycle() }
+            releaseIfMine(bitmap, mine)
 
             val targetName = "${baseName}_compressed_${System.currentTimeMillis()}.jpg"
             val saved = saveToGallery(targetName, encoded)
@@ -397,6 +412,13 @@ class EditorHandler(
         val runtime = Runtime.getRuntime()
         val free = runtime.freeMemory() + (runtime.maxMemory() - runtime.totalMemory())
         return (free / (1024 * 1024)).toInt()
+    }
+
+    /** The source's size in whole MB, from its content length. */
+    private fun sourceBytesMb(uri: Uri): Long = try {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length / (1024 * 1024) } ?: 0L
+    } catch (e: Exception) {
+        0L
     }
 
     /** The source's pixel size, read from its header without decoding it. */
@@ -496,6 +518,9 @@ class EditorHandler(
 
     companion object {
         const val CHANNEL = "deckers.thibault.aves/editor"
+
+        /** Log tag for the memory pricing, so a run proves the bound was checked. */
+        private const val TAG = "MemoriaEditor"
 
         /** Long edge cap: keeps a 50 MP photo inside a 4 GB phone's memory. */
         private const val MAX_EDGE = 4096
