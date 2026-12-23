@@ -394,6 +394,11 @@ jobs:
           ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=2400x3200:rate=1" -frames:v 1 -q:v 1 /tmp/samples/compress_413k.jpg
           truncate -s 422912 /tmp/samples/compress_413k.jpg
           cp "$(ls /tmp/samples/sample_*.jpg | head -1)" /tmp/samples/gmsnet2
+          # The upscale proof needs the model: none ships in the APK, so without
+          # this the editor can only show "a model is needed".
+          curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
+          test -s /tmp/realesrgan.ort
+          echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
           echo "compress cases, bytes:"
           stat -c '%n %s' /tmp/samples/compress_*.jpg /tmp/samples/gmsnet2
           ls -l /tmp/samples

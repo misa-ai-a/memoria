@@ -44,6 +44,30 @@ for f in /tmp/samples/*; do
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$(basename "$f")" > /dev/null 2>&1 || true
 done
 
+# Upscaling needs a model and none ships in the APK, so a capture without one can
+# only prove the "a model is needed" line - which is what an earlier run showed.
+# The same model the memory probe uses is installed here, so the upscale proof
+# measures a real run instead of a refusal.
+MODEL="/tmp/realesrgan.ort"
+if [ -s "$MODEL" ]; then
+  adb root > /dev/null 2>&1 || true
+  adb wait-for-device
+  adb shell mkdir -p "/data/user/0/$PKG/files/models" || true
+  adb push "$MODEL" "/data/user/0/$PKG/files/models/realesrgan_x4_anime.onnx" > /dev/null \
+    || echo "::warning::could not push the upscale model"
+  printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale_models.json
+  adb push /tmp/upscale_models.json "/data/user/0/$PKG/files/models/upscale_models.json" > /dev/null || true
+  UID_GID=$(adb shell stat -c '%u:%g' "/data/user/0/$PKG" | tr -d '\r')
+  adb shell chown -R "$UID_GID" "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
+  adb shell restorecon -R "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
+  echo "--- model files installed ---"
+  adb shell ls -l "/data/user/0/$PKG/files/models" || true
+  adb unroot > /dev/null 2>&1 || true
+  adb wait-for-device
+else
+  echo "::warning::no upscale model in the job, so the upscale proof can only show the refusal line"
+fi
+
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
 
