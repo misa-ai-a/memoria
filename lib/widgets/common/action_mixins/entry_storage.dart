@@ -282,6 +282,11 @@ mixin EntryStorageMixin on FeedbackMixin, PermissionAwareMixin, SizeAwareMixin, 
     final source = context.read<CollectionSource>();
     source.pauseMonitoring();
     final opId = mediaEditService.newOpId;
+    // Moving to the bin is a MediaStore round trip and takes a moment on a slow
+    // phone. The entries leave the grid now, and come back only if the move did
+    // not land, so the screen answers the tap instead of freezing until the file
+    // operation returns.
+    final hidden = toBin ? source.hideEntries(entries.map((entry) => entry.uri).toSet()) : <AvesEntry>{};
     await showOpReport<MoveOpEvent>(
       context: context,
       opStream: mediaEditService.move(
@@ -294,6 +299,14 @@ mixin EntryStorageMixin on FeedbackMixin, PermissionAwareMixin, SizeAwareMixin, 
       onCancel: () => mediaEditService.cancelFileOp(opId),
       onDone: (processed) async {
         final successOps = processed.where((op) => op.success).toSet();
+
+        if (hidden.isNotEmpty) {
+          // Anything the operation did not take is put back on screen, unchanged.
+          final landedUris = successOps.map((op) => op.uri).toSet();
+          final didNotLand = hidden.where((entry) => !landedUris.contains(entry.uri)).toSet();
+          source.restoreHiddenEntries(didNotLand);
+          await source.forgetHiddenEntries(hidden.difference(didNotLand));
+        }
 
         // move
         final movedOps = successOps.where((op) => !op.skipped && !op.deleted).toSet();

@@ -228,6 +228,56 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
     }
   }
 
+  /// Entries taken out of the collection while a slow file operation runs, kept
+  /// alive so they can be put back exactly as they were if it fails.
+  final Map<String, AvesEntry> _hiddenEntriesByUri = {};
+
+  /// Takes these entries out of the collection now, without disposing them and
+  /// without touching the catalog. Moving a file to the bin goes through
+  /// MediaStore and takes a moment on a slow phone; waiting for it before the
+  /// grid changes is what made a delete look like nothing happened.
+  Set<AvesEntry> hideEntries(Set<String> uris) {
+    final hidden = <AvesEntry>{};
+    for (final entry in _entriesById.values.toList()) {
+      if (!uris.contains(entry.uri)) continue;
+      _entriesById.remove(entry.id);
+      _hiddenEntriesByUri[entry.uri] = entry;
+      hidden.add(entry);
+    }
+    if (hidden.isEmpty) return hidden;
+    updateDerivedFilters(hidden);
+    _invalidate(entries: hidden);
+    eventBus.fire(EntryRemovedEvent(hidden));
+    return hidden;
+  }
+
+  /// Puts hidden entries back, for an operation that did not land.
+  void restoreHiddenEntries(Set<AvesEntry> entries) {
+    final restored = <AvesEntry>{};
+    for (final entry in entries) {
+      if (_hiddenEntriesByUri.remove(entry.uri) == null) continue;
+      _entriesById[entry.id] = entry;
+      restored.add(entry);
+    }
+    if (restored.isEmpty) return;
+    _invalidate(entries: restored);
+    eventBus.fire(EntryAddedEvent(restored));
+  }
+
+  /// Drops the catalog rows of hidden entries once their operation has landed.
+  Future<void> forgetHiddenEntries(Set<AvesEntry> entries) async {
+    final ids = <int>{};
+    for (final entry in entries) {
+      if (_hiddenEntriesByUri.remove(entry.uri) != null) {
+        ids.add(entry.id);
+      }
+    }
+    if (ids.isEmpty) return;
+    await favourites.removeIds(ids);
+    await covers.removeIds(ids);
+    await localMediaDb.removeIds(ids);
+  }
+
   Future<void> removeEntries(Set<String> uris, {required bool includeTrash}) async {
     if (uris.isEmpty) return;
 
