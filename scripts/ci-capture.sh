@@ -240,7 +240,9 @@ bump_scrubber() {
   local label="$1" spot y
   spot=$(find_center "$label" 1) || { echo "::error::no $label label to place the ruler"; return 1; }
   y=$(echo "$spot" | awk '{print $2}')
-  adb shell input tap $((W * 850 / 1000)) $((y + 44))
+  # The ruler strip sits one label row and two paddings below the label, which
+  # is 44 logical pixels, and the taps are in device pixels at density 480.
+  adb shell input tap $((W * 850 / 1000)) $((y + 132))
   sleep 2
 }
 media_after() {
