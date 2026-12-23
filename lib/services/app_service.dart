@@ -31,7 +31,7 @@ abstract class AppService {
   /// Hands [uri] to another app to edit, through the system chooser, and says
   /// what happened: "edit" when an editor took it, "view" when only a viewer
   /// could, "none" when nothing on the phone can open it.
-  Future<String> editWith(String uri, String mimeType);
+  Future<String> editWith(String uri, String mimeType, {bool ownEditor = false});
 
   Future<bool> open(String uri, String mimeType, {required bool forceChooser});
 
@@ -144,11 +144,12 @@ class PlatformAppService implements AppService {
   }
 
   @override
-  Future<String> editWith(String uri, String mimeType) async {
+  Future<String> editWith(String uri, String mimeType, {bool ownEditor = false}) async {
     try {
       final result = await _platform.invokeMethod('editWith', <String, Object?>{
         'mimeType': mimeType,
         'uri': uri,
+        'ownEditor': ownEditor,
       });
       if (result is String) return result;
     } on PlatformException catch (e, stack) {

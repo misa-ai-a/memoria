@@ -297,6 +297,16 @@
                 android:value="landscape" />
         </activity>
 
+        <!-- The gallery's own editor, offered as one entry in the Edit chooser
+             beside the other editors installed on the phone. It carries no intent
+             filter on purpose: the chooser adds it as an initial intent, so it is
+             listed once, at the top, under a name that says what it is. -->
+        <activity
+            android:name=".EditPhotoProxyActivity"
+            android:exported="false"
+            android:label="Memoria editor"
+            android:theme="@style/NormalTheme" />
+
         <activity
             android:name=".ScreenSaverSettingsActivity"
             android:exported="true"

@@ -207,7 +207,15 @@ adb shell cat /sdcard/ui-menu.xml > /tmp/ui-menu.xml 2>/dev/null || true
 echo "--- overflow menu entries ---"
 grep -o 'text="[^"]*"' /tmp/ui-menu.xml 2>/dev/null | sort -u | head -20 || echo "no menu dump"
 tap_by_needle "edit" 1 || true
+# Edit on a photo offers the gallery's own editor first and the other editors
+# installed on the phone under it, in the system's own chooser.
+sleep 6
+shot 18-photo-edit-chooser
+echo "--- editors the system reports for an image ---"
+adb shell cmd package query-activities -a android.intent.action.EDIT -t image/jpeg 2>/dev/null | grep -E "packageName|name=" | head -12 || true
+tap_by_needle "memoria editor" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 700 / 1000))
 sleep 8
+shot 19-photo-editor-from-chooser
 shot 03-editor
 # The photo editor, built on ReFra's own editor structure: a black stage, a top
 # bar (close, undo, redo, Save copy), a row of word tabs along the bottom, and

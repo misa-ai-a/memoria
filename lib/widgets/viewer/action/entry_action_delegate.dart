@@ -268,22 +268,16 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
             }
           });
         } else {
-          // Photos get the gallery's own editor. The route carries the app's
-          // localizations with it: the editor's own context then has them, so
-          // its dialogs and snack bars work too.
-          final locale = Localizations.maybeLocaleOf(context) ?? const Locale('en');
-          unawaited(Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => Localizations(
-                locale: locale,
-                delegates: const [
-                  ...AppLocalizations.localizationsDelegates,
-                  ...GlobalMaterialLocalizations.delegates,
-                ],
-                child: PhotoEditorPage(entry: targetEntry),
-              ),
-            ),
-          ));
+          // A photo is offered the gallery's own editor and every other app on
+          // the phone that can edit an image, in the system's own chooser, with
+          // the gallery's editor listed first.
+          appService.editWith(targetEntry.uri, targetEntry.mimeTypeAnySubtype, ownEditor: true).then((outcome) {
+            if (outcome == 'none' && context.mounted) {
+              // Nothing could take the chooser at all: open our own editor
+              // rather than leaving the tap with no effect.
+              _openPhotoEditor(context, targetEntry);
+            }
+          });
         }
       case .open:
         appService.open(targetEntry.uri, targetEntry.mimeTypeAnySubtype, forceChooser: true).then((success) {
@@ -505,6 +499,24 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
         builder: (context) => ViewerDebugPage(entry: targetEntry),
       ),
     );
+  }
+
+  void _openPhotoEditor(BuildContext context, AvesEntry entry) {
+    // The route carries the app's localizations with it: the editor's own
+    // context then has them, so its dialogs and snack bars work too.
+    final locale = Localizations.maybeLocaleOf(context) ?? const Locale('en');
+    unawaited(Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Localizations(
+          locale: locale,
+          delegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          child: PhotoEditorPage(entry: entry),
+        ),
+      ),
+    ));
   }
 
   void _goToSettings(BuildContext context) {

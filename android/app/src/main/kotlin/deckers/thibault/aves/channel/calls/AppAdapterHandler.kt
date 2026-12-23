@@ -275,9 +275,18 @@ class AppAdapterHandler(private val context: Context) : MethodCallHandler {
      * viewer instead, and when nothing can take it the answer is "none" rather
      * than an empty chooser.
      */
+    /**
+     * Hand a file to an app to edit, through the system chooser.
+     *
+     * A video is not edited in the gallery, so the owner picks whichever editor
+     * he has installed. A photo also gets the gallery's own editor, listed first
+     * under its own name, and that chooser opens even when no other app on the
+     * phone can edit an image.
+     */
     private fun editWith(call: MethodCall, result: MethodChannel.Result) {
         val mimeType = call.argument<String>("mimeType")
         val uri = call.argument<String>("uri")?.toUri()
+        val ownEditor = call.argument<Boolean>("ownEditor") ?: false
         if (uri == null) {
             result.error("editWith-args", "missing arguments", null)
             return
@@ -288,7 +297,35 @@ class AppAdapterHandler(private val context: Context) : MethodCallHandler {
         val editIntent = Intent(Intent.ACTION_EDIT)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .setDataAndType(shareable, mimeType)
-        if (pm.queryIntentActivitiesCompat(editIntent, 0).isNotEmpty()) {
+        val otherEditors = pm.queryIntentActivitiesCompat(editIntent, 0)
+            .mapNotNull { it.activityInfo?.packageName }
+            .filter { it != context.packageName }
+            .distinct()
+        Log.i(LOG_TAG, "editWith: $mimeType editors besides the gallery = $otherEditors")
+
+        if (ownEditor) {
+            // The gallery's editor goes in as an initial intent, which the system
+            // chooser shows as its own row above the rest of the list. The
+            // chooser itself always resolves, so this opens with or without
+            // other editors installed.
+            val ownIntent = Intent(Intent.ACTION_EDIT)
+                .setClassName(context.packageName, "${context.packageName}.EditPhotoProxyActivity")
+                .setDataAndType(shareable, mimeType)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(editIntent, "Edit with")
+            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(ownIntent))
+            val started = try {
+                context.startActivity(chooser)
+                true
+            } catch (ex: Exception) {
+                Log.w(LOG_TAG, "failed to start the edit chooser", ex)
+                false
+            }
+            result.success(if (started) "edit" else "none")
+            return
+        }
+
+        if (otherEditors.isNotEmpty()) {
             result.success(if (safeStartActivityChooser("Edit with", editIntent)) "edit" else "none")
             return
         }
