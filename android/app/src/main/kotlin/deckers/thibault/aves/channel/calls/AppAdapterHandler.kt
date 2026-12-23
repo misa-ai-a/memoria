@@ -304,16 +304,41 @@ class AppAdapterHandler(private val context: Context) : MethodCallHandler {
         Log.i(LOG_TAG, "editWith: $mimeType editors besides the gallery = $otherEditors")
 
         if (ownEditor) {
-            // The gallery's editor goes in as an initial intent, which the system
-            // chooser shows as its own row above the rest of the list. The
-            // chooser itself always resolves, so this opens with or without
-            // other editors installed.
-            val ownIntent = Intent(Intent.ACTION_EDIT)
+            // The gallery's own editor is the point of this entry. The system
+            // chooser used to be built with a plain ACTION_EDIT base intent,
+            // which the gallery also answers with its plain editor for other
+            // apps' EDIT intents; with no third-party editor installed the
+            // chooser collapses to one row and the base wins, so tapping Edit
+            // opened the plain editor instead of the gallery's own.
+            val own = Intent(Intent.ACTION_EDIT)
                 .setClassName(context.packageName, "${context.packageName}.EditPhotoProxyActivity")
                 .setDataAndType(shareable, mimeType)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val chooser = Intent.createChooser(editIntent, "Edit with")
-            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(ownIntent))
+            val others = pm.queryIntentActivitiesCompat(editIntent, 0)
+                .mapNotNull { info -> info.activityInfo?.let { it.packageName to it.name } }
+                .filter { it.first != context.packageName }
+            if (others.isEmpty()) {
+                // Nothing else can edit an image here: open the gallery's editor
+                // straight away, with no chooser to collapse.
+                own.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val started = try {
+                    context.startActivity(own)
+                    true
+                } catch (ex: Exception) {
+                    Log.w(LOG_TAG, "failed to start the gallery editor", ex)
+                    false
+                }
+                result.success(if (started) "edit" else "none")
+                return
+            }
+            // Other editors exist: list them, with the gallery's editor as the
+            // first row and never the plain ACTION_EDIT handler of this app.
+            val first = Intent(Intent.ACTION_EDIT)
+                .setClassName(others.first().first, others.first().second)
+                .setDataAndType(shareable, mimeType)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(first, "Edit with")
+            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(own))
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val started = try {
                 context.startActivity(chooser)
