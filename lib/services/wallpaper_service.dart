@@ -10,7 +10,7 @@ class WallpaperService {
   /// Sets the wallpaper and reports which screens the system actually holds it
   /// on. A bare true was a lie when the lock screen refused: the platform call
   /// succeeds and the lock keeps its old picture.
-  static Future<Map<String, int>> set(Uint8List bytes, WallpaperTarget target) async {
+  static Future<Map<String, int>> set(Uint8List bytes, WallpaperTarget target, {String? uri}) async {
     final home = {WallpaperTarget.home, WallpaperTarget.homeLock}.contains(target);
     final lock = {WallpaperTarget.lock, WallpaperTarget.homeLock}.contains(target);
     try {
@@ -18,6 +18,7 @@ class WallpaperService {
         'bytes': bytes,
         'home': home,
         'lock': lock,
+        'uri': uri,
       });
       final applied = <String, int>{};
       for (final entry in (result ?? const {}).entries) {
@@ -25,11 +26,11 @@ class WallpaperService {
         final value = entry.value;
         if (key != null && value is int) applied[key] = value;
       }
-      if (!applied.containsKey('acceptedHome') && !applied.containsKey('acceptedLock')) {
+      if (!applied.containsKey('homeOk') && !applied.containsKey('lockOk')) {
         // An older platform side answered with a plain true: fall back to what
         // was asked for, so the message still names the screens.
-        if (home) applied['acceptedHome'] = 1;
-        if (lock) applied['acceptedLock'] = 1;
+        if (home) applied['homeOk'] = 1;
+        if (lock) applied['lockOk'] = 1;
       }
       return applied;
     } on PlatformException catch (e, stack) {
@@ -40,5 +41,18 @@ class WallpaperService {
       }
     }
     return const {};
+  }
+
+  /// Hands the photo to the phone's own wallpaper app. Used when the lock screen
+  /// cannot be set through the framework, which is the case on several OEM
+  /// builds (Vivo/Funtouch among them) where FLAG_LOCK is silently ignored.
+  static Future<bool> openChooser(String uri) async {
+    try {
+      final opened = await _platform.invokeMethod<bool>('openWallpaperChooser', <String, Object?>{'uri': uri});
+      return opened ?? false;
+    } on PlatformException catch (e, stack) {
+      await reportService.recordError(e, stack);
+    }
+    return false;
   }
 }

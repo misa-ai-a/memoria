@@ -4,6 +4,10 @@ import android.app.WallpaperManager
 import android.app.WallpaperManager.FLAG_LOCK
 import android.app.WallpaperManager.FLAG_SYSTEM
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safe
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -12,13 +16,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
 
+/**
+ * Setting the wallpaper, including the lock screen, which is the part that does
+ * not work the same way on every phone.
+ *
+ * What the platform guarantees: FLAG_LOCK is public since Android 7, but on
+ * several OEM builds (Vivo/Funtouch, Xiaomi MIUI, Huawei) the framework silently
+ * ignores it and the lock id never changes. So the id is the test, not the return
+ * value, and when the id does not move the app hands the photo to the phone's own
+ * wallpaper app instead of claiming the phone cannot do it.
+ */
 class WallpaperHandler(private val context: Context) : MethodCallHandler {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "setWallpaper" -> ioScope.launch { safe(call, result, ::setWallpaper) }
+            "openWallpaperChooser" -> ioScope.launch { safe(call, result, ::openWallpaperChooser) }
             else -> result.notImplemented()
         }
     }
@@ -33,72 +49,139 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
         }
 
         val manager = WallpaperManager.getInstance(context)
+        // Only these two say anything about the phone or its policy.
         if (!manager.isWallpaperSupported) {
             result.error("setWallpaper-notsupported", "failed because setting wallpaper is not supported", null)
             return
         }
-
         if (!manager.isSetWallpaperAllowed) {
             result.error("setWallpaper-notallowed", "failed because setting wallpaper is not allowed", null)
             return
         }
 
-        // Ask the system for every screen that was chosen, in one call, then
-        // believe the call rather than the id read-back: on some OEM builds
-        // (Vivo/Funtouch among them) getWallpaperId(FLAG_LOCK) answers -1 or 0
-        // even after the lock screen has taken the picture, and turning that
-        // into "this phone did not take a lock screen wallpaper" tells the owner
-        // his phone cannot do something it can.
-        var acceptedHome = false
-        var acceptedLock = false
-        try {
-            bytes.inputStream().use { input ->
-                val flags = (if (home) FLAG_SYSTEM else 0) or (if (lock) FLAG_LOCK else 0)
-                manager.setStream(input, null, true, flags)
+        val bitmap = decodeScaled(bytes)
+        if (bitmap == null) {
+            result.error("setWallpaper-decode", "failed to decode the picture", null)
+            return
+        }
+
+        val applied = HashMap<String, Any>()
+
+        // Home screen and lock screen are set with two separate calls. The
+        // combined FLAG_SYSTEM or FLAG_LOCK call is unreliable on OEM builds.
+        if (home) {
+            val before = wallpaperId(manager, FLAG_SYSTEM)
+            var changed = false
+            try {
+                manager.setBitmap(bitmap, null, true, FLAG_SYSTEM)
+                Thread.sleep(300)
+                changed = wallpaperId(manager, FLAG_SYSTEM) != before
+            } catch (e: Exception) {
+                changed = false
             }
-            acceptedHome = home
-            acceptedLock = lock
-        } catch (e: Exception) {
-            // A combined home+lock call is refused by some OEM builds. Set one
-            // screen at a time before calling anything a failure.
-            if (home) {
+            if (!changed) {
                 try {
-                    bytes.inputStream().use { manager.setStream(it, null, true, FLAG_SYSTEM) }
-                    acceptedHome = true
+                    manager.setStream(ByteArrayInputStream(bytes), null, true, FLAG_SYSTEM)
+                    Thread.sleep(300)
+                    changed = wallpaperId(manager, FLAG_SYSTEM) != before
                 } catch (ignored: Exception) {
                 }
             }
-            if (lock) {
+            applied["home"] = wallpaperId(manager, FLAG_SYSTEM)
+            applied["homeOk"] = if (changed) 1 else 0
+        }
+
+        if (lock) {
+            val before = wallpaperId(manager, FLAG_LOCK)
+            var changed = false
+            try {
+                manager.setBitmap(bitmap, null, true, FLAG_LOCK)
+                Thread.sleep(1000)
+                changed = wallpaperId(manager, FLAG_LOCK) != before
+            } catch (e: Exception) {
+                changed = false
+            }
+            if (!changed) {
+                // One silent retry down the other code path: some builds drop the
+                // bitmap call and take the stream one.
                 try {
-                    bytes.inputStream().use { manager.setStream(it, null, true, FLAG_LOCK) }
-                    acceptedLock = true
-                } catch (e2: Exception) {
-                    result.error("setWallpaper-lock", e2.message, null)
-                    return
+                    manager.setStream(ByteArrayInputStream(bytes), null, true, FLAG_LOCK)
+                    Thread.sleep(1000)
+                    changed = wallpaperId(manager, FLAG_LOCK) != before
+                } catch (ignored: Exception) {
                 }
             }
-            if (!acceptedHome && !acceptedLock) {
-                result.error("setWallpaper", e.message, null)
+            applied["lock"] = wallpaperId(manager, FLAG_LOCK)
+            applied["lockOk"] = if (changed) 1 else 0
+        }
+
+        bitmap.recycle()
+        result.success(applied)
+    }
+
+    /**
+     * The phone's own wallpaper app, with this photo, for the phones whose lock
+     * screen cannot be set through the framework. The crop intent is the one the
+     * platform documents for this; ACTION_ATTACH_DATA is the last resort.
+     */
+    private fun openWallpaperChooser(call: MethodCall, result: MethodChannel.Result) {
+        val uri = call.argument<String>("uri")
+        val parsed = uri?.let { Uri.parse(it) }
+        val manager = WallpaperManager.getInstance(context)
+
+        if (parsed != null) {
+            try {
+                val intent = manager.getCropAndSetWallpaperIntent(parsed)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(intent)
+                result.success(true)
                 return
+            } catch (ignored: Exception) {
+                // The photo is not in a place the wallpaper service can read, or
+                // this build has no crop activity: try the generic hand-off.
             }
         }
-        // The ids are kept for the log and the capture walk, not for the claim.
-        val homeId = try {
-            if (home) manager.getWallpaperId(FLAG_SYSTEM) else -1
-        } catch (e: Exception) {
-            -1
+
+        val attach = Intent(Intent.ACTION_ATTACH_DATA).apply {
+            if (parsed != null) {
+                setDataAndType(parsed, "image/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            putExtra("mimeType", "image/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val lockId = try {
-            if (lock) manager.getWallpaperId(FLAG_LOCK) else -1
+        try {
+            val chooser = Intent.createChooser(attach, null)
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+            result.success(true)
         } catch (e: Exception) {
-            -1
+            result.success(false)
         }
-        result.success(mapOf(
-            "home" to homeId,
-            "lock" to lockId,
-            "acceptedHome" to if (acceptedHome) 1 else 0,
-            "acceptedLock" to if (acceptedLock) 1 else 0,
-        ))
+    }
+
+    private fun wallpaperId(manager: WallpaperManager, which: Int): Int = try {
+        manager.getWallpaperId(which)
+    } catch (e: Exception) {
+        -1
+    }
+
+    /**
+     * A 2160x4800 picture decoded whole is a memory risk on a 4 GB phone and buys
+     * nothing: the wallpaper service scales it to the screen anyway.
+     */
+    private fun decodeScaled(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val metrics = context.resources.displayMetrics
+        val maxWidth = maxOf(metrics.widthPixels, 1)
+        val maxHeight = maxOf(metrics.heightPixels, 1)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxWidth || bounds.outHeight / (sample * 2) >= maxHeight) {
+            sample *= 2
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     companion object {

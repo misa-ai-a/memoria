@@ -54,27 +54,38 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
 
   final bytes = await _getBytes(context, entry, region);
 
-  final applied = bytes == null ? const <String, int>{} : await WallpaperService.set(bytes, target);
+  final applied = bytes == null ? const <String, int>{} : await WallpaperService.set(bytes, target, uri: entry.uri.toString());
   unawaited(reportController.close());
 
-  // Say which screens took the picture. This follows what the system accepted,
-  // not the wallpaper id read-back: on some phones (Vivo among them) the lock
-  // id reads back empty even after the lock screen has the new picture, and
-  // telling the owner "this phone did not take a lock screen wallpaper" when it
-  // did is worse than saying nothing.
-  final acceptedHome = (applied['acceptedHome'] ?? 0) > 0;
-  final acceptedLock = (applied['acceptedLock'] ?? 0) > 0;
+  // Say which screens took the picture, and when the lock screen did not, hand
+  // the photo to the phone's own wallpaper app instead of claiming the phone
+  // cannot do it. The lock id is the test: on several OEM builds (Vivo/Funtouch,
+  // Xiaomi, Huawei) the framework ignores FLAG_LOCK without an error, so the id
+  // never moves even though the call "succeeded".
   final wantedLock = target != WallpaperTarget.home;
-  final success = acceptedHome || acceptedLock;
+  final homeOk = (applied['homeOk'] ?? 0) > 0;
+  final lockOk = (applied['lockOk'] ?? 0) > 0;
+
+  if (wantedLock && !lockOk) {
+    final opened = await WallpaperService.openChooser(entry.uri.toString());
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(opened
+          ? 'Your phone sets lock wallpapers in its own wallpaper app, opening it with your photo.'
+          : 'This phone sets lock wallpapers in its own wallpaper app. Open that app and set this photo as the lock screen wallpaper.')));
+    }
+    return;
+  }
+
+  final success = homeOk || lockOk;
   if (success) {
     if (exitOnSuccess) {
       await SystemNavigator.pop();
     } else if (context.mounted) {
       final message = !wantedLock
           ? 'Wallpaper set on the home screen'
-          : acceptedLock
-              ? (acceptedHome ? 'Wallpaper set on the home and lock screens' : 'Wallpaper set on the lock screen')
-              : 'Wallpaper set on the home screen. The lock screen kept its old wallpaper.';
+          : homeOk
+              ? 'Wallpaper set on the home and lock screens'
+              : 'Wallpaper set on the lock screen';
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
     }
   } else {
