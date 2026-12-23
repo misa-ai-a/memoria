@@ -25,11 +25,11 @@ class WallpaperService {
         final value = entry.value;
         if (key != null && value is int) applied[key] = value;
       }
-      if (applied.isEmpty) {
+      if (!applied.containsKey('acceptedHome') && !applied.containsKey('acceptedLock')) {
         // An older platform side answered with a plain true: fall back to what
         // was asked for, so the message still names the screens.
-        if (home) applied['home'] = 1;
-        if (lock) applied['lock'] = 1;
+        if (home) applied['acceptedHome'] = 1;
+        if (lock) applied['acceptedLock'] = 1;
       }
       return applied;
     } on PlatformException catch (e, stack) {

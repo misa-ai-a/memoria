@@ -234,7 +234,11 @@ lock_shot() {
   echo "keyguard before $name: $(adb shell dumpsys window 2>/dev/null | grep -iE 'keyguardShowing|mDreamingLockscreen|isStatusBarKeyguard' | head -3 | tr -d '\r')"
   adb exec-out screencap -p > "$OUT/$name.png"
   echo "$name bytes: $(stat -c %s "$OUT/$name.png")"
-  adb shell input keyevent KEYCODE_SLEEP > /dev/null 2>&1 || true
+  # Leave the phone awake and unlocked: a sleeping screen swallows every tap
+  # that follows, which is why an earlier run's later frames were all identical.
+  adb shell wm dismiss-keyguard > /dev/null 2>&1 || true
+  sleep 1
+  adb shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1 || true
   sleep 1
 }
 
@@ -251,6 +255,16 @@ wall_id() { # $1 = System|Lock
     tolower($0) ~ /wallpaper/ && !/mWallpaperId/ { section = $0 }
     /mWallpaperId:/ { if (index(section, want) > 0 && !found) { v = $0; sub(/.*mWallpaperId: */, "", v); gsub(/[^0-9]/, "", v); print v; found = 1 } }
   ' /tmp/wall.txt
+}
+
+# Two frames of the same screen must not be identical when something was
+# supposed to change between them.
+differs_from() { # $1 earlier frame, $2 later frame, $3 what changed
+  if cmp -s "$OUT/$1.png" "$OUT/$2.png"; then
+    echo "::error::$2 is identical to $1 - $3 changed nothing on screen"
+  else
+    echo "$3: $2 differs from $1: ok"
+  fi
 }
 
 viewer_menu_rows() {
@@ -1147,6 +1161,7 @@ shot 51-wallpaper-dialog
 # change both. Each is checked against the ids the system holds and against the
 # lock screen's own pixels - Android hands out a new id on every set, so an id
 # alone would not prove the picture changed.
+lock_shot 49-lock-screen-before
 echo "--- wallpaper ids at start ---"
 wall_ids
 home_before=$(wall_id System)
@@ -1162,6 +1177,7 @@ sleep 2
 shot 52-wallpaper-lock-only-applied
 same_as 51-wallpaper-dialog 52-wallpaper-lock-only-applied
 lock_shot 53-lock-screen-after-lock-only
+differs_from 49-lock-screen-before 53-lock-screen-after-lock-only "Lock only"
 echo "--- wallpaper ids after lock only ---"
 wall_ids
 home_after=$(wall_id System)
@@ -1193,6 +1209,7 @@ tap_by_needle "apply" 1 || true
 sleep 2
 shot 55-wallpaper-both-applied
 lock_shot 56-lock-screen-after-both
+differs_from 53-lock-screen-after-lock-only 56-lock-screen-after-both "Home and lock"
 echo "--- wallpaper ids after both ---"
 wall_ids
 home_after2=$(wall_id System)

@@ -57,21 +57,24 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
   final applied = bytes == null ? const <String, int>{} : await WallpaperService.set(bytes, target);
   unawaited(reportController.close());
 
-  // Say which screens the system actually holds it on. "Wallpaper set" over a
-  // lock screen that still showed the old picture is what made this look broken.
-  final homeSet = (applied['home'] ?? -1) > 0;
-  final lockSet = (applied['lock'] ?? -1) > 0;
+  // Say which screens took the picture. This follows what the system accepted,
+  // not the wallpaper id read-back: on some phones (Vivo among them) the lock
+  // id reads back empty even after the lock screen has the new picture, and
+  // telling the owner "this phone did not take a lock screen wallpaper" when it
+  // did is worse than saying nothing.
+  final acceptedHome = (applied['acceptedHome'] ?? 0) > 0;
+  final acceptedLock = (applied['acceptedLock'] ?? 0) > 0;
   final wantedLock = target != WallpaperTarget.home;
-  final success = homeSet || lockSet;
+  final success = acceptedHome || acceptedLock;
   if (success) {
     if (exitOnSuccess) {
       await SystemNavigator.pop();
     } else if (context.mounted) {
       final message = !wantedLock
-          ? l10n.viewerSetWallpaperSuccess
-          : lockSet
-              ? (homeSet ? 'Wallpaper set on the home and lock screens' : 'Wallpaper set on the lock screen')
-              : 'Wallpaper set on the home screen. This phone did not take a lock screen wallpaper.';
+          ? 'Wallpaper set on the home screen'
+          : acceptedLock
+              ? (acceptedHome ? 'Wallpaper set on the home and lock screens' : 'Wallpaper set on the lock screen')
+              : 'Wallpaper set on the home screen. The lock screen kept its old wallpaper.';
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
     }
   } else {
