@@ -220,8 +220,14 @@ tap_overflow_button() {
 # Each popup row prints its own rect in the log, because the accessibility dump
 # returns a null root on the photo viewer and cannot find these rows at all.
 menu_row_rect() { # $1 = action name
-  adb logcat -d 2>/dev/null | grep "MEMORIA-WALK row: $1 at" | tail -1 |
-    sed -n 's/.*Offset(\([0-9.]*\), \([0-9.]*\)) size Size(\([0-9.]*\), \([0-9.]*\)).*/\1 \2 \3 \4/p'
+  local maxdp
+  maxdp=$(awk "BEGIN{print $H * 160 / $DENS}")
+  # The same action can print more than once: the export panel lists its own
+  # copy far below the screen, and tapping that one hits the navigation bar.
+  # Keep only rows that are actually on screen.
+  adb logcat -d 2>/dev/null | grep "MEMORIA-WALK row: $1 at" |
+    sed -n 's/.*Offset(\([0-9.]*\), \([0-9.]*\)) size Size(\([0-9.]*\), \([0-9.]*\)).*/\1 \2 \3 \4/p' |
+    awk -v maxdp="$maxdp" '$2 > 40 && $2 < maxdp - 80' | tail -1
 }
 
 tap_menu_row_by_action() { # $1 = action name
@@ -304,8 +310,8 @@ wall_ids() {
 # artifact so the ids can be checked against the raw text rather than trusted.
 wall_id() { # $1 = System|Lock
   awk -v want="$1" '
-    tolower($0) ~ /wallpaper/ && !/mWallpaperId/ { section = $0 }
-    /mWallpaperId:/ { if (index(section, want) > 0 && !found) { v = $0; sub(/.*mWallpaperId: */, "", v); gsub(/[^0-9]/, "", v); print v; found = 1 } }
+    tolower($0) ~ /wallpaper state/ { section = $0 }
+    /id=/ { if (index(section, want) > 0 && !found) { v = $0; sub(/.*id=/, "", v); gsub(/[^0-9]/, "", v); print v; found = 1 } }
   ' /tmp/wall.txt
 }
 
@@ -384,6 +390,11 @@ adb shell input tap $((W * 899 / 1000)) $((H * 829 / 1000))
 sleep 1
 adb shell input tap $((W * 498 / 1000)) $((H * 882 / 1000))
 sleep 25
+# A lock screen has to exist before it can be photographed. This image boots
+# with the keyguard disabled, which is why an earlier run's lock shots came out
+# as the launcher.
+adb shell locksettings set-disabled false > /dev/null 2>&1 || true
+echo "keyguard disabled setting: $(adb shell locksettings get-disabled 2>/dev/null | tr -d '\r')" 
 
 shot 01-home
 
