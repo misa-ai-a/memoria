@@ -112,6 +112,7 @@ class EditorChannel {
         width: (result['width'] as num?)?.toInt() ?? 0,
         height: (result['height'] as num?)?.toInt() ?? 0,
         quality: (result['quality'] as num?)?.toInt() ?? 0,
+        targetBytes: (result['targetBytes'] as num?)?.toInt() ?? maxBytes,
       );
     } on PlatformException catch (e) {
       throw EditorException(e.code, e.message ?? 'compression failed');
@@ -202,6 +203,9 @@ class CompressResult {
   final int width;
   final int height;
   final int quality;
+  /// The size this copy was asked to fit inside, so the panel can say whether
+  /// the file it wrote is at or under it instead of leaving the claim open.
+  final int targetBytes;
 
   const CompressResult({
     required this.uri,
@@ -210,6 +214,7 @@ class CompressResult {
     required this.width,
     required this.height,
     required this.quality,
+    this.targetBytes = 0,
   });
 }
 

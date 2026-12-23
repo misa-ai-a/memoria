@@ -884,16 +884,46 @@ adb logcat -d | grep -iE "MEMORIA-EDITOR|recycled|OutOfMemory|save-copy" | tail 
 echo "--- editor audit log lines ---"
 tail -15 "$OUT/logcat-editor-audit.txt" || echo none
 
-# Compress: the copy has to be produced, with one truthful outcome on screen.
-open_editor
-open_tool "compress"
-shot 105-compress-panel
-tap_by_needle "compress a copy" 1 || true
-sleep 25
-shot 106-compressed
-same_as 105-compress-panel 106-compressed
-echo "--- media after compress ---"
-media_after
+# Open the editor on one named photo, so a case can be about that file's size
+# rather than whichever photo the walk happened to pick.
+open_editor_named() {
+  local name="$1" id
+  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
+  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+  sleep 12
+}
+
+# One compress case: the panel as offered, the copy it wrote, and the file's own
+# size read back from the gallery afterwards.
+compress_case() {
+  local name="$1" tag="$2" option="${3:-}"
+  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+  sleep 2
+  open_editor_named "$name" || return 1
+  open_tool "compress" || return 1
+  shot "$tag-panel"
+  if [ -n "$option" ]; then
+    tap_by_needle "$option" 1 || true
+    sleep 2
+    shot "$tag-chosen"
+  fi
+  if tap_by_needle "compress to" 1; then
+    sleep 25
+  else
+    echo "$tag: no compress action offered - the file is already small enough"
+  fi
+  shot "$tag-result"
+  echo "--- media after $tag ---"
+  media_after
+}
+
+# Compress has to offer targets that fit the file it is looking at, for a tiny
+# file, one already under every cap, one just over a cap, and a very large one.
+compress_case compress_tiny.jpg 110-compress-tiny
+compress_case compress_under.jpg 112-compress-under
+compress_case compress_just_over.jpg 114-compress-just-over
+compress_case compress_large.jpg 116-compress-large "chat"
 
 # Upscale at the same shape: the memory guard, and the picture staying put.
 open_editor

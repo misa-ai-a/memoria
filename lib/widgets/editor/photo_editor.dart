@@ -202,7 +202,17 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// The smallest size the encoder can reach on this material before the photo
   /// stops being a photo. Measured, not a round number.
   static const int minTargetBytes = 15000;
-  static const List<int> _presetTargets = [500000, 1000000, 2000000, 4000000];
+  /// The size chat apps, mail and most forms take as they are. A file already
+  /// under it has nothing to gain from another pass through the encoder.
+  static const int comfortableBytes = 500000;
+  /// Caps worth offering when the file is bigger than them, largest first.
+  /// Every one of them is only offered when it is a real reduction, so no row
+  /// can suggest a target the file already meets.
+  static const List<(String, int, String)> _caps = [
+    ('Post', 2000000, 'Fine detail kept, for a post or a form that caps uploads'),
+    ('Chat', 500000, 'Sending on chat, where a big file will not go'),
+    ('Tighter', 200000, 'A message or a form that only needs the picture'),
+  ];
 
   /// Factors offered for upscaling. The bundled model is 4x: 2x and 3x are its
   /// own detail sampled down, 8x runs it twice.
@@ -1567,12 +1577,46 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     return bytes < 1024 * 1024 ? '${(bytes / 1024).round()} KB' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  String _targetLabel(int bytes) => switch (bytes) {
-        500000 => 'Small · 500 KB',
-        1000000 => 'Balanced · 1 MB',
-        2000000 => 'High · 2 MB',
-        _ => 'Best · 4 MB',
-      };
+  /// The targets that are worth offering for this file, largest first.
+  ///
+  /// The old rows were fixed absolute sizes, so a 413 KB photo was offered a
+  /// 977 KB target and a 50 KB photo was offered a target bigger than itself.
+  /// Everything here is derived from the file and is strictly smaller than it:
+  /// half of it, plus whichever common caps it actually exceeds.
+  List<(String, int, String)> _targetOptions() {
+    final bytes = _originalBytes;
+    if (bytes <= 0) return const [];
+    final out = <(String, int, String)>[];
+    void add(String title, int target, String reason) {
+      if (target <= 0 || target >= bytes) return;
+      if (out.any((o) => o.$2 == target)) return;
+      out.add((title, target, reason));
+    }
+
+    final half = ((bytes ~/ 2) ~/ 1000) * 1000;
+    add('Half · ${_sizeLabel(half)}', half, 'A clear saving that still looks like the photo');
+    for (final (title, cap, reason) in _caps) {
+      add('$title · ${_sizeLabel(cap)}', cap, reason);
+    }
+    out.sort((a, b) => b.$2.compareTo(a.$2));
+    return out;
+  }
+
+  /// The target the action row will use: the chosen one when it is still one of
+  /// the offered ones, otherwise the largest real reduction.
+  int get _effectiveTarget {
+    final options = _targetOptions();
+    if (options.isEmpty) return 0;
+    if (options.any((o) => o.$2 == _targetBytes)) return _targetBytes;
+    return options.first.$2;
+  }
+
+  /// The top of the custom picker: never at or above the file's own size.
+  int get _customCeilingKb {
+    final kb = (_originalBytes - 1000) ~/ 1000;
+    final floor = minTargetBytes ~/ 1000 + 1;
+    return kb < floor ? floor : kb;
+  }
 
   /// A thin line in the accent colour with the state named in words beside it.
   Widget _progressLine(double? value, String label) {
@@ -1759,13 +1803,71 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   Widget _compressPanel() {
     final result = _compressed;
+    final options = _targetOptions();
+    final target = _effectiveTarget;
+    // A file that every service already takes gets no target at all: the panel
+    // says what it is and why nothing needs doing.
+    final nothingToGain = _originalBytes > 0 && options.isEmpty;
+    final sizeUnknown = _originalBytes <= 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // The action comes first. It used to sit under five choice rows in a
-        // panel shorter than its contents, which is how a working compress came
-        // to look like a dead button.
-        _row(Icons.compress, _busy ? 'Compressing…' : 'Compress a copy', onTap: _busy ? null : _compressPhoto, trace: 'compress row'),
+        if (sizeUnknown)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Text(
+              'This file does not report its size, so no target can be worked out for it.',
+              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
+            ),
+          )
+        else if (nothingToGain)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_outline, size: 20, color: _t.colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Already ${_sizeLabel(_originalBytes)}', style: _t.textTheme.bodyLarge?.copyWith(color: _t.colorScheme.onSurface)),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Under the ${_sizeLabel(comfortableBytes)} that chat and mail take as they are, so a second pass would only make it bigger. No copy is made.',
+                        style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          // The action first, and it names the size it will write, so the row
+          // cannot be mistaken for a dead button or for a target the file
+          // already meets.
+          _row(
+            Icons.compress,
+            _busy ? 'Compressing…' : 'Compress to ${_sizeLabel(target)}',
+            onTap: _busy ? null : _compressPhoto,
+            trace: 'compress row',
+          ),
+          for (final (title, bytes, reason) in options)
+            _choiceRow(
+              title: title,
+              reason: reason,
+              selected: bytes == target,
+              onTap: _busy ? null : () => setState(() => _targetBytes = bytes),
+            ),
+          _choiceRow(
+            title: options.any((o) => o.$2 == _targetBytes) ? 'Custom size' : 'Custom · ${(_targetBytes / 1000).round()} KB',
+            reason: 'Type or slide a size from ${minTargetBytes ~/ 1000} KB up to ${_customCeilingKb} KB',
+            selected: !options.any((o) => o.$2 == _targetBytes),
+            onTap: _busy ? null : () => setState(() => _detail = 'size'),
+            trace: 'custom size row',
+          ),
+        ],
         if (_note != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -1780,42 +1882,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         if (result != null)
           _resultCard(
             headline: '${_sizeLabel(result.bytes)} now',
-            numbers: 'was ${_sizeLabel(_originalBytes)} · ${result.width} × ${result.height} · quality ${result.quality}',
+            numbers: 'was ${_sizeLabel(_originalBytes)} · target ${_sizeLabel(result.targetBytes)} · '
+                '${result.width} × ${result.height} · quality ${result.quality}',
             destination: 'Saved to Pictures/Memoria',
             onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
           ),
         if (_busy) _progressLine(null, 'Compressing a copy…'),
-        _choiceRow(
-          title: 'Small · 500 KB',
-          reason: 'For sending on chat, where a big file will not go',
-          selected: _targetBytes == 500000,
-          onTap: _busy ? null : () => setState(() => _targetBytes = 500000),
-        ),
-        _choiceRow(
-          title: 'Balanced · 1 MB',
-          reason: 'Good all round, keeps the photo looking the same',
-          selected: _targetBytes == 1000000,
-          onTap: _busy ? null : () => setState(() => _targetBytes = 1000000),
-        ),
-        _choiceRow(
-          title: 'High · 2 MB',
-          reason: 'Keeps fine detail, larger to send',
-          selected: _targetBytes == 2000000,
-          onTap: _busy ? null : () => setState(() => _targetBytes = 2000000),
-        ),
-        _choiceRow(
-          title: 'Best · 4 MB',
-          reason: 'Barely any loss, the largest copy',
-          selected: _targetBytes == 4000000,
-          onTap: _busy ? null : () => setState(() => _targetBytes = 4000000),
-        ),
-        _choiceRow(
-          title: _presetTargets.contains(_targetBytes) ? 'Custom size' : 'Custom · ${(_targetBytes / 1000).round()} KB',
-          reason: 'Type or slide any size from ${minTargetBytes ~/ 1000} KB up',
-          selected: !_presetTargets.contains(_targetBytes),
-          onTap: _busy ? null : () => setState(() => _detail = 'size'),
-          trace: 'custom size row',
-        ),
         const SizedBox(height: 4),
       ],
     );
@@ -1903,7 +1975,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// opened, which is why tapping Custom size did nothing at all.
   Widget _sizePicker() {
     final minKb = minTargetBytes ~/ 1000;
-    final value = (_targetBytes / 1000).clamp(minKb.toDouble(), 4000.0);
+    final ceilingKb = _customCeilingKb;
+    final value = (_targetBytes / 1000).clamp(minKb.toDouble(), ceilingKb.toDouble());
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1916,13 +1989,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                 child: Slider(
                   value: value,
                   min: minKb.toDouble(),
-                  max: 4000,
-                  divisions: 4000 - minKb,
+                  max: ceilingKb.toDouble(),
+                  divisions: ceilingKb - minKb,
                   label: '${value.round()} KB',
                   onChanged: (v) => setState(() => _targetBytes = (v * 1000).round()),
                 ),
               ),
-              Text('4 MB', style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant)),
+              Text('$ceilingKb KB', style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant)),
             ],
           ),
         ),
@@ -1950,12 +2023,18 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     // Re-encoding a photo that is already inside the target makes it bigger: the
     // frame that proved this tool works showed 63 KB becoming 86 KB. Say so and
     // leave the file alone instead of quietly inflating it.
-    if (_originalBytes > 0 && _originalBytes <= _targetBytes) {
-      _trace('compress: skipped, ${_originalBytes} bytes already under ${_targetBytes}');
-      setState(() => _note = 'Already ${_sizeLabel(_originalBytes)}, under your ${_sizeLabel(_targetBytes)} target - no copy made');
-      _revealResult('Already ${_sizeLabel(_originalBytes)}, under your ${_sizeLabel(_targetBytes)} target - no copy made');
+    if (_originalBytes > 0 && _originalBytes <= comfortableBytes) {
+      _trace('compress: skipped, ${_originalBytes} bytes already under $comfortableBytes');
+      setState(() => _note = 'Already ${_sizeLabel(_originalBytes)}, under the ${_sizeLabel(comfortableBytes)} chat and mail take as they are - no copy made');
+      _revealResult('Already ${_sizeLabel(_originalBytes)} - no copy needed');
       return;
     }
+    if (_effectiveTarget <= 0) {
+      _trace('compress: skipped, no target below ${_originalBytes}');
+      setState(() => _note = 'No smaller size to aim for than the file itself');
+      return;
+    }
+    final target = _effectiveTarget;
     setState(() {
       _busy = true;
       _error = null;
@@ -1964,7 +2043,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       final result = await EditorChannel.compress(
         uri: widget.entry.uri,
         name: _baseName,
-        maxBytes: _targetBytes,
+        maxBytes: target,
         mimeType: widget.entry.mimeType,
         rotationDegrees: widget.entry.rotationDegrees,
         isFlipped: widget.entry.isFlipped,

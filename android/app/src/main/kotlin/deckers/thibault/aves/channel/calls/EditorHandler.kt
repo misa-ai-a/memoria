@@ -316,6 +316,18 @@ class EditorHandler(
             }
             val outWidth = bitmap.width
             val outHeight = bitmap.height
+            // The panel promises a copy at or under the target it named, so a
+            // copy that misses it is not written at all: a file that silently
+            // lands over its own stated size is worse than a clear refusal.
+            if (encoded.size > maxBytes) {
+                runCatching { bitmap.recycle() }
+                result.error(
+                    "compress-target",
+                    "cannot reach ${maxBytes / 1000} KB without wrecking the picture; the smallest this encoder gets to is ${encoded.size / 1000} KB",
+                    null
+                )
+                return
+            }
             runCatching { bitmap.recycle() }
 
             val targetName = "${baseName}_compressed_${System.currentTimeMillis()}.jpg"
@@ -336,6 +348,7 @@ class EditorHandler(
                     "width" to outWidth,
                     "height" to outHeight,
                     "quality" to quality,
+                    "targetBytes" to maxBytes,
                     "metadataCopied" to metadataCopied,
                 )
             )

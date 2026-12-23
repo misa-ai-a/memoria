@@ -505,6 +505,14 @@ jobs:
             done
           fi
           ffmpeg -y -loglevel error -f lavfi -i testsrc=size=720x1280:rate=30:duration=3 -pix_fmt yuv420p /tmp/samples/sample_video.mp4
+          # Four files of known sizes, so compress can be shown offering targets
+          # that fit each one instead of the same fixed rows for all of them.
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=320x240:rate=1" -frames:v 1 -q:v 6 /tmp/samples/compress_tiny.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=2000x2667:rate=1" -frames:v 1 -q:v 1 /tmp/samples/compress_under.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=3000x4000:rate=1" -frames:v 1 -q:v 1 /tmp/samples/compress_just_over.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=4000x3000:rate=1" -frames:v 1 -q:v 1 -vf "noise=alls=30:allf=t" /tmp/samples/compress_large.jpg
+          echo "compress cases, bytes:"
+          stat -c '%n %s' /tmp/samples/compress_*.jpg
           ls -l /tmp/samples
 
       - name: Enable KVM
