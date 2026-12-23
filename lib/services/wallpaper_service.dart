@@ -7,14 +7,31 @@ import 'package:flutter/services.dart';
 class WallpaperService {
   static const _platform = AvesMethodChannel('deckers.thibault/aves/wallpaper');
 
-  static Future<bool> set(Uint8List bytes, WallpaperTarget target) async {
+  /// Sets the wallpaper and reports which screens the system actually holds it
+  /// on. A bare true was a lie when the lock screen refused: the platform call
+  /// succeeds and the lock keeps its old picture.
+  static Future<Map<String, int>> set(Uint8List bytes, WallpaperTarget target) async {
+    final home = {WallpaperTarget.home, WallpaperTarget.homeLock}.contains(target);
+    final lock = {WallpaperTarget.lock, WallpaperTarget.homeLock}.contains(target);
     try {
-      await _platform.invokeMethod('setWallpaper', <String, Object?>{
+      final result = await _platform.invokeMethod<Map<Object?, Object?>>('setWallpaper', <String, Object?>{
         'bytes': bytes,
-        'home': {WallpaperTarget.home, WallpaperTarget.homeLock}.contains(target),
-        'lock': {WallpaperTarget.lock, WallpaperTarget.homeLock}.contains(target),
+        'home': home,
+        'lock': lock,
       });
-      return true;
+      final applied = <String, int>{};
+      for (final entry in (result ?? const {}).entries) {
+        final key = entry.key?.toString();
+        final value = entry.value;
+        if (key != null && value is int) applied[key] = value;
+      }
+      if (applied.isEmpty) {
+        // An older platform side answered with a plain true: fall back to what
+        // was asked for, so the message still names the screens.
+        if (home) applied['home'] = 1;
+        if (lock) applied['lock'] = 1;
+      }
+      return applied;
     } on PlatformException catch (e, stack) {
       if ({'notsupported', 'notallowed'}.any(e.code.endsWith)) {
         debugPrint('Unreported error with exception=$e');
@@ -22,6 +39,6 @@ class WallpaperService {
         await reportService.recordError(e, stack);
       }
     }
-    return false;
+    return const {};
   }
 }

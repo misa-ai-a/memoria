@@ -47,7 +47,12 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
             val flags = (if (home) FLAG_SYSTEM else 0) or (if (lock) FLAG_LOCK else 0)
             manager.setStream(input, null, true, flags)
         }
-        result.success(true)
+        // Read back what the system holds now. Reporting success because
+        // setStream did not throw is how a lock screen that never changed was
+        // reported as set: the call succeeds and the lock keeps its old image.
+        val homeId = if (home) manager.getWallpaperId(FLAG_SYSTEM) else -1
+        val lockId = if (lock) manager.getWallpaperId(FLAG_LOCK) else -1
+        result.success(mapOf("home" to homeId, "lock" to lockId))
     }
 
     companion object {

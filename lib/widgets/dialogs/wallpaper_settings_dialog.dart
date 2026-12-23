@@ -15,7 +15,10 @@ class WallpaperSettingsDialog extends StatefulWidget {
 }
 
 class _WallpaperSettingsDialogState extends State<WallpaperSettingsDialog> {
-  WallpaperTarget _selectedTarget = WallpaperTarget.home;
+  // Both screens by default: a wallpaper that silently skips the lock screen is
+  // the exact complaint this dialog produced. The choice is still here for
+  // anyone who wants only one of them.
+  WallpaperTarget _selectedTarget = WallpaperTarget.homeLock;
   bool _useScrollEffect = true;
 
   @override

@@ -54,15 +54,25 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
 
   final bytes = await _getBytes(context, entry, region);
 
-  final success = bytes != null && await WallpaperService.set(bytes, target);
+  final applied = bytes == null ? const <String, int>{} : await WallpaperService.set(bytes, target);
   unawaited(reportController.close());
 
+  // Say which screens the system actually holds it on. "Wallpaper set" over a
+  // lock screen that still showed the old picture is what made this look broken.
+  final homeSet = (applied['home'] ?? -1) > 0;
+  final lockSet = (applied['lock'] ?? -1) > 0;
+  final wantedLock = target != WallpaperTarget.home;
+  final success = homeSet || lockSet;
   if (success) {
     if (exitOnSuccess) {
       await SystemNavigator.pop();
     } else if (context.mounted) {
-      // The normal viewer stays put, so say plainly that it applied.
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l10n.viewerSetWallpaperSuccess)));
+      final message = !wantedLock
+          ? l10n.viewerSetWallpaperSuccess
+          : lockSet
+              ? (homeSet ? 'Wallpaper set on the home and lock screens' : 'Wallpaper set on the lock screen')
+              : 'Wallpaper set on the home screen. This phone did not take a lock screen wallpaper.';
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
     }
   } else {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l10n.genericFailureFeedback)));
