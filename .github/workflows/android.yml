@@ -161,18 +161,16 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # Each line runs in its own shell here, so no variable survives from one
+          # line to the next: the paths and the checks are written out in full.
           script: |
-            set -euo pipefail
-            APK=build/app/outputs/flutter-apk/app-izzy-release.apk
-            adb install -r "$APK"
-            adb shell pm list packages | grep -q 'com.anurag008w.memoria' || { echo "::error::package did not install"; exit 1; }
+            adb install -r build/app/outputs/flutter-apk/app-izzy-release.apk
+            adb shell pm list packages | grep -q com.anurag008w.memoria || (echo "::error::package did not install"; exit 1)
             adb shell am start -n com.anurag008w.memoria/deckers.thibault.aves.MainActivity
             sleep 25
-            PID=$(adb shell pidof com.anurag008w.memoria | tr -d '\r')
-            echo "pid after launch: $PID"
-            test -n "$PID" || { echo "::error::the installed app did not stay running"; exit 1; }
+            test -n "$(adb shell pidof com.anurag008w.memoria | tr -d '\r')" || (echo "::error::the installed app did not stay running"; exit 1)
             adb exec-out screencap -p > /tmp/release-install.png
-            echo "install screenshot bytes: $(stat -c %s /tmp/release-install.png)"
+            stat -c 'install screenshot bytes: %s' /tmp/release-install.png
 
       # The artifact is a zip; whatever publishes it must upload the .apk inside,
       # never the zip. That mistake shipped a file Android could not parse.
