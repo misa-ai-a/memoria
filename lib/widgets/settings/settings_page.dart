@@ -27,6 +27,7 @@ class SettingsPage extends StatelessWidget {
     // The two pages the rebuild owns come first: theme and performance are what
     // people open Settings for on a new phone.
     MemoriaLookSection(),
+    MemoriaModelsSection(),
     NavigationSection(),
     ThumbnailsSection(),
     ViewerSection(),

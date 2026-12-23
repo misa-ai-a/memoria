@@ -215,6 +215,12 @@ class UpscaleModelManager {
     }
     final record = await _readRecord();
     _activeId = record?.activeId;
+    if (_activeId == null && (_state[defaultUpscaleModel.id]?.installed ?? false)) {
+      // A model that is on disk and was never chosen is the default one: making
+      // the owner tap Use before an upscale would work is a step with no meaning.
+      _activeId = defaultUpscaleModel.id;
+      await _writeRecord();
+    }
     if (_activeId != null && !(_state[_activeId]?.installed ?? false)) {
       // The chosen model is gone: clear the choice so the upscale action asks
       // for a model instead of failing later.

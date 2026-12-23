@@ -33,14 +33,6 @@ class MemoriaLookSection extends SettingsSection {
           subtitle: 'Profile, animations, thumbnail quality and cache',
           builder: _performanceBuilder,
         ),
-        // The editor downloads the model in the upscale panel, so nobody has to
-        // come here to get one. This is where an installed model is seen and
-        // removed, which the panel has no room for.
-        _PageTile(
-          title: 'Upscaling model',
-          subtitle: 'What is installed, and removing it',
-          builder: _modelsBuilder,
-        ),
       ]);
 }
 
@@ -76,4 +68,28 @@ class _PageTile extends SettingsTile {
         builder: _builder,
         trailing: const Icon(Icons.chevron_right),
       );
+}
+
+/// Upscaling models as its own Settings entry.
+///
+/// It used to live inside Appearance & performance, which is not where anyone
+/// looks for a download, and the owner went looking for it and did not find it.
+class MemoriaModelsSection extends SettingsSection {
+  @override
+  String get key => 'memoria-models';
+
+  @override
+  Widget icon(BuildContext context) => const SettingsTileLeading(icon: Icons.auto_awesome_outlined);
+
+  @override
+  String title(BuildContext context) => 'Upscaling';
+
+  @override
+  Future<List<SettingsTile>> tiles(BuildContext context) => Future.value([
+        _PageTile(
+          title: 'Upscaling models',
+          subtitle: 'Choose, download and remove the AI upscaling models',
+          builder: _modelsBuilder,
+        ),
+      ]);
 }
