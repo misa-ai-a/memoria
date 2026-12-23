@@ -643,8 +643,15 @@ if ! open_viewer_menu; then
   sleep 5
   open_viewer_menu || echo "::error::viewer menu did not open before the photo edit step"
 fi
+# A frame of the menu itself, taken before anything reads the node tree: on this
+# screen the accessibility dump keeps failing with "could not get idle state"
+# while the menu is up, so the frame is the only reliable record of it.
+shot 17b-photo-viewer-menu
 sleep 1
-tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row in the viewer menu"
+tap_menu_row "edit" || tap_by_needle "edit" 1 || {
+  echo "::warning::no Edit row from the node tree; tapping the menu's first row where the video menu showed it"
+  adb shell input tap $((W * 708 / 1000)) $((H * 493 / 1000))
+}
 # Edit on a photo offers the gallery's own editor first and the other editors
 # installed on the phone under it, in the system's own chooser.
 sleep 6
