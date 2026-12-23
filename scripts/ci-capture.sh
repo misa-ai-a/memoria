@@ -489,13 +489,15 @@ compress_case compress_413k.jpg 114-compress-413k
 compress_case compress_just_over.jpg 115-compress-just-over
 compress_case compress_large.jpg 117-compress-large "chat"
 
-# Upscale at his shape on the largest photo the emulator holds, watched from the
-# device side: does the process die, or does the picture move?
+# Upscale at his shape, watched from the device side: does the process die, or
+# does the picture move? The photo is the largest one whose 2x output still fits
+# under the tool's 24 MP ceiling (2000x2667 -> 21.3 MP), because a refusal on a
+# bigger photo would prove the ceiling, not the memory behaviour under test.
 adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 sleep 2
 UPSCALE_PID_BEFORE=$(adb shell pidof "$PKG" | tr -d '\r')
 echo "upscale: pid before = $UPSCALE_PID_BEFORE"
-open_editor_named compress_large.jpg || true
+open_editor_named compress_under.jpg || true
 open_tool "upscale"
 shot 107-upscale-panel
 tap_by_needle "upscale " 1 || true
