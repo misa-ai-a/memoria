@@ -28,6 +28,11 @@ same_as() {
 }
 
 adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
+# System animations keep the window busy, which makes the node dump fail and
+# taps land mid-transition. Off for the whole run.
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$scale" 0 > /dev/null 2>&1 || true
+done
 
 adb shell mkdir -p /sdcard/Pictures
 for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
@@ -42,19 +47,53 @@ adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 20
 
 
-tap_by_needle() {
-  local needle="$1" nth="${2:-1}"
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
-  local bounds
-  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
-  echo "bounds for $needle (#$nth): $bounds"
-  if [ -z "$bounds" ]; then return 1; fi
-  local nums x1 y1 x2 y2
+# Read the current screen's node tree. The dump is retried because it fails
+# outright while the app is still settling, and XML entities are decoded
+# because `&` arrives as `&amp;`, which silently hid the "Appearance &
+# performance" row from every earlier capture.
+ui_dump() {
+  local i out
+  for i in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml > /dev/null 2>&1
+    out=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
+    adb shell cat /sdcard/ui.xml 2>/dev/null \
+      | sed -e 's/&amp;/\&/g' -e 's/&quot;/"/g' -e "s/&apos;/'/g" -e 's/&lt;/</g' -e 's/&gt;/>/g' > /tmp/ui.xml
+    if [ -s /tmp/ui.xml ] && grep -q 'bounds=' /tmp/ui.xml; then return 0; fi
+    echo "ui dump retry $i: $out"
+    sleep 2
+  done
+  echo "ui dump failed: $out"
+  return 1
+}
+
+tap_bounds_center() {
+  local bounds="$1" nums x1 y1 x2 y2
   nums=$(echo "$bounds" | grep -o '[0-9]*')
   x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
   x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
+tap_by_needle() {
+  local needle="$1" nth="${2:-1}" bounds
+  ui_dump || return 1
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  echo "bounds for $needle (#$nth): $bounds"
+  if [ -z "$bounds" ]; then return 1; fi
+  tap_bounds_center "$bounds"
+}
+
+# The viewer's buttons carry no text, so this is a measured tap. It is repeated
+# with a check between attempts because the first tap on a hidden overlay only
+# brings the action bar back instead of pressing the button.
+open_viewer_menu() {
+  local i
+  for i in 1 2 3; do
+    adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
+    sleep 2
+    if ui_dump && grep -qi "wallpaper" /tmp/ui.xml; then return 0; fi
+  done
+  return 1
 }
 
 # Scroll a list until a label is on screen, so a row below the fold is not
@@ -62,9 +101,7 @@ tap_by_needle() {
 scroll_to_needle() {
   local needle="$1" tries="${2:-4}" i
   for i in $(seq 1 "$tries"); do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
-    if tr '>' '\n' < /tmp/ui.xml | grep -qi "$needle"; then return 0; fi
+    if ui_dump && tr '>' '\n' < /tmp/ui.xml | grep -qi "$needle"; then return 0; fi
     adb shell input swipe $((W / 2)) $((H * 700 / 1000)) $((W / 2)) $((H * 350 / 1000)) 300
     sleep 2
   done
@@ -75,16 +112,12 @@ scroll_to_needle() {
 # "navigation" also matches the drawer's "Navigation menu" button, and
 # "appearance" matches the "Appearance & performance" section header.
 tap_by_text() {
-  local text="$1" nth="${2:-1}" bounds nums x1 y1 x2 y2
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  local text="$1" nth="${2:-1}" bounds
+  ui_dump || return 1
   bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -F "text=\"$text\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
   echo "exact bounds for $text (#$nth): $bounds"
   if [ -z "$bounds" ]; then return 1; fi
-  nums=$(echo "$bounds" | grep -o '[0-9]*')
-  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
-  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
-  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+  tap_bounds_center "$bounds"
 }
 
 # Get back to the photo grid by pressing back until the collection is on screen,
@@ -92,9 +125,7 @@ tap_by_text() {
 back_to_collection() {
   local i
   for i in 1 2 3 4 5; do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
-    if grep -qi 'text="This month"' /tmp/ui.xml; then return 0; fi
+    if ui_dump && grep -qi 'text="This month"' /tmp/ui.xml; then return 0; fi
     adb shell input keyevent KEYCODE_BACK
     sleep 2
   done
@@ -638,10 +669,8 @@ adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 8
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
-# The viewer's own buttons carry no text in the accessibility dump, so this one
-# stays a measured tap on the overflow button.
-adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
-sleep 3
+open_viewer_menu || true
+sleep 2
 shot 50-viewer-menu
 tap_by_needle "set wallpaper" 1 || true
 sleep 4
@@ -663,10 +692,10 @@ tap_by_needle "settings" 1 || true
 sleep 5
 # Settings keeps Appearance inside an expandable section: the header only expands
 # it, and the row inside is what opens the page. Both are found by label.
-tap_by_needle "appearance & performance" 1 || true
+tap_by_needle "appearance & performance" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 175 / 1000))
 sleep 4
 shot 60-settings-expanded
-tap_by_text "Appearance" 1 || true
+tap_by_text "Appearance" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 275 / 1000))
 sleep 6
 shot 61-appearance
 # The style card is the first Glass on the page; the app icon row has one too,
@@ -675,16 +704,16 @@ tap_by_text "Glass" 1 || true
 sleep 4
 shot 62-glass-dark-settings
 # The Light circle in the Theme row, measured from the Appearance frame.
-adb shell input tap $((W * 230 / 1000)) $((H * 930 / 1000))
+adb shell input tap $((W * 236 / 1000)) $((H * 906 / 1000))
 sleep 6
 shot 63-glass-light-settings
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 scroll_to_needle "Navigation" 4 || true
-tap_by_text "Navigation" 1 || true
+tap_by_text "Navigation" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 273 / 1000))
 sleep 3
 shot 70-navigation
-tap_by_text "Bottom navigation" 1 || true
+tap_by_text "Bottom navigation" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 420 / 1000))
 sleep 5
 shot 71-bottom-nav
 same_as 70-navigation 71-bottom-nav
