@@ -177,10 +177,16 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   String? _error;
   PhotoEditResult? _last;
 
-  /// Drawings and text, in the order they were made. Undo moves the last one
-  /// to [_redo]; anything new clears the redo trail.
+  /// Drawings and text, in the order they were made. Undo steps back through
+  /// [_past]; anything new clears the redo trail.
   final List<_OverlayOp> _ops = [];
-  final List<_OverlayOp> _redo = [];
+
+  /// Undo covers every change the editor can make, not only ink and text: the
+  /// frames showed the ruler at 100 and Undo leaving it at 100, because only
+  /// drawings were on the stack. Each entry is a snapshot of the adjustable
+  /// state plus the overlay ops, taken before the change.
+  final List<_HistoryEntry> _past = [];
+  final List<_HistoryEntry> _future = [];
   _Stroke? _live;
   Color _inkColor = Colors.white;
   double _inkWidth = 6;
@@ -328,6 +334,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   void _applyPreset(int index) {
     final preset = _presets[index];
+    _pushHistory();
     setState(() {
       _preset = index;
       _brightness = preset.brightness;
@@ -338,6 +345,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   void _reset() {
+    _pushHistory();
     setState(() {
       _tool = _Tool.none;
       _rotate = 0;
@@ -352,7 +360,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       _preset = 0;
       _error = null;
       _ops.clear();
-      _redo.clear();
+      _future.clear();
       _live = null;
     });
   }
@@ -431,8 +439,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
               children: [
                 _barIcon(Icons.close_outlined, 'Close', onTap: _saving ? null : () => Navigator.of(context).maybePop()),
                 Container(width: 1, height: 18, color: theme.colorScheme.outlineVariant),
-                _barIcon(Icons.undo, 'Undo', onTap: _ops.isEmpty ? null : _undo),
-                _barIcon(Icons.redo, 'Redo', onTap: _redo.isEmpty ? null : _redoLast),
+                _barIcon(Icons.undo, 'Undo', onTap: _past.isEmpty ? null : _undo),
+                _barIcon(Icons.redo, 'Redo', onTap: _future.isEmpty ? null : _redoLast),
               ],
             ),
           ),
@@ -638,8 +646,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                       final stroke = _live;
                       _live = null;
                       if (stroke != null && stroke.points.length > 1) {
+                        _pushHistory();
                         _ops.add(stroke);
-                        _redo.clear();
                       }
                     }),
                   ),
@@ -1171,13 +1179,39 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   void _undo() {
-    if (_ops.isEmpty) return;
-    setState(() => _redo.add(_ops.removeLast()));
+    if (_past.isEmpty) return;
+    final entry = _past.removeLast();
+    _future.add(_snapshot());
+    _restore(entry);
   }
 
   void _redoLast() {
-    if (_redo.isEmpty) return;
-    setState(() => _ops.add(_redo.removeLast()));
+    if (_future.isEmpty) return;
+    final entry = _future.removeLast();
+    _past.add(_snapshot());
+    _restore(entry);
+  }
+
+  _HistoryEntry _snapshot() =>
+      _HistoryEntry(_brightness, _contrast, _saturation, _warmth, _blur, _ops);
+
+  /// Record the state as it is now, so the next change can be taken back.
+  void _pushHistory() {
+    _past.add(_snapshot());
+    _future.clear();
+  }
+
+  void _restore(_HistoryEntry entry) {
+    setState(() {
+      _brightness = entry.brightness;
+      _contrast = entry.contrast;
+      _saturation = entry.saturation;
+      _warmth = entry.warmth;
+      _blur = entry.blur;
+      _ops
+        ..clear()
+        ..addAll(entry.ops);
+    });
   }
 
   Widget _inkSwatch(Color color) {
@@ -1293,9 +1327,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   void _addText() {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
+    _pushHistory();
     setState(() {
       _ops.add(_TextOp(text: text, color: _inkColor, size: _textSize));
-      _redo.clear();
       _textController.clear();
     });
   }
@@ -1303,7 +1337,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// ReFra's value control is a card, not a Material slider: the live value in
   /// a pill, a strip of ticks with a marker, chevrons at each end and a colour
   /// gradient track underneath with the range printed at its ends.
-  Widget _scrubber({required String label, required double value, required double min, required double max, required ValueChanged<double> onChanged, String Function(double)? display}) {
+  Widget _scrubber({required String label, required double value, required double min, required double max, required ValueChanged<double> onChanged, ValueChanged<double>? onChangeStart, String Function(double)? display}) {
     final theme = _t;
     final shown = display?.call(value) ?? _pct(value);
     final span = max - min;
@@ -1332,7 +1366,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                     Text(shown, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onPrimary, fontWeight: FontWeight.w700)),
                     const SizedBox(width: 8),
                     GestureDetector(
-                      onTap: () => setState(() => onChanged(home)),
+                      onTap: () {
+                        onChangeStart?.call(home);
+                        setState(() => onChanged(home));
+                      },
                       child: Icon(Icons.refresh, size: 15, color: theme.colorScheme.onPrimary),
                     ),
                   ],
@@ -1358,7 +1395,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                         icon: Icon(Icons.chevron_left, size: 20, color: theme.colorScheme.onSurfaceVariant),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                        onPressed: () => onChanged((value - span / 100).clamp(min, max)),
+                        onPressed: () {
+                          onChangeStart?.call(value);
+                          onChanged((value - span / 100).clamp(min, max));
+                        },
                       ),
                       Expanded(
                         child: LayoutBuilder(
@@ -1376,8 +1416,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                             return GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               dragStartBehavior: DragStartBehavior.down,
-                              onTapDown: (details) => setFrom(details.localPosition.dx),
-                              onHorizontalDragStart: (details) => setFrom(details.localPosition.dx),
+                              onTapDown: (details) {
+                                onChangeStart?.call(value);
+                                setFrom(details.localPosition.dx);
+                              },
+                              onHorizontalDragStart: (details) {
+                                onChangeStart?.call(value);
+                                setFrom(details.localPosition.dx);
+                              },
                               onHorizontalDragUpdate: (details) => setFrom(details.localPosition.dx),
                               child: SizedBox(
                                 height: 54,
@@ -1400,7 +1446,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                         icon: Icon(Icons.chevron_right, size: 20, color: theme.colorScheme.onSurfaceVariant),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                        onPressed: () => onChanged((value + span / 100).clamp(min, max)),
+                        onPressed: () {
+                          onChangeStart?.call(value);
+                          onChanged((value + span / 100).clamp(min, max));
+                        },
                       ),
                     ],
                   ),
@@ -2190,13 +2239,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   Widget _detailContent() {
     switch (_detail) {
       case 'light':
-        return _scrubber(label: 'Light', value: _brightness, min: -1, max: 1, onChanged: (v) => setState(() => _brightness = v));
+        return _scrubber(label: 'Light', value: _brightness, min: -1, max: 1, onChangeStart: (_) => _pushHistory(), onChanged: (v) => setState(() => _brightness = v));
       case 'contrast':
-        return _scrubber(label: 'Contrast', value: _contrast, min: -1, max: 1, onChanged: (v) => setState(() => _contrast = v));
+        return _scrubber(label: 'Contrast', value: _contrast, min: -1, max: 1, onChangeStart: (_) => _pushHistory(), onChanged: (v) => setState(() => _contrast = v));
       case 'colour':
-        return _scrubber(label: 'Colour', value: _saturation, min: -1, max: 1, onChanged: (v) => setState(() => _saturation = v));
+        return _scrubber(label: 'Colour', value: _saturation, min: -1, max: 1, onChangeStart: (_) => _pushHistory(), onChanged: (v) => setState(() => _saturation = v));
       case 'warmth':
-        return _scrubber(label: 'Warmth', value: _warmth, min: -1, max: 1, onChanged: (v) => setState(() => _warmth = v));
+        return _scrubber(label: 'Warmth', value: _warmth, min: -1, max: 1, onChangeStart: (_) => _pushHistory(), onChanged: (v) => setState(() => _warmth = v));
       case 'size':
         return _sizePicker();
       case 'blur':
@@ -2206,6 +2255,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           min: 0,
           max: 25,
           display: (v) => v.round().toString(),
+          onChangeStart: (_) => _pushHistory(),
           onChanged: (v) => setState(() => _blur = v.round()),
         );
       default:
@@ -2354,6 +2404,19 @@ class _RulerPainter extends CustomPainter {
 
 /// One thing the user put on the photo. Coordinates are fractions of the photo,
 /// so the same list paints on the preview and on the saved overlay.
+/// One undoable state of the editor: the adjustments and the overlay ops.
+class _HistoryEntry {
+  final double brightness;
+  final double contrast;
+  final double saturation;
+  final double warmth;
+  final int blur;
+  final List<_OverlayOp> ops;
+
+  _HistoryEntry(this.brightness, this.contrast, this.saturation, this.warmth, this.blur, List<_OverlayOp> ops)
+      : ops = List<_OverlayOp>.of(ops);
+}
+
 abstract class _OverlayOp {}
 
 class _Stroke extends _OverlayOp {
