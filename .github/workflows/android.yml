@@ -385,6 +385,17 @@ jobs:
             ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=1080x1440:rate=1" -vf "hue=h=$((i*40))" -frames:v 1 "/tmp/samples/sample_$i.jpg"
           done
           ffmpeg -y -loglevel error -f lavfi -i testsrc=size=720x1280:rate=30:duration=3 -pix_fmt yuv420p /tmp/samples/sample_video.mp4
+          # Files of known sizes for the compress cases, and one with no
+          # extension in its name for the viewer header.
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=320x240:rate=1" -frames:v 1 -q:v 6 /tmp/samples/compress_tiny.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=2000x2667:rate=1" -frames:v 1 -q:v 1 /tmp/samples/compress_under.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=3000x4000:rate=1" -frames:v 1 -q:v 1 /tmp/samples/compress_just_over.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=4000x3000:rate=1" -frames:v 1 -q:v 1 -vf "noise=alls=30:allf=t" /tmp/samples/compress_large.jpg
+          ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=2400x3200:rate=1" -frames:v 1 -q:v 1 /tmp/samples/compress_413k.jpg
+          truncate -s 422912 /tmp/samples/compress_413k.jpg
+          cp "$(ls /tmp/samples/sample_*.jpg | head -1)" /tmp/samples/gmsnet2
+          echo "compress cases, bytes:"
+          stat -c '%n %s' /tmp/samples/compress_*.jpg /tmp/samples/gmsnet2
           ls -l /tmp/samples
 
       - name: Boot emulator and capture screens
@@ -399,7 +410,10 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The owner's phone is 1080 x 2280, and a `wm size` override at runtime
+          # leaves screencap at the physical size, so the display is booted at
+          # his shape instead of being resized afterwards.
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1080x2280
           script: ${{ github.event.inputs.focus == 'true' && 'bash scripts/ci-compress.sh' || 'bash scripts/ci-capture.sh' }}
 
       # The user's phone can run either navigation mode, and the editor's tab

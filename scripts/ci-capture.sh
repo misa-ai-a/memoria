@@ -283,6 +283,8 @@ echo "--- files in the gallery ---"
 adb shell content query --uri content://media/external/images/media --projection _display_name,_size 2>/dev/null | tr -d '\r' | head -12
 open_editor
 shot 80-editor-tall
+echo "editor frame shape: $(file "$OUT/80-editor-tall.png" | sed 's/.*data, //; s/,.*//')"
+if ! file "$OUT/80-editor-tall.png" | grep -q "1080 x 2280"; then echo "::error::the editor frame is not the owner's 1080 x 2280 shape"; fi
 TAB_Y_LINE=$(find_center "crop" 1) || true
 if [ -n "${TAB_Y_LINE:-}" ]; then
   TAB_Y=$(echo "$TAB_Y_LINE" | awk '{print $2}')
