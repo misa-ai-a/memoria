@@ -300,10 +300,17 @@
         <!-- The gallery's own editor, offered as one entry in the Edit chooser
              beside the other editors installed on the phone. It carries no intent
              filter on purpose: the chooser adds it as an initial intent, so it is
-             listed once, at the top, under a name that says what it is. -->
+             listed once, at the top, under a name that says what it is.
+
+             It has to be exported: the chooser is drawn and run by the system, so
+             picking this row starts it from the system's own process, and a
+             non-exported activity cannot be started by another uid - the row
+             would be listed and then do nothing when tapped. With no intent
+             filter the only way in is an explicit component, which is exactly
+             what the chooser's initial intent is. -->
         <activity
             android:name=".EditPhotoProxyActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="Memoria editor"
             android:theme="@style/NormalTheme" />
 
