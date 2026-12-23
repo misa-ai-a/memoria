@@ -479,6 +479,7 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
   }
 
   void _onTap({Alignment? alignment}) {
+    debugPrint('MEMORIA-WALK menu: page tap (this is the toggle that wins when the button is missed)');
     final notification = _handleSideSingleTap(alignment) ?? const ToggleOverlayNotification();
     return notification.dispatch(context);
   }

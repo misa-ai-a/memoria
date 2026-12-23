@@ -191,21 +191,24 @@ tap_by_needle() {
 open_viewer_menu() {
   local i
   # The button has no stable text, so try the accessibility name first and then
-  # two measured positions, printing what is on screen after each attempt. Three
+  # a measured position, printing what is on screen after each attempt. Three
   # earlier captures guessed a coordinate, saw nothing, and reported a menu that
   # had never opened.
+  # Each attempt also prints the app's own view of the tap: whether the pointer
+  # reached the overflow button at all, and whether the menu route opened,
+  # cancelled, or lost the tap to the page's own toggle.
   if tap_by_needle "more options" 1; then
     sleep 2
     if menu_rows_visible; then return 0; fi
     echo "--- after the more-options tap ---"; viewer_menu_rows
+    adb logcat -d 2>/dev/null | grep "MEMORIA-WALK" | tail -6 || true
   fi
-  # Up to four taps: on the viewer a tap on the photo area only toggles the action
-  # bar, so an odd number of them leaves the bar hidden and never opens the menu.
-  # The video step worked because its bar started hidden; the photo step started
-  # with the bar visible and its two taps just turned the bar off and on again.
   for i in 1 2 3 4; do
+    adb logcat -c > /dev/null 2>&1 || true
     adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
     sleep 2
+    echo "--- app view of measured tap $i ---"
+    adb logcat -d 2>/dev/null | grep "MEMORIA-WALK" | tail -6 || true
     if menu_rows_visible; then return 0; fi
     echo "--- after measured tap $i ---"; viewer_menu_rows
   done
@@ -220,8 +223,15 @@ open_viewer_menu() {
 # difference between "the call did not throw" and "the picture changed".
 lock_shot() {
   local name="$1"
+  # The keyguard only shows the wallpaper when the screen has been off and is
+  # then woken. Waking an already-lit screen just returns to whatever app is in
+  # front, which is how an earlier run photographed the gallery and called it a
+  # lock screen.
+  adb shell input keyevent KEYCODE_SLEEP > /dev/null 2>&1 || true
+  sleep 2
   adb shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1 || true
   sleep 3
+  echo "keyguard before $name: $(adb shell dumpsys window 2>/dev/null | grep -iE 'keyguardShowing|mDreamingLockscreen|isStatusBarKeyguard' | head -3 | tr -d '\r')"
   adb exec-out screencap -p > "$OUT/$name.png"
   echo "$name bytes: $(stat -c %s "$OUT/$name.png")"
   adb shell input keyevent KEYCODE_SLEEP > /dev/null 2>&1 || true
@@ -229,7 +239,18 @@ lock_shot() {
 }
 
 wall_ids() {
-  adb shell dumpsys wallpaper 2>/dev/null | grep -iE "WallpaperData|mWallpaperId|which=|lock" | head -20
+  adb shell dumpsys wallpaper 2>/dev/null > /tmp/wall.txt
+  cp /tmp/wall.txt "$OUT/wallpaper-service.txt"
+  grep -iE "Current|mWallpaperId" /tmp/wall.txt | head -10
+}
+
+# The wallpaper service's own id for one screen. The dump is kept whole in the
+# artifact so the ids can be checked against the raw text rather than trusted.
+wall_id() { # $1 = System|Lock
+  awk -v want="$1" '
+    tolower($0) ~ /wallpaper/ && !/mWallpaperId/ { section = $0 }
+    /mWallpaperId:/ { if (index(section, want) > 0 && !found) { v = $0; sub(/.*mWallpaperId: */, "", v); gsub(/[^0-9]/, "", v); print v; found = 1 } }
+  ' /tmp/wall.txt
 }
 
 viewer_menu_rows() {
@@ -1128,8 +1149,8 @@ shot 51-wallpaper-dialog
 # alone would not prove the picture changed.
 echo "--- wallpaper ids at start ---"
 wall_ids
-home_before=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "System wallpaper" | grep -o "id=[0-9]*" | head -1)
-lock_before=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "Lock wallpaper" | grep -o "id=[0-9]*" | head -1)
+home_before=$(wall_id System)
+lock_before=$(wall_id Lock)
 echo "home_before=$home_before lock_before=$lock_before"
 
 # Case 1: Lock screen only.
@@ -1143,8 +1164,8 @@ same_as 51-wallpaper-dialog 52-wallpaper-lock-only-applied
 lock_shot 53-lock-screen-after-lock-only
 echo "--- wallpaper ids after lock only ---"
 wall_ids
-home_after=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "System wallpaper" | grep -o "id=[0-9]*" | head -1)
-lock_after=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "Lock wallpaper" | grep -o "id=[0-9]*" | head -1)
+home_after=$(wall_id System)
+lock_after=$(wall_id Lock)
 echo "home_after=$home_after lock_after=$lock_after"
 if [ -n "$home_before" ] && [ "$home_before" = "$home_after" ]; then
   echo "home screen unchanged by Lock only: ok"
@@ -1174,8 +1195,8 @@ shot 55-wallpaper-both-applied
 lock_shot 56-lock-screen-after-both
 echo "--- wallpaper ids after both ---"
 wall_ids
-home_after2=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "System wallpaper" | grep -o "id=[0-9]*" | head -1)
-lock_after2=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "Lock wallpaper" | grep -o "id=[0-9]*" | head -1)
+home_after2=$(wall_id System)
+lock_after2=$(wall_id Lock)
 echo "home_after2=$home_after2 lock_after2=$lock_after2"
 if [ "$home_after2" = "$home_after" ]; then
   echo "::error::Home and lock did not change the home screen ($home_after -> $home_after2)"

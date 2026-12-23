@@ -263,7 +263,13 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                   child: OverlayButton(
                     scale: widget.scale,
                     child: FontSizeIconTheme(
-                      child: PopupMenuButton<EntryAction>(
+                      // The capture walk taps this button by coordinate and has
+                      // never seen the menu open on a photo. A pointer-down line
+                      // says whether the tap reaches the button at all; the
+                      // opened/canceled lines say whether the menu route ran.
+                      child: Listener(
+                        onPointerDown: (event) => debugPrint('MEMORIA-WALK menu: pointer down on the overflow button at ${event.position}'),
+                        child: PopupMenuButton<EntryAction>(
                         key: const Key('entry-menu-button'),
                         itemBuilder: (context) {
                           final exportInternalActions = exportActions.whereNot(EntryActions.exportExternal.contains).toList();
@@ -300,7 +306,10 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                             ],
                           ];
                         },
-                        onOpened: () => PopupMenuOpenedNotification().dispatch(context),
+                        onOpened: () {
+                          debugPrint('MEMORIA-WALK menu: opened');
+                          PopupMenuOpenedNotification().dispatch(context);
+                        },
                         onSelected: (action) async {
                           _popupExpandedNotifier.value = null;
                           // wait for the popup menu to hide before proceeding with the action
@@ -308,10 +317,12 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                           actionDelegate.onActionSelected(context, action);
                         },
                         onCanceled: () {
+                          debugPrint('MEMORIA-WALK menu: canceled');
                           _popupExpandedNotifier.value = null;
                         },
                         iconSize: IconTheme.of(context).size,
                         popUpAnimationStyle: animations.popUpAnimationStyle,
+                        ),
                       ),
                     ),
                   ),
