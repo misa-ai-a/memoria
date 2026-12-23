@@ -703,22 +703,26 @@ shot 60-settings-expanded
 tap_by_text "Appearance" 2 || adb shell input tap $((W * 500 / 1000)) $((H * 275 / 1000))
 sleep 6
 shot 61-appearance
-# The style card is the first Glass on the page; the app icon row has one too,
-# so tap the caption by label rather than a coordinate that drifts.
-tap_by_text "Glass" 1 || true
+# The style miniature itself, measured from the Appearance frame: tapping the
+# caption below it did nothing, and the row's own label tap never landed.
+adb shell input tap $((W * 497 / 1000)) $((H * 248 / 1000))
 sleep 4
 shot 62-glass-dark-settings
+same_as 61-appearance 62-glass-dark-settings
 # The Light circle in the Theme row, measured from the Appearance frame.
 adb shell input tap $((W * 236 / 1000)) $((H * 906 / 1000))
 sleep 6
 shot 63-glass-light-settings
 adb shell input keyevent KEYCODE_BACK
 sleep 3
-scroll_to_needle "Navigation" 4 || true
-tap_by_text "Navigation" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 273 / 1000))
+# The settings search opens the page in one step, instead of two levels of
+# expanding sections whose rows the node tree reports unevenly.
+tap_by_needle "search" 1 || adb shell input tap $((W * 818 / 1000)) $((H * 70 / 1000))
 sleep 3
+adb shell input text "Bottom navigation"
+sleep 4
 shot 70-navigation
-tap_by_text "Bottom navigation" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 420 / 1000))
+tap_by_needle "bottom navigation" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
 sleep 5
 shot 71-bottom-nav
 same_as 70-navigation 71-bottom-nav

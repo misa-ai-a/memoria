@@ -51,6 +51,15 @@ class MemoriaAppearancePage extends StatelessWidget {
                   ),
                 ),
               ),
+              // The choice is written out as well as drawn, so a screenshot says
+              // which style is on instead of leaving it to a border.
+              Padding(
+                padding: const EdgeInsets.only(left: MSpace.s, top: MSpace.xs),
+                child: Text(
+                  'Style: ${appearance.style.label}',
+                  style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
               const MSectionLabel('App icon'),
               MCard(
                 child: Padding(
@@ -243,9 +252,12 @@ class _StyleCard extends StatelessWidget {
         : style == MStyle.glass
             ? const Color(0xFF0A0A0D)
             : const Color(0xFFF7F7F9);
-    return InkWell(
+    // A plain GestureDetector with an opaque hit area: the whole card answers a
+    // tap, including the caption under the miniature, and it does not depend on
+    // a Material ancestor that this page does not guarantee.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Column(
@@ -315,9 +327,9 @@ class _IconChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Column(
@@ -465,9 +477,9 @@ class _ChoiceCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(MRadius.card),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: MSpace.xs, horizontal: MSpace.s),
         child: Column(
@@ -510,9 +522,9 @@ class _Swatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -639,7 +651,8 @@ class MRadioRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: MSpace.m, vertical: MSpace.m),
