@@ -40,6 +40,15 @@ class UpscaleModel {
   /// Short licence label for tight rows.
   final String licenceShort;
 
+  /// How long a photo takes with this model, in plain words. A model that takes
+  /// an hour is a fine choice for someone who wants it, but only if the row says
+  /// so before the download.
+  final String speed;
+
+  /// The model offered when none is installed, and the one that stays chosen
+  /// unless the user picks another.
+  final bool isDefault;
+
   const UpscaleModel({
     required this.id,
     required this.title,
@@ -50,6 +59,8 @@ class UpscaleModel {
     required this.declaredRamFloorGb,
     required this.licence,
     required this.licenceShort,
+    required this.speed,
+    this.isDefault = false,
   });
 }
 
@@ -57,7 +68,7 @@ final List<UpscaleModel> upscaleCatalogue = [
   UpscaleModel(
     id: 'realesrgan_x4_anime',
     title: 'Real-ESRGAN x4 (fast)',
-    description: 'Small 4x model, quick on phones with 3 GB of RAM. Sharpest on anime and clean graphics.',
+    description: 'Small 4x model, quick on phones with 3 GB of RAM. Sharpest on anime and clean graphics; photographs come out smooth.',
     url: Uri.parse(
       'https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx',
     ),
@@ -66,8 +77,49 @@ final List<UpscaleModel> upscaleCatalogue = [
     declaredRamFloorGb: 3,
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang; 4-block conversion)',
     licenceShort: 'BSD-3-Clause',
+    speed: 'about 2 minutes a photo',
+    isDefault: true,
+  ),
+  UpscaleModel(
+    id: 'realesr_general_x4v3',
+    title: 'Real-ESRGAN general x4',
+    description: 'Trained on real photographs, not drawings: keeps skin, fabric and leaves looking like themselves. Much heavier than the fast model.',
+    url: Uri.parse('https://huggingface.co/universonic/RealESRGAN/resolve/main/realesr-general-x4v3_fp32.onnx'),
+    byteSize: 9740663,
+    sha256: 'a28b28e5746ccdfc37c2f9b72b1a72b99971863c2f478bb3df8ef6c6f28d00d8',
+    declaredRamFloorGb: 4,
+    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+    licenceShort: 'BSD-3-Clause',
+    speed: 'about an hour a photo on a 4 GB phone',
+  ),
+  UpscaleModel(
+    id: 'realesr_animevideov3',
+    title: 'Real-ESRGAN anime video x4',
+    description: 'The lightest of the family. Made for anime and line art, fastest of the three, softest on photographs.',
+    url: Uri.parse('https://huggingface.co/universonic/RealESRGAN/resolve/main/realesr-animevideov3_fp32.onnx'),
+    byteSize: 2493261,
+    sha256: '0a25cdd3cdfded5566850fe9d9dcb5e08335fbf2e7bb0da73adbb12b020c7ba2',
+    declaredRamFloorGb: 3,
+    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+    licenceShort: 'BSD-3-Clause',
+    speed: 'about a minute a photo',
+  ),
+  UpscaleModel(
+    id: 'realesrgan_x4_anime_6b',
+    title: 'Real-ESRGAN x4 anime 6B',
+    description: 'Sharper anime lines than the fast model and much heavier. For drawings and clean graphics, not photographs.',
+    url: Uri.parse('https://huggingface.co/universonic/RealESRGAN/resolve/main/RealESRGAN_x4plus_anime_6B_fp32.onnx'),
+    byteSize: 17940340,
+    sha256: '02dd2b6bf200f50ac95dfd4c2e03210a66c912001fb9639d8081d23519a10f13',
+    declaredRamFloorGb: 4,
+    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+    licenceShort: 'BSD-3-Clause',
+    speed: 'several minutes a photo, and slow to download',
   ),
 ];
+
+/// The model offered when nothing is installed.
+UpscaleModel get defaultUpscaleModel => upscaleCatalogue.firstWhere((m) => m.isDefault, orElse: () => upscaleCatalogue.first);
 
 enum UpscaleModelStatus {
   /// Not downloaded. The upscale action redirects to the model section.

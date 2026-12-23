@@ -96,7 +96,10 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     final downloading = status == UpscaleModelStatus.downloading;
     final active = _manager.activeId == model.id;
 
+    // Size, the memory it asks for, and how long a photo takes: a slow model is
+    // a fine choice as long as the row says so before the download.
     final summary = StringBuffer(_formatSize(model.byteSize));
+    summary.write(' · ${model.speed}');
     if (model.declaredRamFloorGb > 0) {
       summary.write(' · ${model.declaredRamFloorGb} GB RAM');
     }
@@ -137,7 +140,7 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
     return RefraRow(
       icon: Icons.auto_awesome_outlined,
       title: model.title,
-      summary: summary.toString(),
+      summary: '${summary.toString()}\n${model.description}',
       trailing: trailing,
       onTap: installed && !active ? () => _manager.setActive(model.id) : null,
     );
@@ -190,7 +193,7 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
               RefraRow(
                 icon: Icons.gavel_outlined,
                 title: 'Model licence',
-                summary: upscaleCatalogue.first.licence,
+                summary: upscaleCatalogue.map((m) => m.licenceShort).toSet().join(', '),
               ),
               RefraRow(
                 icon: Icons.verified_outlined,

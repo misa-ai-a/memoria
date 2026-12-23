@@ -2190,7 +2190,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   Widget _modelNeededBlock() {
     final manager = UpscaleModelManager.instance;
     if (upscaleCatalogue.isEmpty) return const SizedBox.shrink();
-    final model = upscaleCatalogue.first;
+    final model = defaultUpscaleModel;
     final state = manager.state[model.id];
     final downloading = state?.status == UpscaleModelStatus.downloading;
     final progress = state?.progress;
@@ -2242,7 +2242,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   Future<void> _downloadModel() async {
     final manager = UpscaleModelManager.instance;
     if (upscaleCatalogue.isEmpty) return;
-    final model = upscaleCatalogue.first;
+    final model = defaultUpscaleModel;
     _trace('model: download tapped');
     final sub = manager.states.listen((_) {
       if (mounted) setState(() {});
