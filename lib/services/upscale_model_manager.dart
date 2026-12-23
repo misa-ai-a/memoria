@@ -95,19 +95,10 @@ final List<UpscaleModel> upscaleCatalogue = [
     tier: UpscaleTier.lowRam,
     isDefault: true,
   ),
-  UpscaleModel(
-    id: 'realesr_general_x4v3',
-    title: 'Real-ESRGAN general x4',
-    description: 'Trained on real photographs, not drawings: keeps skin, fabric and leaves looking like themselves. Much heavier than the fast model.',
-    url: Uri.parse('https://huggingface.co/universonic/RealESRGAN/resolve/main/realesr-general-x4v3_fp32.onnx'),
-    byteSize: 9740663,
-    sha256: 'a28b28e5746ccdfc37c2f9b72b1a72b99971863c2f478bb3df8ef6c6f28d00d8',
-    declaredRamFloorGb: 4,
-    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
-    licenceShort: 'BSD-3-Clause',
-    speed: 'about an hour a photo on a 4 GB phone',
-    tier: UpscaleTier.lowRam,
-  ),
+  // realesr-general-x4v3 was here and was pulled: the ONNX export fails in our
+  // runtime on a Reshape node ("Non-zero status code returned while running
+  // Reshape"), so it downloaded and then could not upscale anything. It comes
+  // back only with an export that runs - the self test is the gate.
   UpscaleModel(
     id: 'realesr_animevideov3',
     title: 'Real-ESRGAN anime video x4',
