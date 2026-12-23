@@ -624,9 +624,19 @@ sleep 3
 adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 6
 adb exec-out screencap -p > "$OUT/02b-photo-viewer.png"
-# The viewer's overflow is a measured button, and the first tap on a settled
-# viewer only brings the bar back: the helper retries and checks the menu is up.
-if ! open_viewer_menu; then echo "::error::viewer menu did not open before the photo edit step"; fi
+# Wait for the viewer to settle before touching its menu: on this step the dump
+# came back empty and the tap landed on a photo that was still loading, while the
+# same helper worked on the video a minute later.
+for i in 1 2 3 4 5 6; do
+  if ui_dump && grep -qiE '"(delete|share|info|details)"' /tmp/ui.xml; then break; fi
+  echo "waiting for the photo viewer's action bar (attempt $i)"
+  sleep 3
+done
+if ! open_viewer_menu; then
+  echo "::warning::menu did not open on the first pass; retrying after a longer settle"
+  sleep 5
+  open_viewer_menu || echo "::error::viewer menu did not open before the photo edit step"
+fi
 sleep 1
 tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row in the viewer menu"
 # Edit on a photo offers the gallery's own editor first and the other editors
