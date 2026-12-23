@@ -430,7 +430,11 @@ jobs:
         # A hung adb call once sat in this job for half an hour and took the
         # frames with it. The script gets a deadline of its own, and the upload
         # below still runs, so whatever it captured comes back.
-        timeout-minutes: 22
+        #
+        # It was 22 minutes, which the walk now outgrows: the wallpaper and the
+        # models page sit near the end, and the job was killed before reaching
+        # them, so those two were never photographed at all.
+        timeout-minutes: 55
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
