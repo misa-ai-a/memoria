@@ -2204,17 +2204,12 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
           child: Text(
             'Upscaling needs a model. ${model.title} is $sizeLabel.',
-            style: _t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            style: _t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: _t.colorScheme.onSurface),
           ),
         ),
-        if (underFloor)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-            child: Text(
-              'This phone has about $deviceGb GB of memory and the model asks for ${model.declaredRamFloorGb} GB. It can still be downloaded, but a run may be slow or fail.',
-              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
-            ),
-          ),
+        // The download row sits directly under the line that asks for it. It was
+        // below the explanation in the first frame of this panel and fell off the
+        // bottom of the screen, which reads as a panel with no way forward.
         if (downloading)
           _progressLine(progress, 'Downloading ${model.title}… ${((progress ?? 0) * 100).round()}%')
         else
@@ -2223,6 +2218,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             'Download ${model.title} · $sizeLabel',
             onTap: _busy ? null : _downloadModel,
             trace: 'download model row',
+          ),
+        if (underFloor)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+            child: Text(
+              'This phone has about $deviceGb GB of memory and the model asks for ${model.declaredRamFloorGb} GB. It can still be downloaded, but a run may be slow or fail.',
+              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
+            ),
           ),
         if (state?.status == UpscaleModelStatus.failed)
           Padding(
