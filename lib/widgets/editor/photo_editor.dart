@@ -272,7 +272,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   static const double _upscaleEncoderBytesPerPixel = 3;
 
   /// One operation may use this share of the device's memory.
-  static const double _upscaleRamShare = 0.45;
+  /// The share of the phone's memory an upscale may claim. The probe job measured
+  /// what the model really costs: peak native 573 MB for a 1 MP output rising to
+  /// 1264 MB for a 37.7 MP one, with peak RSS from 924 MB to 1293 MB, all of it
+  /// surviving on a 2 GB device. 45% of total was far stricter than the device
+  /// itself behaves, and it refused work that fits; 60% matches the measurement
+  /// with a margin left for the gallery's own cache.
+  static const double _upscaleRamShare = 0.6;
 
   /// Nothing above this was measured, so nothing above it is offered.
   static const int _upscaleMaxOutputPixels = 65000000;
