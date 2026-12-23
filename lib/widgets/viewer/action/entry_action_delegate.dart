@@ -268,6 +268,164 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
             }
           });
         } else {
+          // A photo opens the gallery's own editor straight away. It used to go
+          // through the system's Edit chooser, which listed the gallery's editor
+          // first; on a phone with only one other editor installed the chooser
+          // launched that other app without asking, so tapping Edit opened
+          // another app's plain editor and not ours. Other editors stay
+          // reachable from Open with.
+          _openPhotoEditor(context, targetEntry);
+        }
+      case .open:
+        case .setAs:
+        case .cast:
+          return !settings.useTvLayout;
+        case .info:
+        case .share:
+          return true;
+        case .restore:
+          return false;
+        case .editDate:
+        case .editLocation:
+        case .editTitleDescription:
+        case .editRating:
+        case .editTags:
+        case .removeMetadata:
+        case .exportMetadata:
+        case .showGeoTiffOnMap:
+        case .convertMotionPhotoToStillImage:
+        case .viewMotionPhotoVideo:
+          return _metadataActionDelegate.isVisible(
+            appMode: appMode,
+            targetEntry: targetEntry,
+            action: action,
+          );
+        case .settings:
+          return true;
+        case .debug:
+          return !kReleaseMode;
+      }
+    }
+  }
+
+  bool canApply(EntryAction action) {
+    final targetEntry = EntryActions.pageActions.contains(action) ? pageEntry : mainEntry;
+    switch (action) {
+      case .rotateCCW:
+      case .rotateCW:
+      case .flip:
+      case .editDate:
+      case .editLocation:
+      case .editTitleDescription:
+      case .editRating:
+      case .editTags:
+      case .removeMetadata:
+      case .exportMetadata:
+      case .showGeoTiffOnMap:
+      case .convertMotionPhotoToStillImage:
+      case .viewMotionPhotoVideo:
+        return _metadataActionDelegate.canApply(targetEntry, action);
+      case .convert:
+      case .rename:
+      case .copy:
+      case .move:
+        return !availability.isLocked;
+      default:
+        return true;
+    }
+  }
+
+  AvesEntry _getTargetEntry(BuildContext context, EntryAction action) {
+    if (mainEntry.isMultiPage && (mainEntry.isStack || EntryActions.pageActions.contains(action))) {
+      final multiPageController = context.read<MultiPageConductor>().getController(mainEntry);
+      if (multiPageController != null) {
+        final multiPageInfo = multiPageController.info;
+        final pageEntry = multiPageInfo?.getPageEntryByIndex(multiPageController.page);
+        if (pageEntry != null) {
+          return pageEntry;
+        }
+      }
+    }
+    return mainEntry;
+  }
+
+  void onActionSelected(BuildContext context, EntryAction action) {
+    reportService.log('$runtimeType handles $action');
+    final targetEntry = _getTargetEntry(context, action);
+
+    switch (action) {
+      case .info:
+        ShowInfoPageNotification().dispatch(context);
+      case .addShortcut:
+        _addShortcut(context, targetEntry);
+      case .copyToClipboard:
+        _copyToClipboard(context, targetEntry);
+      case .delete:
+        _delete(context, targetEntry);
+      case .restore:
+        _move(context, targetEntry, moveType: MoveType.fromBin);
+      case .convert:
+        _convert(context, targetEntry);
+      case .print:
+        EntryPrinter(targetEntry).print(context);
+      case .rename:
+        _rename(context, targetEntry);
+      case .copy:
+        _move(context, targetEntry, moveType: MoveType.copy);
+      case .move:
+        _move(context, targetEntry, moveType: MoveType.move);
+      case .share:
+        appService.shareEntries({targetEntry}).then((success) {
+          if (!success) showNoMatchingAppDialog(context);
+        });
+      case .toggleFavourite:
+        targetEntry.toggleFavourite();
+      // raster
+      case .rotateCCW:
+        _rotate(context, targetEntry, clockwise: false);
+      case .rotateCW:
+        _rotate(context, targetEntry, clockwise: true);
+      case .flip:
+        _flip(context, targetEntry);
+      // vector
+      case .viewSource:
+        _goToSourceViewer(context, targetEntry);
+      case .lockViewer:
+        const LockViewNotification(locked: true).dispatch(context);
+      // video
+      case .videoCaptureFrame:
+      case .videoToggleMute:
+      case .videoSelectTracks:
+      case .videoSetSpeed:
+      case .videoABRepeat:
+      case .videoSettings:
+      case .videoTogglePlay:
+      case .videoReplay10:
+      case .videoSkip10:
+      case .videoShowPreviousFrame:
+      case .videoShowNextFrame:
+      case .openVideoPlayer:
+        final controller = context.read<VideoConductor>().getController(targetEntry);
+        if (controller != null) {
+          VideoActionNotification(
+            controller: controller,
+            entry: targetEntry,
+            action: action,
+          ).dispatch(context);
+        }
+      case .edit:
+        if (targetEntry.isVideo) {
+          // Videos are not edited in the gallery. The system chooser hands the
+          // file to whichever editor the owner has installed, and when no app
+          // can take one the gallery says so instead of opening anything.
+          appService.editWith(targetEntry.uri, targetEntry.mimeTypeAnySubtype).then((outcome) {
+            if (outcome == 'none' && context.mounted) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                const SnackBar(content: Text('No app on this phone can edit a video')),
+              );
+            }
+          });
+        } else {
           // A photo is offered the gallery's own editor and every other app on
           // the phone that can edit an image, in the system's own chooser, with
           // the gallery's editor listed first.
