@@ -874,6 +874,46 @@ adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
 sleep 6
 shot 23-backup-page-search
 
+# The upscale models page: every row has to be downloadable, choosable and
+# deletable, and each of those has to leave the screen in the state it claims.
+goto_collection_models() {
+  adb shell am force-stop "$PKG"
+  sleep 2
+  adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+  sleep 10
+  tap_by_needle "navigation menu" 1 || true
+  sleep 3
+  tap_by_needle "settings" 1 || true
+  sleep 5
+  tap_by_needle "upscaling" 1 || true
+  sleep 5
+  tap_by_needle "upscaling models" 1 || true
+  sleep 5
+}
+
+goto_collection_models
+shot 70-models-page
+echo "--- model files before ---"
+adb shell "run-as $PKG ls -l files/models" 2>/dev/null || echo "none"
+# Download the general model from the page itself, the way a user would.
+tap_by_needle "download" 2 || tap_by_needle "download" 1 || true
+sleep 45
+shot 71-model-downloaded
+echo "--- model files after download ---"
+adb shell "run-as $PKG ls -l files/models" 2>/dev/null || echo "none"
+# Choose it, then delete it again.
+tap_by_needle "use" 1 || true
+sleep 4
+shot 72-model-chosen
+tap_by_needle "delete" 1 || true
+sleep 3
+shot 73-model-delete-confirm
+tap_by_needle "delete" 2 || tap_by_needle "delete" 1 || true
+sleep 4
+shot 74-model-deleted
+echo "--- model files after delete ---"
+adb shell "run-as $PKG ls -l files/models" 2>/dev/null || echo "none"
+
 # Every later section starts from a known screen. `am start` alone resumes
 # whatever the walk left open, which is how the settings search turned into the
 # collection search and how the editor section opened a video.
