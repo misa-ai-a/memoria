@@ -215,6 +215,19 @@ open_viewer_menu() {
 # What the viewer's action menu shows when it is open.
 # The ids the system holds for the home and lock screens, from the wallpaper
 # service itself rather than from what the app believes it did.
+# Wake the device so the keyguard is up, photograph it, then put it back to sleep.
+# The wallpaper is only visible on the lock screen itself, so a frame of it is the
+# difference between "the call did not throw" and "the picture changed".
+lock_shot() {
+  local name="$1"
+  adb shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1 || true
+  sleep 3
+  adb exec-out screencap -p > "$OUT/$name.png"
+  echo "$name bytes: $(stat -c %s "$OUT/$name.png")"
+  adb shell input keyevent KEYCODE_SLEEP > /dev/null 2>&1 || true
+  sleep 1
+}
+
 wall_ids() {
   adb shell dumpsys wallpaper 2>/dev/null | grep -iE "WallpaperData|mWallpaperId|which=|lock" | head -20
 }
@@ -1108,25 +1121,68 @@ shot 50-viewer-menu
 tap_by_needle "set wallpaper" 1 || true
 sleep 4
 shot 51-wallpaper-dialog
-# What the system holds before the set, so the after can be compared instead of
-# assumed: a lock screen that never changed was reported as set.
-echo "--- wallpaper ids before ---"
+# Two cases, because the complaint was the lock screen specifically: "Lock only"
+# must change the lock screen and leave Home alone, and "Home and lock" must
+# change both. Each is checked against the ids the system holds and against the
+# lock screen's own pixels - Android hands out a new id on every set, so an id
+# alone would not prove the picture changed.
+echo "--- wallpaper ids at start ---"
 wall_ids
-tap_by_needle "home and lock" 1 || tap_by_needle "lock screen" 1 || true
+home_before=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "System wallpaper" | grep -o "id=[0-9]*" | head -1)
+lock_before=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "Lock wallpaper" | grep -o "id=[0-9]*" | head -1)
+echo "home_before=$home_before lock_before=$lock_before"
+
+# Case 1: Lock screen only.
+tap_by_needle "lock screen" 1 || true
 sleep 2
-shot 51b-wallpaper-choice
+shot 51b-wallpaper-lock-only
 tap_by_needle "apply" 1 || true
-# Short wait: the confirmation is a snackbar and it is gone after four seconds,
-# so a long sleep here photographs an empty screen and proves nothing.
 sleep 2
-shot 52-wallpaper-applied
-echo "--- wallpaper ids after ---"
+shot 52-wallpaper-lock-only-applied
+same_as 51-wallpaper-dialog 52-wallpaper-lock-only-applied
+lock_shot 53-lock-screen-after-lock-only
+echo "--- wallpaper ids after lock only ---"
 wall_ids
-if wall_ids | grep -qiE "lock.*id=-1|id=-1.*lock"; then
-  echo "::error::the lock screen has no wallpaper of its own after the set"
+home_after=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "System wallpaper" | grep -o "id=[0-9]*" | head -1)
+lock_after=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "Lock wallpaper" | grep -o "id=[0-9]*" | head -1)
+echo "home_after=$home_after lock_after=$lock_after"
+if [ -n "$home_before" ] && [ "$home_before" = "$home_after" ]; then
+  echo "home screen unchanged by Lock only: ok"
+else
+  echo "::error::Lock only also changed the home screen ($home_before -> $home_after)"
 fi
-# The dialog closing is the point of Apply, so these two must differ.
-same_as 51-wallpaper-dialog 52-wallpaper-applied
+if [ -n "$lock_before" ] && [ "$lock_before" = "$lock_after" ]; then
+  echo "::error::Lock only did not change the lock screen ($lock_before -> $lock_after)"
+fi
+
+# Case 2: Home and lock screen.
+back_to_collection || true
+adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
+sleep 6
+adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
+sleep 2
+open_viewer_menu || true
+sleep 2
+tap_by_needle "set wallpaper" 1 || true
+sleep 4
+tap_by_needle "home and lock" 1 || true
+sleep 2
+shot 54-wallpaper-both-chosen
+tap_by_needle "apply" 1 || true
+sleep 2
+shot 55-wallpaper-both-applied
+lock_shot 56-lock-screen-after-both
+echo "--- wallpaper ids after both ---"
+wall_ids
+home_after2=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "System wallpaper" | grep -o "id=[0-9]*" | head -1)
+lock_after2=$(adb shell dumpsys wallpaper 2>/dev/null | grep -A3 "Lock wallpaper" | grep -o "id=[0-9]*" | head -1)
+echo "home_after2=$home_after2 lock_after2=$lock_after2"
+if [ "$home_after2" = "$home_after" ]; then
+  echo "::error::Home and lock did not change the home screen ($home_after -> $home_after2)"
+fi
+if [ "$lock_after2" = "$lock_after" ]; then
+  echo "::error::Home and lock did not change the lock screen ($lock_after -> $lock_after2)"
+fi
 # Glass, lit: the style card and the Light mode circle, then the collection.
 # Leave the viewer first: the drawer button only exists on the collection.
 back_to_collection || true
