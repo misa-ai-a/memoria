@@ -750,21 +750,117 @@ adb shell wm size 1080x2280
 adb shell wm density 480
 sleep 4
 PHOTO_ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | grep -i "sample" | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
-echo "photo id for the tall capture: $PHOTO_ID"
-adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
-sleep 12
+echo "photo id for the audit: $PHOTO_ID"
+open_editor() {
+  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+  sleep 12
+}
+# The five tools that fit the row, measured on the owner's own frame.
+TAB_LIGHT=$((W * 131 / 1000))
+TAB_FILTERS=$((W * 325 / 1000))
+TAB_CROP=$((W * 514 / 1000))
+TAB_ROTATE=$((W * 705 / 1000))
+TAB_BLUR=$((W * 888 / 1000))
+TAB_Y=$((H * 926 / 1000))
+open_editor
 shot 80-editor-tall
-tap_by_needle "upscale" 1 || true
+
+# Crop: the frame has to sit on the photo's corners, not on the stage.
+adb shell input tap $TAB_CROP $TAB_Y
 sleep 3
-shot 81-upscale-panel-tall
-tap_by_needle "start" 1 || tap_by_needle "upscale" 2 || true
+shot 91-crop-frame
+tap_by_needle "trim the edges" 1 || true
+sleep 3
+shot 92-crop-trimmed
+tap_by_needle "whole photo" 1 || true
+sleep 3
+shot 93-crop-whole
+same_as 91-crop-frame 93-crop-whole
+
+# Light: the scrubber has to move the picture.
+adb shell input tap $TAB_LIGHT $TAB_Y
+sleep 3
+shot 94-light-open
+tap_by_needle "light" 1 || true
+sleep 2
+adb shell input swipe $((W * 300 / 1000)) $((H * 720 / 1000)) $((W * 800 / 1000)) $((H * 720 / 1000)) 600
+sleep 3
+shot 95-light-changed
+same_as 94-light-open 95-light-changed
+
+# Undo has to take that change back, redo has to put it back.
+tap_by_needle "undo" 1 || adb shell input tap $((W * 175 / 1000)) $((H * 70 / 1000))
+sleep 3
+shot 96-undo
+tap_by_needle "redo" 1 || adb shell input tap $((W * 290 / 1000)) $((H * 70 / 1000))
+sleep 3
+shot 97-redo
+same_as 95-light-changed 97-redo
+
+# Filters: a preset has to change the picture.
+adb shell input tap $TAB_FILTERS $TAB_Y
+sleep 3
+shot 98-filters-open
+adb shell input tap $((W * 250 / 1000)) $((H * 740 / 1000))
+sleep 3
+shot 99-filter-applied
+same_as 98-filters-open 99-filter-applied
+
+# Rotate: a quarter turn has to be visible in the stage.
+adb shell input tap $TAB_ROTATE $TAB_Y
+sleep 3
+tap_by_needle "rotate right" 1 || true
+sleep 3
+shot 100-rotated
+
+# Blur: the ruler has to blur the picture.
+adb shell input tap $TAB_BLUR $TAB_Y
+sleep 3
+adb shell input swipe $((W * 300 / 1000)) $((H * 720 / 1000)) $((W * 800 / 1000)) $((H * 720 / 1000)) 600
+sleep 3
+shot 101-blurred
+
+# Reset has to put the photo back the way it started.
+tap_by_needle "reset" 1 || adb shell input tap $((W * 560 / 1000)) $((H * 70 / 1000))
+sleep 3
+shot 102-reset
+
+# Save copy, from a crop that is not the whole photo.
+adb shell input tap $TAB_CROP $TAB_Y
+sleep 3
+tap_by_needle "trim the edges" 1 || true
+sleep 2
+tap_by_needle "save copy" 1 || adb shell input tap $((W * 830 / 1000)) $((H * 70 / 1000))
 sleep 25
-shot 82-upscale-running-tall
+shot 103-saved
+adb shell content query --uri content://media/external/images/media --projection _display_name,_size > media-after-audit.txt 2>&1 || true
+tail -8 media-after-audit.txt || true
+
+# Compress: the copy has to be produced, with one truthful outcome.
+open_editor
+adb shell input tap $((W * 700 / 1000)) $TAB_Y
+sleep 3
+shot 104-compress-panel
+tap_by_needle "compress a copy" 1 || true
+sleep 25
+shot 105-compressed
+adb logcat -d | grep -iE "MEMORIA-EDITOR|recycled|OutOfMemory" | tail -20 > "$OUT/logcat-editor-audit.txt" || true
+echo "--- editor audit log lines ---"
+tail -12 "$OUT/logcat-editor-audit.txt" || echo none
+
+# Upscale at the same shape, for the memory guard and the picture staying put.
+open_editor
+adb shell input tap $((W * 900 / 1000)) $TAB_Y
+sleep 3
+shot 106-upscale-panel
+tap_by_needle "start" 1 || true
+sleep 25
+shot 107-upscale-running
 sleep 90
-shot 83-upscale-result-tall
+shot 108-upscale-result
 adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
 echo "--- tall upscale log lines ---"
-tail -10 "$OUT/logcat-upscale-tall.txt" || echo "none"
+tail -10 "$OUT/logcat-upscale-tall.txt" || echo none
 adb shell wm size reset
 adb shell wm density reset
 sleep 4

@@ -285,8 +285,11 @@ class EditorHandler(
                     result.error("compress-decode", "cannot decode $uriString", null)
                     return
                 }
-            Glide.with(context.applicationContext).clear(target)
-            target = null
+            // The Glide target is NOT cleared here. Clearing it hands the bitmap
+            // back to Glide's pool while this function still needs it, and the
+            // compressor then receives a recycled bitmap: "Can't compress a
+            // recycled bitmap". The single clear is in the finally below, after
+            // the copy has been written.
             bitmap = BitmapUtils.applyExifOrientation(context, bitmap, rotationDegrees, isFlipped) ?: bitmap
             bitmap = scaleDown(bitmap)
 
@@ -302,7 +305,7 @@ class EditorHandler(
             while (encoded.size > maxBytes && maxOf(bitmap.width, bitmap.height) > MIN_EDGE) {
                 val smaller = Bitmap.createScaledBitmap(bitmap, (bitmap.width / 2).coerceAtLeast(1), (bitmap.height / 2).coerceAtLeast(1), true)
                 if (smaller === bitmap) break
-                bitmap.recycle()
+                runCatching { bitmap.recycle() }
                 bitmap = smaller
                 quality = 80
                 encoded = encodeJpeg(bitmap, quality)
@@ -313,7 +316,7 @@ class EditorHandler(
             }
             val outWidth = bitmap.width
             val outHeight = bitmap.height
-            bitmap.recycle()
+            runCatching { bitmap.recycle() }
 
             val targetName = "${baseName}_compressed_${System.currentTimeMillis()}.jpg"
             val saved = saveToGallery(targetName, encoded)
@@ -337,8 +340,9 @@ class EditorHandler(
                 )
             )
         } finally {
-            // clearing the Glide target must happen after the bitmap is written
-            Glide.with(context.applicationContext).clear(target)
+            // Clearing the Glide target must happen after the bitmap is written,
+            // and only if there is one.
+            target?.let { runCatching { Glide.with(context.applicationContext).clear(it) } }
         }
     }
 
@@ -364,16 +368,15 @@ class EditorHandler(
             return bitmap
         }
         val ratio = MAX_EDGE.toFloat() / longEdge
-        val scaled = Bitmap.createScaledBitmap(
+        // The source is left alone: it may be the bitmap Glide handed over, and
+        // recycling it here is what made a later compress fail on a recycled
+        // bitmap.
+        return Bitmap.createScaledBitmap(
             bitmap,
             (bitmap.width * ratio).toInt().coerceAtLeast(1),
             (bitmap.height * ratio).toInt().coerceAtLeast(1),
             true,
         )
-        if (scaled !== bitmap) {
-            bitmap.recycle()
-        }
-        return scaled
     }
 
     /**

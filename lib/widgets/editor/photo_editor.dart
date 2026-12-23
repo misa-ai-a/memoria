@@ -272,7 +272,18 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     if (!mounted) return;
     setState(() {
       _status = message;
-      if (message.contains('failed')) _failure = message;
+      // A failure line describes the last attempt, not the state of the tool. A
+      // later attempt that skipped or finished has to clear it, otherwise the
+      // panel shows a failure and a success side by side, which is what the owner
+      // saw: "compress failed" and "already under your target - no copy made".
+      if (message.contains('failed')) {
+        _failure = message;
+        _note = null;
+        _compressed = null;
+        _upscaled = null;
+      } else if (message.contains('done') || message.contains('skipped')) {
+        _failure = null;
+      }
     });
   }
   UpscaleResult? _upscaled;
@@ -497,47 +508,96 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     );
   }
 
+  /// Where the photo itself sits inside the stage.
+  ///
+  /// The stage is not the photo: a portrait photo in a nearly square stage leaves
+  /// wide bands either side. The crop frame, its handles and the saved crop are
+  /// all relative to this rectangle. Treating the stage as the photo is what drew
+  /// the crop frame far larger than the picture, with its handles off the photo.
+  Rect _photoRect(Size stage) {
+    final w = _originalWidth.toDouble();
+    final h = _originalHeight.toDouble();
+    if (w <= 0 || h <= 0 || stage.isEmpty) return Offset.zero & stage;
+    final quarterTurn = _rotate % 180 != 0;
+    final photoAspect = quarterTurn ? h / w : w / h;
+    final stageAspect = stage.width / stage.height;
+    double width, height;
+    if (photoAspect > stageAspect) {
+      width = stage.width;
+      height = stage.width / photoAspect;
+    } else {
+      height = stage.height;
+      width = stage.height * photoAspect;
+    }
+    return Rect.fromLTWH((stage.width - width) / 2, (stage.height - height) / 2, width, height);
+  }
+
   Widget _preview() {
     final entry = widget.entry;
     final image = Image(
       image: entry.getRegion(region: entry.fullImageRegion),
-      fit: BoxFit.contain,
+      fit: BoxFit.fill,
       gaplessPlayback: true,
     );
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
         _previewSize = size;
+        final photo = _photoRect(size);
         final quarterTurn = _rotate % 180 != 0;
-        final inner = quarterTurn ? Size(size.height, size.width) : size;
+        // The photo, drawn inside its own rectangle, turned and flipped there.
+        final inner = quarterTurn ? Size(photo.height, photo.width) : photo.size;
+        final photoLayer = Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..rotateZ(_rotate * 3.1415926535897932 / 180)
+            ..scale(_flipH ? -1.0 : 1.0, _flipV ? -1.0 : 1.0),
+          child: SizedBox(
+            width: inner.width,
+            height: inner.height,
+            // What the native pass will write, shown while editing: the same
+            // colour maths as the filter thumbnails, and a blur at the same
+            // strength.
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: _blur * 0.5, sigmaY: _blur * 0.5, tileMode: TileMode.decal),
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(_presetMatrix(_FilterPreset('live', _brightness, _contrast, _saturation, _warmth))),
+                child: image,
+              ),
+            ),
+          ),
+        );
+        // The crop, shown the way it will be saved: the chosen region of the
+        // photo, scaled up to fill the stage.
+        // While the crop tool is open the whole photo stays visible, so the frame
+        // can be dragged over it. Every other tool shows the photo as the crop
+        // leaves it, which is what Save writes.
+        final shownCrop = _tool == _Tool.crop ? const Rect.fromLTRB(0, 0, 1, 1) : _crop;
+        final cropW = (shownCrop.right - shownCrop.left).clamp(0.02, 1.0);
+        final cropH = (shownCrop.bottom - shownCrop.top).clamp(0.02, 1.0);
+        final croppedW = photo.width * cropW;
+        final croppedH = photo.height * cropH;
+        final scale = (size.width / croppedW) < (size.height / croppedH) ? size.width / croppedW : size.height / croppedH;
+        final cropLeft = photo.left + shownCrop.left * photo.width;
+        final cropTop = photo.top + shownCrop.top * photo.height;
+        final dx = (size.width - croppedW * scale) / 2 - cropLeft * scale;
+        final dy = (size.height - croppedH * scale) / 2 - cropTop * scale;
         Widget content = ClipRect(
           child: Stack(
             alignment: Alignment.center,
             children: [
               Transform(
-                alignment: Alignment.center,
+                alignment: Alignment.topLeft,
                 transform: Matrix4.identity()
-                  ..rotateZ(_rotate * 3.1415926535897932 / 180)
-                  ..scale(_flipH ? -1.0 : 1.0, _flipV ? -1.0 : 1.0),
+                  ..translateByDouble(dx, dy, 0, 1)
+                  ..scaleByDouble(scale, scale, 1, 1),
                 child: SizedBox(
-                  width: inner.width,
-                  height: inner.height,
-                  child: ClipRect(
-                    child: FractionallySizedBox(
-                      alignment: Alignment.center,
-                      widthFactor: (_crop.right - _crop.left).clamp(0.05, 1.0),
-                      heightFactor: (_crop.bottom - _crop.top).clamp(0.05, 1.0),
-                      // What the native pass will write, shown while editing:
-                      // the same colour maths as the filter thumbnails, and a
-                      // blur at the same strength.
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: _blur * 0.5, sigmaY: _blur * 0.5, tileMode: TileMode.decal),
-                        child: ColorFiltered(
-                          colorFilter: ColorFilter.matrix(_presetMatrix(_FilterPreset('live', _brightness, _contrast, _saturation, _warmth))),
-                          child: FittedBox(fit: BoxFit.contain, child: image),
-                        ),
-                      ),
-                    ),
+                  width: size.width,
+                  height: size.height,
+                  child: Stack(
+                    children: [
+                      Positioned.fromRect(rect: photo, child: photoLayer),
+                    ],
                   ),
                 ),
               ),
@@ -602,10 +662,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   Widget _cropOverlay(Size size) {
-    final left = _crop.left * size.width;
-    final top = _crop.top * size.height;
-    final width = (_crop.right - _crop.left) * size.width;
-    final height = (_crop.bottom - _crop.top) * size.height;
+    // The frame lives on the photo, not on the stage. On a portrait photo in a
+    // wide stage these are very different rectangles, and using the stage drew a
+    // frame far bigger than the picture with the handles off it.
+    final photo = _photoRect(size);
+    final left = photo.left + _crop.left * photo.width;
+    final top = photo.top + _crop.top * photo.height;
+    final width = (_crop.right - _crop.left) * photo.width;
+    final height = (_crop.bottom - _crop.top) * photo.height;
     return Stack(
       children: [
         Positioned(
@@ -625,8 +689,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             top: corner.startsWith('t') ? top - 18 : top + height - 18,
             child: GestureDetector(
               onPanUpdate: (details) {
-                final dx = details.delta.dx / size.width;
-                final dy = details.delta.dy / size.height;
+                final dx = details.delta.dx / photo.width;
+                final dy = details.delta.dy / photo.height;
                 setState(() {
                   var l = _crop.left, t = _crop.top, r = _crop.right, b = _crop.bottom;
                   if (corner.contains('l')) l = (l + dx).clamp(0.0, r - 0.1);
@@ -1671,6 +1735,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   }
 
   Widget _statusLine() {
+    // One outcome at a time: when the tool has a written result or a note, the
+    // running commentary line steps aside.
+    if (_note != null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
       child: Row(
