@@ -7,6 +7,7 @@
 import 'package:aves/widgets/settings/common/tile_leading.dart';
 import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/memoria/memoria_settings_pages.dart';
+import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:flutter/material.dart';
 
@@ -32,12 +33,22 @@ class MemoriaLookSection extends SettingsSection {
           subtitle: 'Profile, animations, thumbnail quality and cache',
           builder: _performanceBuilder,
         ),
+        // The editor downloads the model in the upscale panel, so nobody has to
+        // come here to get one. This is where an installed model is seen and
+        // removed, which the panel has no room for.
+        _PageTile(
+          title: 'Upscaling model',
+          subtitle: 'What is installed, and removing it',
+          builder: _modelsBuilder,
+        ),
       ]);
 }
 
 Widget _appearanceBuilder(BuildContext context) => const MemoriaAppearancePage();
 
 Widget _performanceBuilder(BuildContext context) => const MemoriaPerformancePage();
+
+Widget _modelsBuilder(BuildContext context) => const UpscaleModelsPage();
 
 class _PageTile extends SettingsTile {
   final String _title;

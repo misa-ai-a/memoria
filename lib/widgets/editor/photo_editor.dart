@@ -22,7 +22,6 @@ import 'package:aves/services/media/editor_channel.dart';
 import 'package:aves/services/upscale_model_manager.dart';
 import 'package:aves/widgets/editor/before_after.dart';
 import 'package:aves/theme/memoria_performance.dart';
-import 'package:aves/widgets/settings/models/upscale_models_page.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:aves/l10ngen/app_localizations.dart';
@@ -1973,16 +1972,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             destination: 'Saved to Pictures/Memoria',
             onCompare: () => _showCompare(path: result.path, label: '${result.scale}×'),
           ),
-        if (_needsModel)
-          _row(
-            Icons.download_outlined,
-            'A model is needed · Open models',
-            onTap: () async {
-              setState(() => _needsModel = false);
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => UpscaleModelsPage()));
-            },
-            trace: 'open models row',
-          ),
+        if (_needsModel) _modelNeededBlock(),
         if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),
         for (final scale in _upscaleScales)
           Builder(builder: (context) {
@@ -2139,6 +2129,92 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       if (mounted) {
         setState(() => _busy = false);
       }
+    }
+  }
+
+  /// What the panel says when no model is installed.
+  ///
+  /// It names the model and its size, offers the download right here with its
+  /// own progress, and says plainly when this phone is under the model's own
+  /// memory floor. It used to offer a row that pushed a separate models screen,
+  /// which reads as being thrown out of the photo being edited.
+  Widget _modelNeededBlock() {
+    final manager = UpscaleModelManager.instance;
+    if (upscaleCatalogue.isEmpty) return const SizedBox.shrink();
+    final model = upscaleCatalogue.first;
+    final state = manager.state[model.id];
+    final downloading = state?.status == UpscaleModelStatus.downloading;
+    final progress = state?.progress;
+    final sizeLabel = '${(model.byteSize / (1024 * 1024)).toStringAsFixed(1)} MB';
+    final deviceGb = ((_capacity?.totalMemMb ?? 2048) / 1024).round();
+    final underFloor = deviceGb < model.declaredRamFloorGb;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+          child: Text(
+            'Upscaling needs a model. ${model.title} is $sizeLabel.',
+            style: _t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (underFloor)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              'This phone has about $deviceGb GB of memory and the model asks for ${model.declaredRamFloorGb} GB. It can still be downloaded, but a run may be slow or fail.',
+              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        if (downloading)
+          _progressLine(progress, 'Downloading ${model.title}… ${((progress ?? 0) * 100).round()}%')
+        else
+          _row(
+            Icons.download_outlined,
+            'Download ${model.title} · $sizeLabel',
+            onTap: _busy ? null : _downloadModel,
+            trace: 'download model row',
+          ),
+        if (state?.status == UpscaleModelStatus.failed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'The download failed: ${state?.error ?? 'unknown reason'}. Tap it again to retry.',
+              style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.error),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _downloadModel() async {
+    final manager = UpscaleModelManager.instance;
+    if (upscaleCatalogue.isEmpty) return;
+    final model = upscaleCatalogue.first;
+    _trace('model: download tapped');
+    final sub = manager.states.listen((_) {
+      if (mounted) setState(() {});
+    });
+    try {
+      final result = await manager.download(model);
+      if (!mounted) return;
+      if (result.installed) {
+        _trace('model: installed');
+        setState(() => _needsModel = false);
+        _revealResult('${model.title} is ready - pick a size to upscale');
+      } else {
+        _trace('model: failed ${result.error}');
+        setState(() {
+          _needsModel = true;
+          _error = result.error ?? 'the model could not be downloaded';
+        });
+      }
+    } on Object catch (e) {
+      _trace('model: failed $e');
+      if (mounted) setState(() => _error = 'the model could not be downloaded: $e');
+    } finally {
+      await sub.cancel();
+      if (mounted) setState(() {});
     }
   }
 
