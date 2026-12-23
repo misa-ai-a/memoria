@@ -249,12 +249,18 @@ tap_menu_row_by_action() { # $1 = action name
 # it opened, then taps the Set wallpaper row by its own rect, and retries once
 # more if the dialog still is not on screen.
 open_wallpaper_dialog() {
-  local try
+  local try before after
   for try in 1 2 3; do
+    # Count the menu-opened lines rather than grepping for one: the log keeps
+    # every earlier open, so a plain grep says "open" even when this attempt's
+    # tap landed on the photo and the menu never came up. That is why the second
+    # wallpaper case kept tapping a stale row rect.
+    before=$(adb logcat -d 2>/dev/null | grep -c "menu: opened")
     open_viewer_menu || true
     sleep 2
-    if ! adb logcat -d 2>/dev/null | grep -q "menu: opened"; then
-      echo "menu did not report opened (try $try)"
+    after=$(adb logcat -d 2>/dev/null | grep -c "menu: opened")
+    if [ "$after" -le "$before" ]; then
+      echo "menu did not open this time (try $try, $before -> $after)"
       sleep 2
       continue
     fi
