@@ -71,6 +71,36 @@ scroll_to_needle() {
   return 1
 }
 
+# Tap a node whose text matches exactly. A loose match picks up the wrong row:
+# "navigation" also matches the drawer's "Navigation menu" button, and
+# "appearance" matches the "Appearance & performance" section header.
+tap_by_text() {
+  local text="$1" nth="${2:-1}" bounds nums x1 y1 x2 y2
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -F "text=\"$text\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  echo "exact bounds for $text (#$nth): $bounds"
+  if [ -z "$bounds" ]; then return 1; fi
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
+# Get back to the photo grid by pressing back until the collection is on screen,
+# instead of assuming where the previous step left the app.
+back_to_collection() {
+  local i
+  for i in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+    if grep -qi 'text="This month"' /tmp/ui.xml; then return 0; fi
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  done
+  return 1
+}
+
 SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
 W=$(echo "$SIZE_STR" | cut -dx -f1)
 H=$(echo "$SIZE_STR" | cut -dx -f2)
@@ -601,14 +631,11 @@ sleep 6
 shot 48b-slider-after
 # Set wallpaper from the normal viewer action list: the menu row, the dialog with
 # Home / Lock / Home and lock, and the confirmation after it applies.
-# The editor pops to wherever it was started from, so do not trust the screen we
-# think we are on: re-open the album and a photo, then use the viewer menu.
-adb shell input keyevent KEYCODE_BACK
-sleep 3
-tap_by_needle "pictures" 1 || true
-sleep 3
-adb shell input tap $((W * 500 / 1000)) $((H * 250 / 1000))
-sleep 4
+# The editor pops to wherever it was started from, so walk back to the grid and
+# open a photo the same way the top of this script does before using the menu.
+back_to_collection || true
+adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
+sleep 8
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
 tap_by_needle "more options" 1 || true
@@ -633,12 +660,12 @@ sleep 5
 tap_by_needle "appearance & performance" 1 || true
 sleep 4
 shot 60-settings-expanded
-tap_by_needle "appearance" 2 || tap_by_needle "appearance" 1 || true
+tap_by_text "Appearance" 1 || true
 sleep 6
 shot 61-appearance
 # The style card is the first Glass on the page; the app icon row has one too,
 # so tap the caption by label rather than a coordinate that drifts.
-tap_by_needle "glass" 1 || true
+tap_by_text "Glass" 1 || true
 sleep 4
 shot 62-glass-dark-settings
 # The Light circle in the Theme row, measured from the Appearance frame.
@@ -647,11 +674,11 @@ sleep 6
 shot 63-glass-light-settings
 adb shell input keyevent KEYCODE_BACK
 sleep 3
-scroll_to_needle "navigation" 4 || true
-tap_by_needle "navigation" 1 || true
+scroll_to_needle "Navigation" 4 || true
+tap_by_text "Navigation" 1 || true
 sleep 3
 shot 70-navigation
-tap_by_needle "bottom" 1 || true
+tap_by_text "Bottom navigation" 1 || true
 sleep 5
 shot 71-bottom-nav
 adb shell input keyevent KEYCODE_BACK
