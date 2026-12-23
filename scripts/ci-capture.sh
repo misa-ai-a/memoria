@@ -652,6 +652,7 @@ shot 51b-wallpaper-choice
 tap_by_needle "apply" 1 || true
 sleep 8
 shot 52-wallpaper-applied
+# The dialog closing is the point of Apply, so these two must differ.
 same_as 51-wallpaper-dialog 52-wallpaper-applied
 # Glass, lit: the style card and the Light mode circle, then the collection.
 # Leave the viewer first: the drawer button only exists on the collection.
