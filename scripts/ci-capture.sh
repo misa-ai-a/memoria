@@ -114,7 +114,9 @@ scroll_to_needle() {
 tap_by_text() {
   local text="$1" nth="${2:-1}" bounds
   ui_dump || return 1
-  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -F "text=\"$text\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  # A merged node carries its label and its subtitle in one text attribute, so
+  # the label is a prefix of the value, not the whole value.
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -F "text=\"$text" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
   echo "exact bounds for $text (#$nth): $bounds"
   if [ -z "$bounds" ]; then return 1; fi
   tap_bounds_center "$bounds"
@@ -695,7 +697,8 @@ sleep 5
 tap_by_needle "appearance & performance" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 175 / 1000))
 sleep 4
 shot 60-settings-expanded
-tap_by_text "Appearance" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 275 / 1000))
+# The first "Appearance" on this page is the section header above the row.
+tap_by_text "Appearance" 2 || adb shell input tap $((W * 500 / 1000)) $((H * 275 / 1000))
 sleep 6
 shot 61-appearance
 # The style card is the first Glass on the page; the app icon row has one too,
