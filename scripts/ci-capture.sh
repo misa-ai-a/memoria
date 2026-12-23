@@ -530,8 +530,6 @@ adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 6
-UPSCALE_PID_BEFORE=$(adb shell pidof "$PKG" | tr -d '\r')
-echo "upscale: pid before = $UPSCALE_PID_BEFORE"
 open_editor_named compress_under.jpg || true
 open_tool "upscale"
 shot 106-upscale-no-model-panel
@@ -560,11 +558,20 @@ fi
 # 922 MB budget refuses anything above about 17 MP of output, so the proof photo
 # is the 1080 x 1440 sample, whose 2x output costs about 718 MB and fits.
 shot 107-upscale-panel
+# The pid is read here, after the restart above and right before the run: read any
+# earlier it would have been a different process than the one doing the work, and
+# the comparison would have reported a death that never happened.
+UPSCALE_PID_BEFORE=$(adb shell pidof "$PKG" | tr -d '\r')
+echo "upscale: pid before = $UPSCALE_PID_BEFORE"
 tap_by_needle "2" 1 || true
 sleep 2
 shot 108-upscale-running
-sleep 75
+# The model took 101 s for a 37.7 MP output in the probe, so a 6.2 MP one gets two
+# minutes and then a second frame, in case the first lands mid-run.
+sleep 120
 shot 109-upscale-result
+sleep 45
+shot 109b-upscale-done
 UPSCALE_PID_AFTER=$(adb shell pidof "$PKG" | tr -d '\r')
 echo "upscale: pid after = $UPSCALE_PID_AFTER (before $UPSCALE_PID_BEFORE)"
 if [ "$UPSCALE_PID_BEFORE" != "$UPSCALE_PID_AFTER" ]; then
