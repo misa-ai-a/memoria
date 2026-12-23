@@ -212,6 +212,12 @@ open_viewer_menu() {
 }
 
 # What the viewer's action menu shows when it is open.
+# The ids the system holds for the home and lock screens, from the wallpaper
+# service itself rather than from what the app believes it did.
+wall_ids() {
+  adb shell dumpsys wallpaper 2>/dev/null | grep -iE "WallpaperData|mWallpaperId|which=|lock" | head -20
+}
+
 viewer_menu_rows() {
   ui_dump || return 1
   tr '>' '\n' < /tmp/ui.xml | grep -oiE '(text|content-desc)="[^"]+"' | sort -u | head -25
@@ -1054,6 +1060,10 @@ shot 50-viewer-menu
 tap_by_needle "set wallpaper" 1 || true
 sleep 4
 shot 51-wallpaper-dialog
+# What the system holds before the set, so the after can be compared instead of
+# assumed: a lock screen that never changed was reported as set.
+echo "--- wallpaper ids before ---"
+wall_ids
 tap_by_needle "home and lock" 1 || tap_by_needle "lock screen" 1 || true
 sleep 2
 shot 51b-wallpaper-choice
@@ -1062,6 +1072,11 @@ tap_by_needle "apply" 1 || true
 # so a long sleep here photographs an empty screen and proves nothing.
 sleep 2
 shot 52-wallpaper-applied
+echo "--- wallpaper ids after ---"
+wall_ids
+if wall_ids | grep -qiE "lock.*id=-1|id=-1.*lock"; then
+  echo "::error::the lock screen has no wallpaper of its own after the set"
+fi
 # The dialog closing is the point of Apply, so these two must differ.
 same_as 51-wallpaper-dialog 52-wallpaper-applied
 # Glass, lit: the style card and the Light mode circle, then the collection.
