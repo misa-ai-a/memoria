@@ -424,24 +424,12 @@ shot 13b-video-viewer
 adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
 sleep 3
 tap_by_needle "edit" 1 || true
-sleep 8
-shot 14-video-editor
-# Trim: tap the "Save trimmed copy" row under the range slider.
-adb shell input tap $((W * 500 / 1000)) $((H * 480 / 1000))
-sleep 15
-shot 15-video-trimmed
-adb logcat -d > /tmp/logcat-trim.txt 2>&1 || true
-grep -i -E "trim|muxer|MediaExtractor|MediaMuxer" /tmp/logcat-trim.txt | tail -40 > logcat-trim-grep.txt || true
-# A full-clip copy proves the muxer, not the cut. Drag the left handle to the
-# middle so the saved copy is genuinely shorter, then save again.
-adb shell input swipe $((W * 137 / 1000)) $((H * 433 / 1000)) $((W * 450 / 1000)) $((H * 433 / 1000)) 600
+# Edit on a video must not open a trim screen of ours: it hands the file to the
+# system chooser so the owner can pick whichever editor he has installed.
+sleep 6
+shot 14-video-edit-chooser
+adb shell input keyevent KEYCODE_BACK
 sleep 3
-shot 16-video-trim-range
-adb shell input tap $((W * 500 / 1000)) $((H * 480 / 1000))
-sleep 15
-shot 17-video-trimmed-short
-adb shell content query --uri content://media/external/video/media --projection _display_name,_size,duration,relative_path > media-videos.txt 2>&1 || true
-tail -8 media-videos.txt || true
 
 # Settings, so the Cloud backup entry can be seen and then opened.
 adb shell input keyevent KEYCODE_BACK

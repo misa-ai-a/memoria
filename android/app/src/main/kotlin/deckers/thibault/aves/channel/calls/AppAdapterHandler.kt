@@ -65,6 +65,7 @@ class AppAdapterHandler(private val context: Context) : MethodCallHandler {
             "getAppIcon" -> ioScope.launch { safeSuspend(call, result, ::getAppIcon) }
             "copyToClipboard" -> ioScope.launch { safe(call, result, ::copyToClipboard) }
             "open" -> safe(call, result, ::open)
+            "editWith" -> safe(call, result, ::editWith)
             "openMap" -> safe(call, result, ::openMap)
             "setAs" -> safe(call, result, ::setAs)
             "share" -> safe(call, result, ::share)
@@ -265,6 +266,42 @@ class AppAdapterHandler(private val context: Context) : MethodCallHandler {
         val started = if (forceChooser) safeStartActivityChooser(null, intent) else safeStartActivity(intent)
 
         result.success(started)
+    }
+
+    /**
+     * Hand a file to another app to edit. A video is not edited in the gallery,
+     * so the owner picks whichever editor he has installed; the chooser is shown
+     * even when a single app matches. Without an editor the file is offered to a
+     * viewer instead, and when nothing can take it the answer is "none" rather
+     * than an empty chooser.
+     */
+    private fun editWith(call: MethodCall, result: MethodChannel.Result) {
+        val mimeType = call.argument<String>("mimeType")
+        val uri = call.argument<String>("uri")?.toUri()
+        if (uri == null) {
+            result.error("editWith-args", "missing arguments", null)
+            return
+        }
+        val shareable = getShareableUri(context, uri)
+        val pm = context.packageManager
+
+        val editIntent = Intent(Intent.ACTION_EDIT)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .setDataAndType(shareable, mimeType)
+        if (pm.queryIntentActivitiesCompat(editIntent, 0).isNotEmpty()) {
+            result.success(if (safeStartActivityChooser("Edit with", editIntent)) "edit" else "none")
+            return
+        }
+
+        val viewIntent = Intent(Intent.ACTION_VIEW)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .setDataAndType(shareable, mimeType)
+        if (pm.queryIntentActivitiesCompat(viewIntent, 0).isNotEmpty()) {
+            result.success(if (safeStartActivityChooser("Open with", viewIntent)) "view" else "none")
+            return
+        }
+
+        result.success("none")
     }
 
     private fun openMap(call: MethodCall, result: MethodChannel.Result) {

@@ -31,7 +31,7 @@ import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
 import 'package:aves/l10ngen/app_localizations.dart';
-import 'package:aves/widgets/editor/editor_page.dart';
+import 'package:aves/widgets/editor/photo_editor.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
 import 'package:aves/widgets/viewer/action/set_wallpaper_action.dart';
@@ -256,22 +256,35 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           ).dispatch(context);
         }
       case .edit:
-        // The fork's own editor, instead of handing the file to another app.
-        // The route carries the app's localizations with it: the editor's own
-        // context then has them, so its dialogs and snack bars work too.
-        final locale = Localizations.maybeLocaleOf(context) ?? const Locale('en');
-        unawaited(Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => Localizations(
-              locale: locale,
-              delegates: const [
-                ...AppLocalizations.localizationsDelegates,
-                ...GlobalMaterialLocalizations.delegates,
-              ],
-              child: EditorPage(entry: targetEntry),
+        if (targetEntry.isVideo) {
+          // Videos are not edited in the gallery. The system chooser hands the
+          // file to whichever editor the owner has installed, and when no app
+          // can take one the gallery says so instead of opening anything.
+          appService.editWith(targetEntry.uri, targetEntry.mimeTypeAnySubtype).then((outcome) {
+            if (outcome == 'none' && context.mounted) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                const SnackBar(content: Text('No app on this phone can edit a video')),
+              );
+            }
+          });
+        } else {
+          // Photos get the gallery's own editor. The route carries the app's
+          // localizations with it: the editor's own context then has them, so
+          // its dialogs and snack bars work too.
+          final locale = Localizations.maybeLocaleOf(context) ?? const Locale('en');
+          unawaited(Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => Localizations(
+                locale: locale,
+                delegates: const [
+                  ...AppLocalizations.localizationsDelegates,
+                  ...GlobalMaterialLocalizations.delegates,
+                ],
+                child: PhotoEditorPage(entry: targetEntry),
+              ),
             ),
-          ),
-        ));
+          ));
+        }
       case .open:
         appService.open(targetEntry.uri, targetEntry.mimeTypeAnySubtype, forceChooser: true).then((success) {
           if (!success) showNoMatchingAppDialog(context);
