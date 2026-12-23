@@ -188,6 +188,51 @@ tap_by_needle() {
 # The viewer's buttons carry no text, so this is a measured tap. It is repeated
 # with a check between attempts because the first tap on a hidden overlay only
 # brings the action bar back instead of pressing the button.
+# The overflow button prints its own rect in dp, so the walk taps the button
+# instead of a ratio guessed from a screenshot. The guessed ratio was 35 px
+# above the button on the photo viewer: every tap landed on the photo, toggled
+# the bars, and looked exactly like a menu that refuses to open.
+menu_button_rect() {
+  adb logcat -d 2>/dev/null | grep "MEMORIA-WALK menu: button rect" | tail -1 |
+    sed -n 's/.*Offset(\([0-9.]*\), \([0-9.]*\)) size Size(\([0-9.]*\), \([0-9.]*\)).*/\1 \2 \3 \4/p'
+}
+
+tap_overflow_button() {
+  local rect x y
+  rect=$(menu_button_rect)
+  if [ -z "$rect" ]; then
+    echo "no button rect in the log, falling back to the measured ratio"
+    adb shell input tap $((W * 922 / 1000)) $((H * 908 / 1000))
+    return 0
+  fi
+  set -- $rect
+  x=$(awk "BEGIN{printf \"%d\", ($1 + $3 / 2) * $DENS / 160}")
+  y=$(awk "BEGIN{printf \"%d\", ($2 + $4 / 2) * $DENS / 160}")
+  echo "tapping the overflow button at $x,$y (its own rect is $rect dp)"
+  adb shell input tap "$x" "$y"
+}
+
+# Each popup row prints its own rect in the log, because the accessibility dump
+# returns a null root on the photo viewer and cannot find these rows at all.
+menu_row_rect() { # $1 = action name
+  adb logcat -d 2>/dev/null | grep "MEMORIA-WALK row: $1 at" | tail -1 |
+    sed -n 's/.*Offset(\([0-9.]*\), \([0-9.]*\)) size Size(\([0-9.]*\), \([0-9.]*\)).*/\1 \2 \3 \4/p'
+}
+
+tap_menu_row_by_action() { # $1 = action name
+  local rect x y
+  rect=$(menu_row_rect "$1")
+  if [ -z "$rect" ]; then
+    echo "no rect in the log for menu row $1"
+    return 1
+  fi
+  set -- $rect
+  x=$(awk "BEGIN{printf \"%d\", ($1 + $3 / 2) * $DENS / 160}")
+  y=$(awk "BEGIN{printf \"%d\", ($2 + $4 / 2) * $DENS / 160}")
+  echo "tapping menu row $1 at $x,$y"
+  adb shell input tap "$x" "$y"
+}
+
 open_viewer_menu() {
   local i
   # The button has no stable text, so try the accessibility name first and then
@@ -205,7 +250,10 @@ open_viewer_menu() {
   fi
   for i in 1 2 3 4; do
     adb logcat -c > /dev/null 2>&1 || true
-    adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
+    # The rect line is printed on every build of the bar, so wait for it before
+    # tapping: the bar moves when the thumbnail strip appears.
+    sleep 1
+    tap_overflow_button
     sleep 2
     echo "--- app view of measured tap $i ---"
     adb logcat -d 2>/dev/null | grep "MEMORIA-WALK" | tail -6 || true
@@ -697,7 +745,7 @@ fi
 # while the menu is up, so the frame is the only reliable record of it.
 shot 17b-photo-viewer-menu
 sleep 1
-tap_menu_row "edit" || tap_by_needle "edit" 1 || {
+tap_menu_row_by_action edit || tap_menu_row "edit" || tap_by_needle "edit" 1 || {
   echo "::warning::no Edit row from the node tree; tapping the menu's first row where the video menu showed it"
   adb shell input tap $((W * 708 / 1000)) $((H * 493 / 1000))
 }
@@ -848,7 +896,7 @@ sleep 8
 shot 13b-video-viewer
 if ! open_viewer_menu; then echo "::error::video viewer menu did not open"; fi
 sleep 1
-tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row on the video viewer"
+tap_menu_row_by_action edit || tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row on the video viewer"
 # Edit on a video must not open a trim screen of ours: it hands the file to the
 # system chooser so the owner can pick whichever editor he has installed.
 sleep 6
@@ -1153,7 +1201,7 @@ sleep 3
 open_viewer_menu || true
 sleep 2
 shot 50-viewer-menu
-tap_by_needle "set wallpaper" 1 || true
+tap_menu_row_by_action setAs || tap_by_needle "set wallpaper" 1 || true
 sleep 4
 shot 51-wallpaper-dialog
 # Two cases, because the complaint was the lock screen specifically: "Lock only"
@@ -1200,7 +1248,7 @@ adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 2
 open_viewer_menu || true
 sleep 2
-tap_by_needle "set wallpaper" 1 || true
+tap_menu_row_by_action setAs || tap_by_needle "set wallpaper" 1 || true
 sleep 4
 tap_by_needle "home and lock" 1 || true
 sleep 2

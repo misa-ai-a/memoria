@@ -418,7 +418,20 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
     return PopupMenuItem(
       value: action,
       enabled: enabled,
-      child: child,
+      // The capture walk cannot read the node tree on the photo viewer (the
+      // accessibility dump returns a null root there), so each row says where it
+      // is in the log instead.
+      child: Builder(
+        builder: (rowContext) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final box = rowContext.findRenderObject();
+            if (box is RenderBox && box.hasSize) {
+              debugPrint('MEMORIA-WALK row: ${action.name} at ${box.localToGlobal(Offset.zero)} size ${box.size}');
+            }
+          });
+          return child ?? const SizedBox();
+        },
+      ),
     );
   }
 
