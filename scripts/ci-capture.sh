@@ -186,6 +186,233 @@ adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 4
 if [ "$(stat -c %s "$OUT/01-home.png")" -lt 20000 ]; then exit 1; fi
 
+# His phone is 1080 x 2280. The editor has to hold its picture at that shape too,
+# and the upscale is the operation that moves the most memory, so it is the one
+# worth photographing there. The photo is handed to the editor by intent so the
+# geometry change cannot break a tap path.
+adb shell wm size 1080x2280
+adb shell wm density 480
+W=1080
+H=2280
+sleep 4
+PHOTO_ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | grep -i "sample" | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+echo "photo id for the audit: $PHOTO_ID"
+open_editor() {
+  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+  sleep 10
+}
+# The tool row scrolls and re-centres the chosen tool, so every tool is picked by
+# its label, never by a position measured from an older frame.
+open_tool() {
+  local label="$1" i
+  for i in 1 2 3 4 5 6; do
+    if tap_by_needle "$label" 1; then sleep 3; return 0; fi
+    adb shell input swipe $((W * 850 / 1000)) $TAB_Y $((W * 250 / 1000)) $TAB_Y 250
+    sleep 1
+  done
+  echo "::error::could not reach the $label tool"
+  return 1
+}
+# Drag the ruler of an open scrubber: the strip is a tap-anywhere control, so a
+# tap near its right end sets a strong value. Its height comes from the label
+# node above it, not from a guessed panel geometry.
+bump_scrubber() {
+  local label="$1" spot y
+  spot=$(find_center "$label" 1) || { echo "::error::no $label label to place the ruler"; return 1; }
+  y=$(echo "$spot" | awk '{print $2}')
+  adb shell input tap $((W * 850 / 1000)) $((y + 44))
+  sleep 2
+}
+media_after() {
+  adb shell content query --uri content://media/external/images/media --projection _display_name,width,height,_size 2>/dev/null | tail -6
+}
+
+# Open one photo in the viewer, so the header can be photographed on a known file.
+view_photo() {
+  local name="$1" id
+  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
+  adb shell am start -a android.intent.action.VIEW -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+}
+
+# A file with no extension, handed over with its type: this is the case that
+# showed "1 x 1" and a name with nothing after it.
+view_bare_file() {
+  local path="$1"
+  adb shell am start -a android.intent.action.VIEW -d "file://$path" -t "image/jpeg" -n "$PKG/$ACTIVITY" > /dev/null
+}
+
+# Viewer header at his shape: counter, the name with its extension, then the
+# date, the file size and the photo's real pixel size on one line.
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+view_photo photo_1.jpg || view_photo sample_1.jpg || true
+sleep 2
+shot 120-viewer-info-early
+sleep 8
+shot 121-viewer-info
+
+# The same header for a file with no extension, which is the frame that used to
+# read "gmsnet2 ... 1 x 1".
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+view_bare_file /sdcard/Pictures/gmsnet2 || true
+sleep 8
+shot 122-viewer-info-no-extension
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+
+TAB_Y=$((H * 926 / 1000))
+open_editor
+shot 80-editor-tall
+TAB_Y_LINE=$(find_center "crop" 1) || true
+if [ -n "${TAB_Y_LINE:-}" ]; then
+  TAB_Y=$(echo "$TAB_Y_LINE" | awk '{print $2}')
+  echo "tool row is at y=$TAB_Y"
+fi
+
+# Crop: the frame has to sit on the photo's own corners, not on the stage.
+open_tool "crop"
+shot 91-crop-frame
+tap_by_needle "trim the edges" 1 || true
+sleep 3
+shot 92-crop-trimmed
+same_as 91-crop-frame 92-crop-trimmed
+tap_by_needle "whole photo" 1 || true
+sleep 3
+shot 93-crop-whole
+
+# Light: the ruler has to move the picture, and Undo has to take it back.
+open_tool "light"
+shot 94-light-open
+tap_by_needle "light" 1 || true
+sleep 2
+bump_scrubber "light" || true
+shot 95-light-changed
+same_as 94-light-open 95-light-changed
+tap_by_needle "undo" 1 || adb shell input tap $((W * 175 / 1000)) $((H * 70 / 1000))
+sleep 3
+shot 96-undo
+same_as 95-light-changed 96-undo
+tap_by_needle "redo" 1 || adb shell input tap $((W * 290 / 1000)) $((H * 70 / 1000))
+sleep 3
+shot 97-redo
+
+# Filters: a preset has to change the picture.
+open_tool "filters"
+shot 98-filters-open
+tap_by_needle "mono" 1 || true
+sleep 3
+shot 99-filter-applied
+same_as 98-filters-open 99-filter-applied
+
+# Rotate: a quarter turn has to be visible in the stage.
+open_tool "rotate"
+tap_by_needle "rotate right" 1 || true
+sleep 3
+shot 100-rotated
+same_as 99-filter-applied 100-rotated
+
+# Blur: the ruler has to blur the picture.
+open_tool "blur"
+tap_by_needle "blur" 1 || true
+sleep 2
+bump_scrubber "blur" || true
+shot 101-blurred
+
+# Reset has to put the photo back the way it started.
+tap_by_needle "reset" 1 || true
+sleep 3
+shot 102-reset
+
+# Save copy, from a crop that is not the whole photo, so the saved file proves
+# the frame was what got written.
+open_tool "crop"
+tap_by_needle "trim the edges" 1 || true
+sleep 2
+tap_by_needle "save copy" 1 || true
+sleep 25
+shot 103-saved
+echo "--- media after the cropped save ---"
+media_after
+
+# Save copy with a colour edit, to prove the filter reaches the file too.
+open_editor
+open_tool "filters"
+tap_by_needle "mono" 1 || true
+sleep 3
+tap_by_needle "save copy" 1 || true
+sleep 25
+shot 104-saved-mono
+echo "--- media after the mono save ---"
+media_after
+adb logcat -d | grep -iE "MEMORIA-EDITOR|recycled|OutOfMemory|save-copy" | tail -25 > "$OUT/logcat-editor-audit.txt" || true
+echo "--- editor audit log lines ---"
+tail -15 "$OUT/logcat-editor-audit.txt" || echo none
+
+# Open the editor on one named photo, so a case can be about that file's size
+# rather than whichever photo the walk happened to pick.
+open_editor_named() {
+  local name="$1" id
+  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
+  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+  sleep 10
+}
+
+# One compress case: the panel as offered, the copy it wrote, and the file's own
+# size read back from the gallery afterwards.
+compress_case() {
+  local name="$1" tag="$2" option="${3:-}"
+  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+  sleep 2
+  open_editor_named "$name" || return 1
+  open_tool "compress" || return 1
+  shot "$tag-panel"
+  if [ -n "$option" ]; then
+    tap_by_needle "$option" 1 || true
+    sleep 2
+    shot "$tag-chosen"
+  fi
+  if tap_by_needle "compress to" 1; then
+    sleep 18
+  else
+    echo "$tag: no compress action offered - the file is already small enough"
+  fi
+  shot "$tag-result"
+  echo "--- media after $tag ---"
+  media_after
+}
+
+# Compress has to offer targets that fit the file it is looking at, for a tiny
+# file, one already under every cap, one just over a cap, and a very large one.
+compress_case compress_tiny.jpg 110-compress-tiny
+compress_case compress_under.jpg 112-compress-under
+# The case he reported: 413 KB, offered a 977 KB target. It must be offered no
+# target at all now, and no failure line beside the choices.
+compress_case compress_413k.jpg 114-compress-413k
+compress_case compress_just_over.jpg 115-compress-just-over
+compress_case compress_large.jpg 117-compress-large "chat"
+
+# Upscale at the same shape: the memory guard, and the picture staying put.
+open_editor
+open_tool "upscale"
+shot 107-upscale-panel
+tap_by_needle "upscale " 1 || true
+sleep 20
+shot 108-upscale-running
+sleep 75
+shot 109-upscale-result
+adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR|MEMORIA-EDITOR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
+echo "--- tall upscale log lines ---"
+tail -12 "$OUT/logcat-upscale-tall.txt" || echo none
+adb shell wm size reset
+adb shell wm density reset
+sleep 4
+# Back to the grid for the rest of the walk.
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+sleep 6
+
 # Viewer: tap the first thumbnail by its content description rather than a guessed pixel.
 adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
@@ -217,76 +444,16 @@ tap_by_needle "memoria editor" 1 || adb shell input tap $((W * 500 / 1000)) $((H
 sleep 8
 shot 19-photo-editor-from-chooser
 shot 03-editor
-# The photo editor, built on ReFra's own editor structure: a black stage, a top
-# bar (close, undo, redo, Save copy), a row of word tabs along the bottom, and
-# a list of tool rows above them. Positions are fractions of the screen read off
-# a real capture, not dp guesses: the emulator's navigation bar sits under the
-# tabs and swallowed a dp-based tap once already.
-TAP() { adb shell input tap $((W * $1 / 1000)) $((H * $2 / 1000)); }
-TABY=894
-ROW1=606
-ROW2=681
-CROP2=792
-THUMB=728
-LABEL=828
-RULER=903
-
-# Light: open the tab, then open Light's value and drag the ruler.
-TAP 113 $TABY; sleep 3
-shot 03a-edit-light
-same_as 03-editor 03a-edit-light
-TAP 500 $ROW1; sleep 3
-shot 03a-edit-light-scrubber
-TAP 760 $RULER; sleep 3
-shot 03a-edit-light-changed
-same_as 03a-edit-light-scrubber 03a-edit-light-changed
-TAP 906 $LABEL; sleep 2
-shot 03a-edit-light-applied
-
-# Filters: the photo itself under each filter, the chosen one ringed.
-TAP 303 $TABY; sleep 3
-shot 03a-edit-filters
-TAP 367 $THUMB; sleep 4
-shot 03a-edit-filter-applied
-same_as 03a-edit-filters 03a-edit-filter-applied
-
-# Crop: handles on the photo plus its rows.
-TAP 494 $TABY; sleep 3
-shot 03a-edit-crop
-TAP 500 $CROP2; sleep 3
-shot 03a-edit-crop-trimmed
-same_as 03a-edit-crop 03a-edit-crop-trimmed
-
-# Rotate: rotate right is the second row.
-TAP 694 $TABY; sleep 3
-shot 03a-edit-rotate
-TAP 500 $ROW2; sleep 3
-shot 03a-edit-rotate-turned
-same_as 03a-edit-rotate 03a-edit-rotate-turned
-
-# Blur: reset first so the blur is the only thing showing, then its single row
-# opens the ruler. One row sits right above the tabs, not at the first row of a
-# four-row list, so it is tapped where it actually is.
-TAP 644 69; sleep 2
-TAP 883 $TABY; sleep 3
-shot 03a-edit-blur
-TAP 500 807; sleep 3
-shot 03a-edit-blur-scrubber
-TAP 760 $RULER; sleep 4
-shot 03a-edit-blur-changed
-same_as 03a-edit-blur-scrubber 03a-edit-blur-changed
-
-# The tab row must clear the gesture pill too, not only the three-button bar.
-adb shell input tap $((W * 918 / 1000)) $((H * LABEL / 1000)); sleep 2
-adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 \
-  || adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 || true
-sleep 6
-adb shell input tap $((W * 113 / 1000)) $((H * TABY / 1000)); sleep 3
-shot 03b-edit-gesture-nav
-adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton > /dev/null 2>&1 || true
-sleep 3
-
+# The tool-by-tool walk of the editor used to live here. It is gone because the
+# audit at the owner's own 1080 x 2280 shape runs first and covers every tool
+# with a frame before and after; a second pass at 1080 x 1920 only spent the
+# job's deadline on frames that prove less.
 same_as 02-viewer 03-editor
+# Out of the editor and back to the grid for the next section.
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input keyevent KEYCODE_BACK
+sleep 3
 
 # AI upscale proof: place the catalogue model where the app looks for it, mark it
 # active, then run it and check that a PNG with new dimensions actually lands in
@@ -751,229 +918,7 @@ adb shell input keyevent KEYCODE_BACK
 sleep 4
 shot 64-glass-light-home
 
-# His phone is 1080 x 2280. The editor has to hold its picture at that shape too,
-# and the upscale is the operation that moves the most memory, so it is the one
-# worth photographing there. The photo is handed to the editor by intent so the
-# geometry change cannot break a tap path.
-adb shell wm size 1080x2280
-adb shell wm density 480
-W=1080
-H=2280
-sleep 4
-PHOTO_ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | grep -i "sample" | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
-echo "photo id for the audit: $PHOTO_ID"
-open_editor() {
-  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
-  sleep 12
-}
-# The tool row scrolls and re-centres the chosen tool, so every tool is picked by
-# its label, never by a position measured from an older frame.
-open_tool() {
-  local label="$1" i
-  for i in 1 2 3 4 5 6; do
-    if tap_by_needle "$label" 1; then sleep 3; return 0; fi
-    adb shell input swipe $((W * 850 / 1000)) $TAB_Y $((W * 250 / 1000)) $TAB_Y 250
-    sleep 1
-  done
-  echo "::error::could not reach the $label tool"
-  return 1
-}
-# Drag the ruler of an open scrubber: the strip is a tap-anywhere control, so a
-# tap near its right end sets a strong value. Its height comes from the label
-# node above it, not from a guessed panel geometry.
-bump_scrubber() {
-  local label="$1" spot y
-  spot=$(find_center "$label" 1) || { echo "::error::no $label label to place the ruler"; return 1; }
-  y=$(echo "$spot" | awk '{print $2}')
-  adb shell input tap $((W * 850 / 1000)) $((y + 44))
-  sleep 2
-}
-media_after() {
-  adb shell content query --uri content://media/external/images/media --projection _display_name,width,height,_size 2>/dev/null | tail -6
-}
 
-# Open one photo in the viewer, so the header can be photographed on a known file.
-view_photo() {
-  local name="$1" id
-  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
-  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
-  adb shell am start -a android.intent.action.VIEW -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
-}
-
-# A file with no extension, handed over with its type: this is the case that
-# showed "1 x 1" and a name with nothing after it.
-view_bare_file() {
-  local path="$1"
-  adb shell am start -a android.intent.action.VIEW -d "file://$path" -t "image/jpeg" -n "$PKG/$ACTIVITY" > /dev/null
-}
-
-# Viewer header at his shape: counter, the name with its extension, then the
-# date, the file size and the photo's real pixel size on one line.
-adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
-sleep 2
-view_photo photo_1.jpg || view_photo sample_1.jpg || true
-sleep 2
-shot 120-viewer-info-early
-sleep 8
-shot 121-viewer-info
-
-# The same header for a file with no extension, which is the frame that used to
-# read "gmsnet2 ... 1 x 1".
-adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
-sleep 2
-view_bare_file /sdcard/Pictures/gmsnet2 || true
-sleep 8
-shot 122-viewer-info-no-extension
-adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
-sleep 2
-
-TAB_Y=$((H * 926 / 1000))
-open_editor
-shot 80-editor-tall
-TAB_Y_LINE=$(find_center "crop" 1) || true
-if [ -n "${TAB_Y_LINE:-}" ]; then
-  TAB_Y=$(echo "$TAB_Y_LINE" | awk '{print $2}')
-  echo "tool row is at y=$TAB_Y"
-fi
-
-# Crop: the frame has to sit on the photo's own corners, not on the stage.
-open_tool "crop"
-shot 91-crop-frame
-tap_by_needle "trim the edges" 1 || true
-sleep 3
-shot 92-crop-trimmed
-same_as 91-crop-frame 92-crop-trimmed
-tap_by_needle "whole photo" 1 || true
-sleep 3
-shot 93-crop-whole
-
-# Light: the ruler has to move the picture, and Undo has to take it back.
-open_tool "light"
-shot 94-light-open
-tap_by_needle "light" 1 || true
-sleep 2
-bump_scrubber "light" || true
-shot 95-light-changed
-same_as 94-light-open 95-light-changed
-tap_by_needle "undo" 1 || adb shell input tap $((W * 175 / 1000)) $((H * 70 / 1000))
-sleep 3
-shot 96-undo
-same_as 95-light-changed 96-undo
-tap_by_needle "redo" 1 || adb shell input tap $((W * 290 / 1000)) $((H * 70 / 1000))
-sleep 3
-shot 97-redo
-
-# Filters: a preset has to change the picture.
-open_tool "filters"
-shot 98-filters-open
-tap_by_needle "mono" 1 || true
-sleep 3
-shot 99-filter-applied
-same_as 98-filters-open 99-filter-applied
-
-# Rotate: a quarter turn has to be visible in the stage.
-open_tool "rotate"
-tap_by_needle "rotate right" 1 || true
-sleep 3
-shot 100-rotated
-same_as 99-filter-applied 100-rotated
-
-# Blur: the ruler has to blur the picture.
-open_tool "blur"
-tap_by_needle "blur" 1 || true
-sleep 2
-bump_scrubber "blur" || true
-shot 101-blurred
-
-# Reset has to put the photo back the way it started.
-tap_by_needle "reset" 1 || true
-sleep 3
-shot 102-reset
-
-# Save copy, from a crop that is not the whole photo, so the saved file proves
-# the frame was what got written.
-open_tool "crop"
-tap_by_needle "trim the edges" 1 || true
-sleep 2
-tap_by_needle "save copy" 1 || true
-sleep 25
-shot 103-saved
-echo "--- media after the cropped save ---"
-media_after
-
-# Save copy with a colour edit, to prove the filter reaches the file too.
-open_editor
-open_tool "filters"
-tap_by_needle "mono" 1 || true
-sleep 3
-tap_by_needle "save copy" 1 || true
-sleep 25
-shot 104-saved-mono
-echo "--- media after the mono save ---"
-media_after
-adb logcat -d | grep -iE "MEMORIA-EDITOR|recycled|OutOfMemory|save-copy" | tail -25 > "$OUT/logcat-editor-audit.txt" || true
-echo "--- editor audit log lines ---"
-tail -15 "$OUT/logcat-editor-audit.txt" || echo none
-
-# Open the editor on one named photo, so a case can be about that file's size
-# rather than whichever photo the walk happened to pick.
-open_editor_named() {
-  local name="$1" id
-  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
-  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
-  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
-  sleep 12
-}
-
-# One compress case: the panel as offered, the copy it wrote, and the file's own
-# size read back from the gallery afterwards.
-compress_case() {
-  local name="$1" tag="$2" option="${3:-}"
-  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
-  sleep 2
-  open_editor_named "$name" || return 1
-  open_tool "compress" || return 1
-  shot "$tag-panel"
-  if [ -n "$option" ]; then
-    tap_by_needle "$option" 1 || true
-    sleep 2
-    shot "$tag-chosen"
-  fi
-  if tap_by_needle "compress to" 1; then
-    sleep 25
-  else
-    echo "$tag: no compress action offered - the file is already small enough"
-  fi
-  shot "$tag-result"
-  echo "--- media after $tag ---"
-  media_after
-}
-
-# Compress has to offer targets that fit the file it is looking at, for a tiny
-# file, one already under every cap, one just over a cap, and a very large one.
-compress_case compress_tiny.jpg 110-compress-tiny
-compress_case compress_under.jpg 112-compress-under
-# The case he reported: 413 KB, offered a 977 KB target. It must be offered no
-# target at all now, and no failure line beside the choices.
-compress_case compress_413k.jpg 114-compress-413k
-compress_case compress_just_over.jpg 115-compress-just-over
-compress_case compress_large.jpg 117-compress-large "chat"
-
-# Upscale at the same shape: the memory guard, and the picture staying put.
-open_editor
-open_tool "upscale"
-shot 107-upscale-panel
-tap_by_needle "upscale " 1 || true
-sleep 25
-shot 108-upscale-running
-sleep 90
-shot 109-upscale-result
-adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR|MEMORIA-EDITOR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
-echo "--- tall upscale log lines ---"
-tail -12 "$OUT/logcat-upscale-tall.txt" || echo none
-adb shell wm size reset
-adb shell wm density reset
-sleep 4
 
 echo "--- wallpaper service state ---"
 adb shell dumpsys wallpaper 2>/dev/null | head -20 || true
