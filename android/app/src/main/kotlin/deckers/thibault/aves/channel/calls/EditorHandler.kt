@@ -17,6 +17,8 @@ import android.util.Log
 import androidx.core.net.toUri
 import kotlinx.coroutines.withContext
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
+import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.FutureTarget
 import deckers.thibault.aves.glide.AvesAppGlideModule
 import deckers.thibault.aves.model.ContentAddress
@@ -272,9 +274,14 @@ class EditorHandler(
         )
         var target: FutureTarget<Bitmap>? = null
         try {
+            // The decode is bounded to the size this tool can write anyway. A
+            // full-size decode of an 8 MB photo is 48 MB of bitmap, and on a
+            // 4 GB phone that is enough to have the app killed mid-compress: the
+            // owner's large photo took the gallery down to the launcher.
             target = Glide.with(context.applicationContext)
                 .asBitmap()
                 .apply(AvesAppGlideModule.uncachedFullImageOptions)
+                .apply(RequestOptions.downsampleOf(DownsampleStrategy.CENTER_INSIDE).override(MAX_EDGE, MAX_EDGE))
                 .load(AvesAppGlideModule.getModel(context, contentAddress))
                 .submit()
             var bitmap = withContext(Dispatchers.IO) { target.get() }

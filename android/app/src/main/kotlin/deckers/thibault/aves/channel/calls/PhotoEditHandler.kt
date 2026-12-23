@@ -339,7 +339,10 @@ class PhotoEditHandler(private val context: Context, messenger: BinaryMessenger)
     }
 
     private fun save(bitmap: Bitmap, name: String): Uri? {
-        val fileName = "${name}_edit.jpg"
+        // Each copy gets its own name. Two saves from the same photo used to
+        // write the same file, so the second one silently replaced the first.
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val fileName = "${name}_edit_${stamp}.jpg"
         val relativePath = "${Environment.DIRECTORY_PICTURES}/Aves"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {

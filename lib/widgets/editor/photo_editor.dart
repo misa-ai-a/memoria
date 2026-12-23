@@ -1586,6 +1586,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   List<(String, int, String)> _targetOptions() {
     final bytes = _originalBytes;
     if (bytes <= 0) return const [];
+    if (bytes <= comfortableBytes) return const [];
     final out = <(String, int, String)>[];
     void add(String title, int target, String reason) {
       if (target <= 0 || target >= bytes) return;
@@ -1816,7 +1817,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final target = _effectiveTarget;
     // A file that every service already takes gets no target at all: the panel
     // says what it is and why nothing needs doing.
-    final nothingToGain = _originalBytes > 0 && options.isEmpty;
+    // A file that chat and mail already take gets no target at all, whatever
+    // options could be computed for it: offering a 206 KB target for a 413 KB
+    // photo is the nonsense the owner reported.
+    final nothingToGain = _originalBytes > 0 && _originalBytes <= comfortableBytes;
     final sizeUnknown = _originalBytes <= 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
