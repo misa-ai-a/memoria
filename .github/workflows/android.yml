@@ -98,7 +98,20 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --flavor izzy --target lib/main_izzy.dart --target-platform android-arm,android-arm64,android-x64
+          # Maven Central answered 429 Too Many Requests twice today and took the
+          # release with it. A rate limit from someone else's server is not a
+          # reason a build cannot be published, so the build backs off and tries
+          # again before it gives up.
+          for attempt in 1 2 3 4; do
+            echo "release build attempt $attempt"
+            if flutter build apk --release --flavor izzy --target lib/main_izzy.dart --target-platform android-arm,android-arm64,android-x64; then
+              exit 0
+            fi
+            echo "::warning::release build attempt $attempt failed; backing off"
+            sleep $((attempt * 45))
+          done
+          echo "::error::release build failed after 4 attempts"
+          exit 1
 
       - name: Verify signature, version and size
         run: |
