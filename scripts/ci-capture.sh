@@ -199,11 +199,12 @@ open_viewer_menu() {
     if menu_rows_visible; then return 0; fi
     echo "--- after the more-options tap ---"; viewer_menu_rows
   fi
-  for i in 1 2; do
-    case $i in
-      1) adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000)) ;;
-      2) adb shell input tap $((W * 914 / 1000)) $((H * 882 / 1000)) ;;
-    esac
+  # Up to four taps: on the viewer a tap on the photo area only toggles the action
+  # bar, so an odd number of them leaves the bar hidden and never opens the menu.
+  # The video step worked because its bar started hidden; the photo step started
+  # with the bar visible and its two taps just turned the bar off and on again.
+  for i in 1 2 3 4; do
+    adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
     sleep 2
     if menu_rows_visible; then return 0; fi
     echo "--- after measured tap $i ---"; viewer_menu_rows
