@@ -85,7 +85,10 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           test -s "$RUNNER_TEMP/release.jks"
 
-      - name: Build arm64 izzy release
+      # One APK for every phone the app supports. A per-ABI split meant the
+      # published file only ran on arm64, and a fat APK is what a person can
+      # sideload without working out what their phone is.
+      - name: Build universal izzy release
         env:
           AVES_STORE_FILE: ${{ runner.temp }}/release.jks
           AVES_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
@@ -94,12 +97,12 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --flavor izzy --target lib/main_izzy.dart --split-per-abi
+          flutter build apk --release --flavor izzy --target lib/main_izzy.dart --target-platform android-arm,android-arm64,android-x64
 
       - name: Verify signature, version and size
         run: |
           set -euo pipefail
-          APK=build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
+          APK=build/app/outputs/flutter-apk/app-izzy-release.apk
           test -s "$APK"
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
           VCODE=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
@@ -108,6 +111,28 @@ jobs:
             echo "::error::versionCode $VCODE is not above the last published build (18902); Android would refuse the update"
             exit 1
           fi
+          # The file itself must be an APK, not a zip that contains one. That is
+          # exactly what shipped before: Android answers it with "There was a
+          # problem parsing the package" and never gets as far as installing.
+          python3 - "$APK" <<'CHECK'
+          import sys, zipfile
+          path = sys.argv[1]
+          with open(path, 'rb') as f:
+              magic = f.read(4)
+          if magic[:2] != b'PK':
+              sys.exit(f'{path} is not a zip container: {magic!r}')
+          names = zipfile.ZipFile(path).namelist()
+          if 'AndroidManifest.xml' not in names:
+              nested = [n for n in names if n.endswith('.apk')]
+              sys.exit(f'{path} has no AndroidManifest.xml; nested apks: {nested}')
+          abis = sorted({n.split('/')[1] for n in names if n.startswith('lib/')})
+          print('ABIs in the package:', ', '.join(abis) or 'none')
+          for want in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+              if want not in abis:
+                  sys.exit(f'{path} is missing the {want} native libraries')
+          CHECK
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^native-code:" || true
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs "$APK"
           CERT=$("$APKSIGNER" verify --print-certs "$APK" | sed -n "s/.*SHA-256 digest: //p" | head -1)
@@ -119,10 +144,42 @@ jobs:
           echo "SIZE_BYTES=$(stat -c %s "$APK")" >> "$GITHUB_ENV"
           echo "MD5=$(md5sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
+      # A file that parses is not the same as a file that installs. Android 9 is
+      # the floor the app supports, so the real release APK is installed there.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install the release APK on Android 9
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            APK=build/app/outputs/flutter-apk/app-izzy-release.apk
+            adb install -r "$APK"
+            adb shell pm list packages | grep -q 'com.anurag008w.memoria' || { echo "::error::package did not install"; exit 1; }
+            adb shell am start -n com.anurag008w.memoria/deckers.thibault.aves.MainActivity
+            sleep 25
+            PID=$(adb shell pidof com.anurag008w.memoria | tr -d '\r')
+            echo "pid after launch: $PID"
+            test -n "$PID" || { echo "::error::the installed app did not stay running"; exit 1; }
+            adb exec-out screencap -p > /tmp/release-install.png
+            echo "install screenshot bytes: $(stat -c %s /tmp/release-install.png)"
+
+      # The artifact is a zip; whatever publishes it must upload the .apk inside,
+      # never the zip. That mistake shipped a file Android could not parse.
       - uses: actions/upload-artifact@v4
         with:
-          name: memoria-izzy-arm64
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
+          name: memoria-izzy-universal
+          path: build/app/outputs/flutter-apk/app-izzy-release.apk
           if-no-files-found: error
 
       - name: Publish release
@@ -133,7 +190,7 @@ jobs:
           MD5: ${{ env.MD5 }}
         run: |
           set -euo pipefail
-          APK=build/app/outputs/flutter-apk/app-arm64-v8a-izzy-release.apk
+          APK=build/app/outputs/flutter-apk/app-izzy-release.apk
           TAG="aves-fork-2026-12-21-2"
           cat > notes.md <<'NOTES'
           The editor's new look, for a phone running Android 9 and up.

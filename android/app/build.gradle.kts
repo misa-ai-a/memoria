@@ -186,11 +186,19 @@ androidComponents {
 
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterType.ABI }?.identifier
+            val versionCode = output.versionCode.get()
             val baseAbiVersionCode = abiCodes[abi]
             if (baseAbiVersionCode != null) {
-                val versionCode = output.versionCode.get()
                 val versionCodeOverride = versionCode * 100 + baseAbiVersionCode
                 println("  output versionCodeOverride=$versionCodeOverride for versionCode=$versionCode abi=$abi")
+                output.versionCode = versionCodeOverride
+            } else if (abi == null) {
+                // A universal APK carries every ABI, so it gets the highest code
+                // of the set: 9 sits above armeabi-v7a 1 and arm64-v8a 2, and a
+                // plain versionCode would be a downgrade next to a per-ABI build
+                // already on the phone, which Android refuses to install.
+                val versionCodeOverride = versionCode * 100 + 9
+                println("  output versionCodeOverride=$versionCodeOverride for versionCode=$versionCode abi=universal")
                 output.versionCode = versionCodeOverride
             }
         }
