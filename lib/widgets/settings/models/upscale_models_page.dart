@@ -176,9 +176,15 @@ class _UpscaleModelsPageState extends State<UpscaleModelsPage> {
       body: ListView(
         padding: const EdgeInsets.only(top: RefraSpacing.large),
         children: [
+          // Grouped by the phone a model is built for, so the heavy ones are a
+          // deliberate choice rather than the first thing on the page.
           RefraSection(
-            title: 'MODELS',
-            children: [for (final model in upscaleCatalogue) _buildRow(model)],
+            title: 'FOR A 4 GB PHONE',
+            children: [for (final model in upscaleCatalogue.where((m) => m.tier == UpscaleTier.lowRam)) _buildRow(model)],
+          ),
+          RefraSection(
+            title: 'FOR A PHONE WITH 6 GB OR MORE',
+            children: [for (final model in upscaleCatalogue.where((m) => m.tier == UpscaleTier.highRam)) _buildRow(model)],
           ),
           RefraSection(
             title: 'ABOUT',

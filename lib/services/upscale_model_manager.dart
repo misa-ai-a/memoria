@@ -49,6 +49,10 @@ class UpscaleModel {
   /// unless the user picks another.
   final bool isDefault;
 
+  /// Which phones this model is meant for. The catalogue is grouped by this, so
+  /// a model built for a 6 GB phone is never the first thing a 4 GB phone sees.
+  final UpscaleTier tier;
+
   const UpscaleModel({
     required this.id,
     required this.title,
@@ -60,8 +64,18 @@ class UpscaleModel {
     required this.licence,
     required this.licenceShort,
     required this.speed,
+    required this.tier,
     this.isDefault = false,
   });
+}
+
+/// Which class of phone a model is for.
+enum UpscaleTier {
+  /// Runs on a 4 GB phone, the floor this app supports.
+  lowRam,
+
+  /// Wants 6 GB or more. Listed, downloadable, and never a surprise.
+  highRam,
 }
 
 final List<UpscaleModel> upscaleCatalogue = [
@@ -78,6 +92,7 @@ final List<UpscaleModel> upscaleCatalogue = [
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang; 4-block conversion)',
     licenceShort: 'BSD-3-Clause',
     speed: 'about 2 minutes a photo',
+    tier: UpscaleTier.lowRam,
     isDefault: true,
   ),
   UpscaleModel(
@@ -91,6 +106,7 @@ final List<UpscaleModel> upscaleCatalogue = [
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
     licenceShort: 'BSD-3-Clause',
     speed: 'about an hour a photo on a 4 GB phone',
+    tier: UpscaleTier.lowRam,
   ),
   UpscaleModel(
     id: 'realesr_animevideov3',
@@ -103,6 +119,7 @@ final List<UpscaleModel> upscaleCatalogue = [
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
     licenceShort: 'BSD-3-Clause',
     speed: 'about a minute a photo',
+    tier: UpscaleTier.lowRam,
   ),
   UpscaleModel(
     id: 'realesrgan_x4_anime_6b',
@@ -115,8 +132,25 @@ final List<UpscaleModel> upscaleCatalogue = [
     licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
     licenceShort: 'BSD-3-Clause',
     speed: 'several minutes a photo, and slow to download',
+    tier: UpscaleTier.lowRam,
+  ),
+  UpscaleModel(
+    id: 'realesrgan_x4plus',
+    title: 'Real-ESRGAN x4 plus (full)',
+    description: 'The original full-size model: the best detail of anything here, and it needs a phone with memory to spare.',
+    url: Uri.parse('https://huggingface.co/universonic/RealESRGAN/resolve/main/RealESRGAN_x4plus_fp32.onnx'),
+    byteSize: 67051997,
+    sha256: 'da8f300d2199427a57821ac34762b4f3fbab8f6df1c6d189422f885b59ff5d23',
+    declaredRamFloorGb: 6,
+    licence: 'BSD-3-Clause (Real-ESRGAN, Xintao Wang)',
+    licenceShort: 'BSD-3-Clause',
+    speed: 'tens of minutes a photo, 64 MB to download',
+    tier: UpscaleTier.highRam,
   ),
 ];
+
+/// The full-quality model, for phones that can hold it.
+UpscaleModel get highTierExample => upscaleCatalogue.firstWhere((m) => m.tier == UpscaleTier.highRam);
 
 /// The model offered when nothing is installed.
 UpscaleModel get defaultUpscaleModel => upscaleCatalogue.firstWhere((m) => m.isDefault, orElse: () => upscaleCatalogue.first);
