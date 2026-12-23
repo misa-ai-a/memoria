@@ -638,7 +638,9 @@ adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 8
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
-tap_by_needle "more options" 1 || true
+# The viewer's own buttons carry no text in the accessibility dump, so this one
+# stays a measured tap on the overflow button.
+adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
 sleep 3
 shot 50-viewer-menu
 tap_by_needle "set wallpaper" 1 || true
@@ -650,7 +652,10 @@ shot 51b-wallpaper-choice
 tap_by_needle "apply" 1 || true
 sleep 8
 shot 52-wallpaper-applied
+same_as 51-wallpaper-dialog 52-wallpaper-applied
 # Glass, lit: the style card and the Light mode circle, then the collection.
+# Leave the viewer first: the drawer button only exists on the collection.
+back_to_collection || true
 tap_by_needle "navigation menu" 1 || true
 sleep 3
 tap_by_needle "settings" 1 || true
@@ -681,6 +686,7 @@ shot 70-navigation
 tap_by_text "Bottom navigation" 1 || true
 sleep 5
 shot 71-bottom-nav
+same_as 70-navigation 71-bottom-nav
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell input keyevent KEYCODE_BACK

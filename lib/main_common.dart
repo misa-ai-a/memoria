@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'package:aves/app_flavor.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/widgets/aves_app.dart';
+import 'package:aves/widgets/common/memoria_error_box.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,9 +34,9 @@ void mainCommon(AppFlavor flavor, {Map<String, Object?>? debugIntentData}) {
   // Errors during the widget build phase will show by default:
   // - in debug mode: error on red background
   // - in profile/release mode: plain grey background
-  // This can be modified via `ErrorWidget.builder`
-  // ErrorWidget.builder = (details) => ErrorWidget(details.exception);
+  // A grey block tells nobody which widget broke, so name the failure instead.
   // cf https://docs.flutter.dev/testing/errors
+  ErrorWidget.builder = (details) => MemoriaErrorBox(details: details);
 
   LeakTracking.start();
   FlutterMemoryAllocations.instance.addListener(
