@@ -1560,7 +1560,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       case _Tool.text:
         return 180;
       case _Tool.compress:
-        return 196;
+        return 262;
       case _Tool.upscale:
         return 168;
       default:
@@ -1599,7 +1599,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       add('$title · ${_sizeLabel(cap)}', cap, reason);
     }
     out.sort((a, b) => b.$2.compareTo(a.$2));
-    return out;
+    // Three at most: the action row and the choices have to fit in the panel
+    // without the choices sliding below the fold, where they read as absent.
+    return out.length > 3 ? out.sublist(0, 3) : out;
   }
 
   /// The target the action row will use: the chosen one when it is still one of
@@ -1608,8 +1610,15 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final options = _targetOptions();
     if (options.isEmpty) return 0;
     if (options.any((o) => o.$2 == _targetBytes)) return _targetBytes;
+    // A size the owner picked by hand is honoured as long as it is still a real
+    // reduction for this file, instead of being quietly replaced by an option.
+    if (_targetIsCustom) return _targetBytes;
     return options.first.$2;
   }
+
+  /// A hand-picked size that is inside the range this file allows.
+  bool get _targetIsCustom =>
+      _targetBytes >= minTargetBytes && _originalBytes > 0 && _targetBytes < _originalBytes && !_targetOptions().any((o) => o.$2 == _targetBytes);
 
   /// The top of the custom picker: never at or above the file's own size.
   int get _customCeilingKb {
@@ -1844,9 +1853,29 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             ),
           )
         else ...[
-          // The action first, and it names the size it will write, so the row
-          // cannot be mistaken for a dead button or for a target the file
-          // already meets.
+          // The outcome sits at the top, where the reveal scrolls to, so a
+          // finished compress is visible without hunting down the panel.
+          if (result != null)
+            _resultCard(
+              headline: '${_sizeLabel(result.bytes)} now',
+              numbers: 'was ${_sizeLabel(_originalBytes)} · target ${_sizeLabel(result.targetBytes)} · '
+                  '${result.width} × ${result.height} · quality ${result.quality}',
+              destination: 'Saved to Pictures/Memoria',
+              onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
+            ),
+          if (_note != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle_outline, size: 18, color: _t.colorScheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(_note!, style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurface))),
+                ],
+              ),
+            ),
+          // The action names the size it will write, so the row cannot be
+          // mistaken for a dead button or for a target the file already meets.
           _row(
             Icons.compress,
             _busy ? 'Compressing…' : 'Compress to ${_sizeLabel(target)}',
@@ -1861,32 +1890,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
               onTap: _busy ? null : () => setState(() => _targetBytes = bytes),
             ),
           _choiceRow(
-            title: options.any((o) => o.$2 == _targetBytes) ? 'Custom size' : 'Custom · ${(_targetBytes / 1000).round()} KB',
-            reason: 'Type or slide a size from ${minTargetBytes ~/ 1000} KB up to ${_customCeilingKb} KB',
-            selected: !options.any((o) => o.$2 == _targetBytes),
+            title: _targetIsCustom ? 'Custom · ${(_targetBytes / 1000).round()} KB' : 'Custom size',
+            reason: 'Type or slide a size from ${minTargetBytes ~/ 1000} KB up to ${_customCeilingKb} KB, under this file\'s own size',
+            selected: _targetIsCustom,
             onTap: _busy ? null : () => setState(() => _detail = 'size'),
             trace: 'custom size row',
           ),
         ],
-        if (_note != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(
-              children: [
-                Icon(Icons.check_circle_outline, size: 18, color: _t.colorScheme.primary),
-                const SizedBox(width: 10),
-                Expanded(child: Text(_note!, style: _t.textTheme.bodySmall?.copyWith(color: _t.colorScheme.onSurface))),
-              ],
-            ),
-          ),
-        if (result != null)
-          _resultCard(
-            headline: '${_sizeLabel(result.bytes)} now',
-            numbers: 'was ${_sizeLabel(_originalBytes)} · target ${_sizeLabel(result.targetBytes)} · '
-                '${result.width} × ${result.height} · quality ${result.quality}',
-            destination: 'Saved to Pictures/Memoria',
-            onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
-          ),
         if (_busy) _progressLine(null, 'Compressing a copy…'),
         const SizedBox(height: 4),
       ],
