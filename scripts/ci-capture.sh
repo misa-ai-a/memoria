@@ -50,10 +50,29 @@ done
 # emulator cannot reach the download.
 MODEL="/tmp/realesrgan.ort"
 
+# adb root restarts adbd, and wait-for-device can return before the new daemon is
+# up: the command after it then runs as the shell user, which cannot touch the
+# app's data directory. Every root step waits for uid 0 instead of guessing.
+adb_root() {
+  adb root > /dev/null 2>&1 || true
+  local i
+  for i in $(seq 1 15); do
+    adb wait-for-device > /dev/null 2>&1 || true
+    if [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = "0" ]; then return 0; fi
+    sleep 1
+  done
+  echo "::warning::adb root did not come up; app data stays out of reach"
+  return 1
+}
+
+adb_unroot() {
+  adb unroot > /dev/null 2>&1 || true
+  adb wait-for-device > /dev/null 2>&1 || true
+}
+
 install_model_push() {
   [ -s "$MODEL" ] || return 1
-  adb root > /dev/null 2>&1 || true
-  adb wait-for-device
+  adb_root || return 1
   adb shell mkdir -p "/data/user/0/$PKG/files/models" || true
   adb push "$MODEL" "/data/user/0/$PKG/files/models/realesrgan_x4_anime.onnx" > /dev/null || return 1
   printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale_models.json
@@ -61,16 +80,16 @@ install_model_push() {
   UID_GID=$(adb shell stat -c '%u:%g' "/data/user/0/$PKG" | tr -d '\r')
   adb shell chown -R "$UID_GID" "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
   adb shell restorecon -R "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
-  adb unroot > /dev/null 2>&1 || true
-  adb wait-for-device
+  adb_unroot
 }
 
 remove_model() {
-  adb root > /dev/null 2>&1 || true
-  adb wait-for-device
+  adb_root || return 1
   adb shell rm -rf "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
-  adb unroot > /dev/null 2>&1 || true
-  adb wait-for-device
+  adb_unroot
+  if model_installed; then
+    echo "::warning::the model is still on the device after remove_model"
+  fi
 }
 
 model_installed() {
