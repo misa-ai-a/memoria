@@ -74,6 +74,19 @@ tap_bounds_center() {
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
+# The centre of a labelled node, printed as "x y": a ruler strip carries no text
+# of its own, so its height is taken from the label above it.
+find_center() {
+  local needle="$1" nth="${2:-1}" bounds nums x1 y1 x2 y2
+  ui_dump || return 1
+  bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | sed -n "${nth}p")
+  if [ -z "$bounds" ]; then return 1; fi
+  nums=$(echo "$bounds" | grep -o '[0-9]*')
+  x1=$(echo "$nums" | sed -n 1p); y1=$(echo "$nums" | sed -n 2p)
+  x2=$(echo "$nums" | sed -n 3p); y2=$(echo "$nums" | sed -n 4p)
+  echo $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+
 tap_by_needle() {
   local needle="$1" nth="${2:-1}" bounds
   ui_dump || return 1
@@ -748,6 +761,8 @@ shot 64-glass-light-home
 # geometry change cannot break a tap path.
 adb shell wm size 1080x2280
 adb shell wm density 480
+W=1080
+H=2280
 sleep 4
 PHOTO_ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | grep -i "sample" | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
 echo "photo id for the audit: $PHOTO_ID"
@@ -755,112 +770,143 @@ open_editor() {
   adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
   sleep 12
 }
-# The five tools that fit the row, measured on the owner's own frame.
-TAB_LIGHT=$((W * 131 / 1000))
-TAB_FILTERS=$((W * 325 / 1000))
-TAB_CROP=$((W * 514 / 1000))
-TAB_ROTATE=$((W * 705 / 1000))
-TAB_BLUR=$((W * 888 / 1000))
+# The tool row scrolls and re-centres the chosen tool, so every tool is picked by
+# its label, never by a position measured from an older frame.
+open_tool() {
+  local label="$1" i
+  for i in 1 2 3 4 5 6; do
+    if tap_by_needle "$label" 1; then sleep 3; return 0; fi
+    adb shell input swipe $((W * 850 / 1000)) $TAB_Y $((W * 250 / 1000)) $TAB_Y 250
+    sleep 1
+  done
+  echo "::error::could not reach the $label tool"
+  return 1
+}
+# Drag the ruler of an open scrubber: the strip is a tap-anywhere control, so a
+# tap near its right end sets a strong value. Its height comes from the label
+# node above it, not from a guessed panel geometry.
+bump_scrubber() {
+  local label="$1" spot y
+  spot=$(find_center "$label" 1) || { echo "::error::no $label label to place the ruler"; return 1; }
+  y=$(echo "$spot" | awk '{print $2}')
+  adb shell input tap $((W * 850 / 1000)) $((y + 44))
+  sleep 2
+}
+media_after() {
+  adb shell content query --uri content://media/external/images/media --projection _display_name,width,height,_size 2>/dev/null | tail -6
+}
+
 TAB_Y=$((H * 926 / 1000))
 open_editor
 shot 80-editor-tall
+TAB_Y_LINE=$(find_center "crop" 1) || true
+if [ -n "${TAB_Y_LINE:-}" ]; then
+  TAB_Y=$(echo "$TAB_Y_LINE" | awk '{print $2}')
+  echo "tool row is at y=$TAB_Y"
+fi
 
-# Crop: the frame has to sit on the photo's corners, not on the stage.
-adb shell input tap $TAB_CROP $TAB_Y
-sleep 3
+# Crop: the frame has to sit on the photo's own corners, not on the stage.
+open_tool "crop"
 shot 91-crop-frame
 tap_by_needle "trim the edges" 1 || true
 sleep 3
 shot 92-crop-trimmed
+same_as 91-crop-frame 92-crop-trimmed
 tap_by_needle "whole photo" 1 || true
 sleep 3
 shot 93-crop-whole
-same_as 91-crop-frame 93-crop-whole
 
-# Light: the scrubber has to move the picture.
-adb shell input tap $TAB_LIGHT $TAB_Y
-sleep 3
+# Light: the ruler has to move the picture, and Undo has to take it back.
+open_tool "light"
 shot 94-light-open
 tap_by_needle "light" 1 || true
 sleep 2
-adb shell input swipe $((W * 300 / 1000)) $((H * 720 / 1000)) $((W * 800 / 1000)) $((H * 720 / 1000)) 600
-sleep 3
+bump_scrubber "light" || true
 shot 95-light-changed
 same_as 94-light-open 95-light-changed
-
-# Undo has to take that change back, redo has to put it back.
 tap_by_needle "undo" 1 || adb shell input tap $((W * 175 / 1000)) $((H * 70 / 1000))
 sleep 3
 shot 96-undo
+same_as 95-light-changed 96-undo
 tap_by_needle "redo" 1 || adb shell input tap $((W * 290 / 1000)) $((H * 70 / 1000))
 sleep 3
 shot 97-redo
-same_as 95-light-changed 97-redo
 
 # Filters: a preset has to change the picture.
-adb shell input tap $TAB_FILTERS $TAB_Y
-sleep 3
+open_tool "filters"
 shot 98-filters-open
-adb shell input tap $((W * 250 / 1000)) $((H * 740 / 1000))
+tap_by_needle "mono" 1 || true
 sleep 3
 shot 99-filter-applied
 same_as 98-filters-open 99-filter-applied
 
 # Rotate: a quarter turn has to be visible in the stage.
-adb shell input tap $TAB_ROTATE $TAB_Y
-sleep 3
+open_tool "rotate"
 tap_by_needle "rotate right" 1 || true
 sleep 3
 shot 100-rotated
+same_as 99-filter-applied 100-rotated
 
 # Blur: the ruler has to blur the picture.
-adb shell input tap $TAB_BLUR $TAB_Y
-sleep 3
-adb shell input swipe $((W * 300 / 1000)) $((H * 720 / 1000)) $((W * 800 / 1000)) $((H * 720 / 1000)) 600
-sleep 3
+open_tool "blur"
+tap_by_needle "blur" 1 || true
+sleep 2
+bump_scrubber "blur" || true
 shot 101-blurred
 
 # Reset has to put the photo back the way it started.
-tap_by_needle "reset" 1 || adb shell input tap $((W * 560 / 1000)) $((H * 70 / 1000))
+tap_by_needle "reset" 1 || true
 sleep 3
 shot 102-reset
 
-# Save copy, from a crop that is not the whole photo.
-adb shell input tap $TAB_CROP $TAB_Y
-sleep 3
+# Save copy, from a crop that is not the whole photo, so the saved file proves
+# the frame was what got written.
+open_tool "crop"
 tap_by_needle "trim the edges" 1 || true
 sleep 2
-tap_by_needle "save copy" 1 || adb shell input tap $((W * 830 / 1000)) $((H * 70 / 1000))
+tap_by_needle "save copy" 1 || true
 sleep 25
 shot 103-saved
-adb shell content query --uri content://media/external/images/media --projection _display_name,_size > media-after-audit.txt 2>&1 || true
-tail -8 media-after-audit.txt || true
+echo "--- media after the cropped save ---"
+media_after
 
-# Compress: the copy has to be produced, with one truthful outcome.
+# Save copy with a colour edit, to prove the filter reaches the file too.
 open_editor
-adb shell input tap $((W * 700 / 1000)) $TAB_Y
+open_tool "filters"
+tap_by_needle "mono" 1 || true
 sleep 3
-shot 104-compress-panel
+tap_by_needle "save copy" 1 || true
+sleep 25
+shot 104-saved-mono
+echo "--- media after the mono save ---"
+media_after
+adb logcat -d | grep -iE "MEMORIA-EDITOR|recycled|OutOfMemory|save-copy" | tail -25 > "$OUT/logcat-editor-audit.txt" || true
+echo "--- editor audit log lines ---"
+tail -15 "$OUT/logcat-editor-audit.txt" || echo none
+
+# Compress: the copy has to be produced, with one truthful outcome on screen.
+open_editor
+open_tool "compress"
+shot 105-compress-panel
 tap_by_needle "compress a copy" 1 || true
 sleep 25
-shot 105-compressed
-adb logcat -d | grep -iE "MEMORIA-EDITOR|recycled|OutOfMemory" | tail -20 > "$OUT/logcat-editor-audit.txt" || true
-echo "--- editor audit log lines ---"
-tail -12 "$OUT/logcat-editor-audit.txt" || echo none
+shot 106-compressed
+same_as 105-compress-panel 106-compressed
+echo "--- media after compress ---"
+media_after
 
-# Upscale at the same shape, for the memory guard and the picture staying put.
+# Upscale at the same shape: the memory guard, and the picture staying put.
 open_editor
-adb shell input tap $((W * 900 / 1000)) $TAB_Y
-sleep 3
-shot 106-upscale-panel
-tap_by_needle "start" 1 || true
+open_tool "upscale"
+shot 107-upscale-panel
+tap_by_needle "upscale " 1 || true
 sleep 25
-shot 107-upscale-running
+shot 108-upscale-running
 sleep 90
-shot 108-upscale-result
-adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
+shot 109-upscale-result
+adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR|MEMORIA-EDITOR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
 echo "--- tall upscale log lines ---"
-tail -10 "$OUT/logcat-upscale-tall.txt" || echo none
+tail -12 "$OUT/logcat-upscale-tall.txt" || echo none
 adb shell wm size reset
 adb shell wm density reset
 sleep 4
