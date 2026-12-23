@@ -267,7 +267,18 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                       // never seen the menu open on a photo. A pointer-down line
                       // says whether the tap reaches the button at all; the
                       // opened/canceled lines say whether the menu route ran.
-                      child: Listener(
+                      child: Builder(
+                        builder: (probeContext) {
+                          // Where the button believes it is, in screen pixels.
+                          // Without this, a tap that misses it and a tap that is
+                          // swallowed look the same in the log.
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            final box = probeContext.findRenderObject();
+                            if (box is RenderBox && box.hasSize) {
+                              debugPrint('MEMORIA-WALK menu: button rect at ${box.localToGlobal(Offset.zero)} size ${box.size}');
+                            }
+                          });
+                          return Listener(
                         onPointerDown: (event) => debugPrint('MEMORIA-WALK menu: pointer down on the overflow button at ${event.position}'),
                         child: PopupMenuButton<EntryAction>(
                         key: const Key('entry-menu-button'),
@@ -323,6 +334,8 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                         iconSize: IconTheme.of(context).size,
                         popUpAnimationStyle: animations.popUpAnimationStyle,
                         ),
+                          );
+                        },
                       ),
                     ),
                   ),
