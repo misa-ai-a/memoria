@@ -50,6 +50,11 @@ class Coresult internal constructor(private val call: MethodCall, private val me
             val res = Coresult(call, result)
             try {
                 function(call, res)
+            } catch (e: OutOfMemoryError) {
+                // An out of memory error is not an Exception, so it used to
+                // escape this guard and take the whole process down: the owner's
+                // big photo closed the gallery instead of saying it was too big.
+                res.error("oom", "This photo is too big for this phone's memory", null)
             } catch (e: Exception) {
                 res.error("safe-exception", e.message, e.stackTraceToString())
             }
@@ -63,6 +68,8 @@ class Coresult internal constructor(private val call: MethodCall, private val me
             val res = Coresult(call, result)
             try {
                 function(call, res)
+            } catch (e: OutOfMemoryError) {
+                res.error("oom", "This photo is too big for this phone's memory", null)
             } catch (e: Exception) {
                 res.error("safeSuspend-exception", e.message, e.stackTraceToString())
             }

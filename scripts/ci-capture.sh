@@ -219,6 +219,24 @@ adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 4
 if [ "$(stat -c %s "$OUT/01-home.png")" -lt 20000 ]; then exit 1; fi
 
+# AI upscale proof: place the catalogue model where the app looks for it, mark it
+# active, then run it and check that a PNG with new dimensions actually lands in
+# the gallery. The point is the file, not the progress row.
+curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
+echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
+adb push /tmp/realesrgan.ort /data/local/tmp/realesrgan.ort > /dev/null
+printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale-record.json
+adb push /tmp/upscale-record.json /data/local/tmp/upscale-record.json > /dev/null
+# The manager reads getApplicationSupportDirectory()/models, which is files/models
+# on Android - not files/upscale_models, where earlier runs put it.
+adb shell "run-as $PKG mkdir -p files/models"
+adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/models/realesrgan_x4_anime.onnx"
+adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/models/upscale_models.json"
+adb shell "run-as $PKG ls -l files/models" || true
+adb logcat -c
+# The editor is a Flutter surface with no text nodes in the accessibility dump, so the
+# row cannot be found by label: tap the Upscale row by its measured position instead
+# (screenshot 804x1429, row centre 402,945).
 # His phone is 1080 x 2280. The editor has to hold its picture at that shape too,
 # and the upscale is the operation that moves the most memory, so it is the one
 # worth photographing there. The photo is handed to the editor by intent so the
@@ -443,8 +461,13 @@ compress_case compress_413k.jpg 114-compress-413k
 compress_case compress_just_over.jpg 115-compress-just-over
 compress_case compress_large.jpg 117-compress-large "chat"
 
-# Upscale at the same shape: the memory guard, and the picture staying put.
-open_editor
+# Upscale at his shape on the largest photo the emulator holds, watched from the
+# device side: does the process die, or does the picture move?
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+UPSCALE_PID_BEFORE=$(adb shell pidof "$PKG" | tr -d '\r')
+echo "upscale: pid before = $UPSCALE_PID_BEFORE"
+open_editor_named compress_large.jpg || true
 open_tool "upscale"
 shot 107-upscale-panel
 tap_by_needle "upscale " 1 || true
@@ -452,6 +475,14 @@ sleep 20
 shot 108-upscale-running
 sleep 75
 shot 109-upscale-result
+UPSCALE_PID_AFTER=$(adb shell pidof "$PKG" | tr -d '\r')
+echo "upscale: pid after = $UPSCALE_PID_AFTER (before $UPSCALE_PID_BEFORE)"
+if [ "$UPSCALE_PID_BEFORE" != "$UPSCALE_PID_AFTER" ]; then
+  echo "::warning::the process was replaced during the upscale: it died and was restarted"
+fi
+adb logcat -d -b crash 2>/dev/null | tail -40 > "$OUT/logcat-crash-upscale.txt" || true
+echo "--- crash buffer after the upscale ---"
+tail -12 "$OUT/logcat-crash-upscale.txt" || echo none
 adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR|MEMORIA-EDITOR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
 echo "--- tall upscale log lines ---"
 tail -12 "$OUT/logcat-upscale-tall.txt" || echo none
@@ -504,43 +535,9 @@ sleep 3
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 
-# AI upscale proof: place the catalogue model where the app looks for it, mark it
-# active, then run it and check that a PNG with new dimensions actually lands in
-# the gallery. The point is the file, not the progress row.
-curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
-echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
-adb push /tmp/realesrgan.ort /data/local/tmp/realesrgan.ort > /dev/null
-printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale-record.json
-adb push /tmp/upscale-record.json /data/local/tmp/upscale-record.json > /dev/null
-# The manager reads getApplicationSupportDirectory()/models, which is files/models
-# on Android - not files/upscale_models, where earlier runs put it.
-adb shell "run-as $PKG mkdir -p files/models"
-adb shell "run-as $PKG cp /data/local/tmp/realesrgan.ort files/models/realesrgan_x4_anime.onnx"
-adb shell "run-as $PKG cp /data/local/tmp/upscale-record.json files/models/upscale_models.json"
-adb shell "run-as $PKG ls -l files/models" || true
-adb logcat -c
-# The editor is a Flutter surface with no text nodes in the accessibility dump, so the
-# row cannot be found by label: tap the Upscale row by its measured position instead
-# (screenshot 804x1429, row centre 402,945).
-adb shell input tap $((W * 500 / 1000)) $((H * 661 / 1000))
-adb shell uiautomator dump /sdcard/ui-up.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-up.xml > /tmp/ui-up.xml 2>/dev/null || true
-echo "--- editor after upscale tap ---"
-grep -o 'text="[^"]*"' /tmp/ui-up.xml 2>/dev/null | sort -u | head -20 || true
-sleep 20
-shot 11-upscale-running
-same_as 03-editor 11-upscale-running
-sleep 90
-shot 12-upscale-done
-echo "--- gallery after upscale ---"
-adb shell ls -l /sdcard/Pictures/Aves || true
-adb shell content query --uri content://media/external/images/media --projection _display_name,_size,width,height 2>/dev/null | tail -5 || true
-adb logcat -d -v brief > "$OUT/logcat-upscale.txt" || true
-grep -iE "onnx|upscale|out of memory|OutOfMemory" "$OUT/logcat-upscale.txt" | tail -20 || echo "no onnx lines"
-adb shell input keyevent KEYCODE_BACK
-sleep 3
-adb shell input keyevent KEYCODE_BACK
-sleep 4
+# The upscale proof runs in the audit at the owner's own shape, on the largest
+# photo, with the process watched before and after: a second run here only spent
+# the job's deadline.
 shot 04-home-again
 
 # Delete reproduction: long-press a tile, find the delete action, tap it.

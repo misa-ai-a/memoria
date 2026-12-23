@@ -88,6 +88,17 @@ class EditorHandler(
         // factor, so a huge photo is sampled to what will fit instead of being
         // decoded at full size and then failing.
         val sourceCapPixels = maxOutputPixels / (scale.toLong() * scale)
+        // Priced before it starts: the capped source, the upscaled result and the
+        // model's own working tiles.
+        run {
+            val side = kotlin.math.sqrt(sourceCapPixels.toDouble()).toInt()
+            val need = bitmapMb(side, side) * 4
+            val refusal = requireMemory(need, freeMb(), "Upscaling this photo")
+            if (refusal != null) {
+                result.error("oom", refusal, null)
+                return
+            }
+        }
         val bitmap = try {
             decodeCappedToPixels(uriString, sourceCapPixels)
         } catch (e: Exception) {
@@ -272,6 +283,21 @@ class EditorHandler(
             path = null,
             pageId = null,
         )
+        // Priced before it starts: the decode is bounded to MAX_EDGE, and the
+        // pass needs the decode, its orientation copy and the encoder's buffer.
+        val bounds = sourceBounds(uriString.toUri())
+        if (bounds != null) {
+            val (sw, sh) = bounds
+            val longEdge = maxOf(sw, sh)
+            val factor = if (longEdge > MAX_EDGE) MAX_EDGE.toDouble() / longEdge else 1.0
+            val need = bitmapMb((sw * factor).toInt(), (sh * factor).toInt()) * 3
+            val refusal = requireMemory(need, freeMb(), "Compressing a photo this size")
+            if (refusal != null) {
+                result.error("oom", refusal, null)
+                return
+            }
+        }
+
         var target: FutureTarget<Bitmap>? = null
         try {
             // The decode is bounded to the size this tool can write anyway. A
@@ -361,6 +387,39 @@ class EditorHandler(
             // and only if there is one.
             target?.let { runCatching { Glide.with(context.applicationContext).clear(it) } }
         }
+    }
+
+    /** What a decoded bitmap of this size costs, in MB. Four bytes a pixel. */
+    private fun bitmapMb(width: Int, height: Int): Int = ((width.toLong() * height * 4) / (1024 * 1024)).toInt()
+
+    /** What this process can still get before the system kills it. */
+    private fun freeMb(): Int {
+        val runtime = Runtime.getRuntime()
+        val free = runtime.freeMemory() + (runtime.maxMemory() - runtime.totalMemory())
+        return (free / (1024 * 1024)).toInt()
+    }
+
+    /** The source's pixel size, read from its header without decoding it. */
+    private fun sourceBounds(uri: Uri): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            if (options.outWidth > 0 && options.outHeight > 0) options.outWidth to options.outHeight else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Price an operation before it starts.
+     *
+     * A photo that cannot fit says so in a line the owner can read, instead of
+     * being attempted and taking the process down halfway through.
+     */
+    private fun requireMemory(needMb: Int, haveMb: Int, what: String): String? {
+        if (needMb <= 0) return null
+        if (needMb <= haveMb) return null
+        return "$what needs about $needMb MB and this phone has $haveMb MB free. Close other apps and try again."
     }
 
     private fun encodeJpeg(bitmap: Bitmap, quality: Int): ByteArray {
