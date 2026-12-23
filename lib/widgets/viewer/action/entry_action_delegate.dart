@@ -322,42 +322,6 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
     }
   }
 
-  Future<void> _handleEditResult(BuildContext context, String? resultUri, String? mimeType) async {
-    final _collection = collection;
-    if (_collection == null || resultUri == null) return;
-
-    final editedEntry = await mediaFetchService.getEntry(resultUri, mimeType);
-    if (editedEntry == null) {
-      debugPrint('failed to find edited entry with mimeType=$mimeType uri=$resultUri');
-      return;
-    }
-
-    final editedUri = editedEntry.uri;
-    final matchCurrentFilters = _collection.filters.every((filter) => filter.test(editedEntry));
-
-    final l10n = context.l10n;
-    // get navigator beforehand because
-    // local context may be deactivated when action is triggered after navigation
-    final navigator = Navigator.maybeOf(context);
-    final showAction = SnackBarAction(
-      label: l10n.showButtonLabel,
-      onPressed: () {
-        if (navigator != null) {
-          final source = _collection.source;
-          navigator.pushAndRemoveUntil(
-            CollectionPage.buildMaterialPageRoute(
-              source: source,
-              filters: matchCurrentFilters ? _collection.filters : {},
-              highlightTest: (entry) => entry.uri == editedUri,
-            ),
-            (route) => false,
-          );
-        }
-      },
-    );
-    showFeedback(context, FeedbackType.info, l10n.genericSuccessFeedback, showAction);
-  }
-
   Future<void> quickMove(BuildContext context, String destinationAlbum, {required bool copy}) async {
     if (!await unlockAlbum(context, destinationAlbum)) return;
 

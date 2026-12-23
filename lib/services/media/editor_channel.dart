@@ -133,6 +133,7 @@ class EditorChannel {
       return const EditorCapacity(largeMemoryClassMb: 256, totalMemMb: 0, availMemMb: 0);
     }
   }
+}
 
 class EditorCapacity {
   final int largeMemoryClassMb;
