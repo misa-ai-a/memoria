@@ -102,6 +102,24 @@ media_id_for() {
     | head -1 | cut -d= -f2
 }
 
+# A menu row, not the whole screen. The video viewer exposes a node labelled
+# "edit" that spans the picture, so a plain needle tap lands in the middle of the
+# photo instead of on the overflow menu's row.
+tap_menu_row() {
+  local needle="$1" line bounds nums x1 y1 x2 y2
+  ui_dump || return 1
+  line=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" \
+    | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' \
+    | while read -r b; do
+        nums=$(echo "$b" | grep -o '[0-9]*')
+        x1=$(echo "$nums" | sed -n 1p); x2=$(echo "$nums" | sed -n 3p)
+        if [ $((x2 - x1)) -lt 800 ]; then echo "$b"; fi
+      done | head -1)
+  echo "menu row for $needle: $line"
+  if [ -z "$line" ]; then return 1; fi
+  tap_bounds_center "$line"
+}
+
 tap_by_needle() {
   local needle="$1" nth="${2:-1}" bounds
   ui_dump || return 1
@@ -626,7 +644,7 @@ sleep 8
 shot 13b-video-viewer
 adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
 sleep 3
-tap_by_needle "edit" 1 || true
+tap_menu_row "edit" || tap_by_needle "edit" 1 || true
 # Edit on a video must not open a trim screen of ours: it hands the file to the
 # system chooser so the owner can pick whichever editor he has installed.
 sleep 6
