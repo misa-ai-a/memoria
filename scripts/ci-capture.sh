@@ -87,6 +87,17 @@ find_center() {
   echo $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
+# The gallery's id for a file name. The query is filtered here rather than with
+# a --where clause, whose quoting does not survive the trip through adb shell:
+# that is why every named photo looked absent.
+media_id_for() {
+  adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null \
+    | tr -d '\r' \
+    | grep -F "_display_name=$1," \
+    | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' \
+    | head -1
+}
+
 tap_by_needle() {
   local needle="$1" nth="${2:-1}" bounds
   ui_dump || return 1
@@ -192,13 +203,18 @@ if [ "$(stat -c %s "$OUT/01-home.png")" -lt 20000 ]; then exit 1; fi
 # geometry change cannot break a tap path.
 adb shell wm size 1080x2280
 adb shell wm density 480
+sleep 3
+echo "screen after resize: $(adb shell wm size | tr -d '\r') density $(adb shell wm density | tr -d '\r')"
+if ! adb shell wm size | grep -q 1080x2280; then echo "::error::the screen did not take the owner's 1080 x 2280 shape"; fi
 W=1080
 H=2280
 sleep 4
 PHOTO_ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | grep -i "sample" | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
 echo "photo id for the audit: $PHOTO_ID"
 open_editor() {
-  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+  # The gallery's own editor, by its own action. An ACTION_EDIT intent lands in
+  # the plain editor kept for other apps, which is a different screen.
+  adb shell am start -a "$PKG.EDIT_PHOTO" -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
   sleep 10
 }
 # The tool row scrolls and re-centres the chosen tool, so every tool is picked by
@@ -230,7 +246,7 @@ media_after() {
 # Open one photo in the viewer, so the header can be photographed on a known file.
 view_photo() {
   local name="$1" id
-  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+  id=$(media_id_for "$name")
   if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
   adb shell am start -a android.intent.action.VIEW -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
 }
@@ -263,6 +279,8 @@ adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 sleep 2
 
 TAB_Y=$((H * 926 / 1000))
+echo "--- files in the gallery ---"
+adb shell content query --uri content://media/external/images/media --projection _display_name,_size 2>/dev/null | tr -d '\r' | head -12
 open_editor
 shot 80-editor-tall
 TAB_Y_LINE=$(find_center "crop" 1) || true
@@ -354,9 +372,9 @@ tail -15 "$OUT/logcat-editor-audit.txt" || echo none
 # rather than whichever photo the walk happened to pick.
 open_editor_named() {
   local name="$1" id
-  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+  id=$(media_id_for "$name")
   if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
-  adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+  adb shell am start -a "$PKG.EDIT_PHOTO" -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
   sleep 10
 }
 

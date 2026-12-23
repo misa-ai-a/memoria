@@ -30,6 +30,7 @@ import 'package:aves/widgets/common/behaviour/routes.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/search/page.dart';
 import 'package:aves/widgets/editor/entry_editor_page.dart';
+import 'package:aves/widgets/editor/photo_editor.dart';
 import 'package:aves/widgets/explorer/page.dart';
 import 'package:aves/widgets/filter_grids/albums_page.dart';
 import 'package:aves/widgets/filter_grids/tags_page.dart';
@@ -61,6 +62,7 @@ class const HomePage({
 }
 
 class _HomePageState extends State<HomePage> with FeedbackMixin {
+  bool _ownPhotoEditor = false;
   AvesEntry? _viewerEntry;
   int? _widgetId;
   String? _initialRouteName, _initialSearchQuery;
@@ -181,7 +183,9 @@ class _HomePageState extends State<HomePage> with FeedbackMixin {
             }
             break;
           case IntentActions.edit:
+          case IntentActions.editPhoto:
             appMode = .edit;
+            _ownPhotoEditor = intentAction == IntentActions.editPhoto;
           case IntentActions.setWallpaper:
             appMode = .setWallpaper;
           case IntentActions.pickItems:
@@ -403,12 +407,19 @@ class _HomePageState extends State<HomePage> with FeedbackMixin {
           },
         );
       case .edit:
+        // Our own editor when the gallery itself asked for the edit, and the
+        // plain editor when another app sent an EDIT intent our way.
+        final ownEditor = _ownPhotoEditor;
         return DirectMaterialPageRoute(
           settings: const RouteSettings(name: EntryViewerPage.routeName),
           builder: (_) {
-            return ImageEditorPage(
-              entry: _viewerEntry!,
-            );
+            return ownEditor
+                ? PhotoEditorPage(
+                    entry: _viewerEntry!,
+                  )
+                : ImageEditorPage(
+                    entry: _viewerEntry!,
+                  );
           },
         );
       case .initialization:

@@ -1,6 +1,8 @@
 class IntentActions {
   static const appSettings = 'app_settings';
   static const edit = 'edit';
+  /// Our own editor, asked for directly instead of through another app.
+  static const editPhoto = 'edit_photo';
   static const pickItems = 'pick_items';
   static const pickCollectionFilters = 'pick_collection_filters';
   static const screenSaver = 'screen_saver';

@@ -477,6 +477,20 @@ open class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
+            // The gallery's own editor, asked for by name. It is the same entry
+            // the Edit chooser offers, so picking it lands here rather than in
+            // the plain editor kept for EDIT intents from other apps.
+            "$packageName.EDIT_PHOTO" -> {
+                (intent.data ?: intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM))?.let { uri ->
+                    val type = intent.type ?: intent.resolveType(this)
+                    return hashMapOf(
+                        INTENT_DATA_KEY_ACTION to "edit_photo",
+                        INTENT_DATA_KEY_MIME_TYPE to type,
+                        INTENT_DATA_KEY_URI to uri.toString(),
+                    )
+                }
+            }
+
             Intent.ACTION_EDIT -> {
                 (intent.data ?: intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM))?.let { uri ->
                     // MIME type is optional

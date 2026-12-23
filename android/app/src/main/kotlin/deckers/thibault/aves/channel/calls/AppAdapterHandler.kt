@@ -314,6 +314,7 @@ class AppAdapterHandler(private val context: Context) : MethodCallHandler {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             val chooser = Intent.createChooser(editIntent, "Edit with")
             chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(ownIntent))
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val started = try {
                 context.startActivity(chooser)
                 true

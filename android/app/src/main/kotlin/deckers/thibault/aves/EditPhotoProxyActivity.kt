@@ -18,7 +18,9 @@ class EditPhotoProxyActivity : Activity() {
         super.onCreate(savedInstanceState)
         val source = intent
         val forward = Intent(this, MainActivity::class.java).apply {
-            action = Intent.ACTION_EDIT
+            // Our own editor, not the plain one kept for EDIT intents from other
+            // apps: this entry is the gallery's own.
+            action = "$packageName.EDIT_PHOTO"
             setDataAndType(source?.data, source?.type)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
