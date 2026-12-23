@@ -10,7 +10,7 @@ on:
       stage:
         description: "analyze runs only the compile gate; all runs the builds and captures"
         type: choice
-        options: [all, analyze]
+        options: [all, analyze, verify]
         default: all
       night:
         description: "Capture the walk with the system in dark mode"
@@ -33,6 +33,7 @@ jobs:
   # error that would stop the app compiling shows up here first, so a broken
   # push never reaches the emulator jobs.
   analyze:
+    if: ${{ github.event.inputs.stage != 'verify' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -216,6 +217,45 @@ jobs:
           else
             gh release create "$TAG" "$APK" --title "Gallery fork - editor look (arm64)" --notes-file notes.md
           fi
+
+  # The only check that answers the question the owner actually asked: does the
+  # file on the release page install on a phone running Android 9? It downloads
+  # the published asset, not a build output, and installs those exact bytes.
+  verify-release:
+    if: ${{ github.event.inputs.stage == 'verify' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install the published release asset on Android 9
+        env:
+          GH_TOKEN: ${{ github.token }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            mkdir -p /tmp/rel
+            gh release download memoria-1.0.0-195-preview4 --repo misa-ai-a/memoria --pattern '*.apk' --dir /tmp/rel
+            ls -l /tmp/rel
+            sha256sum /tmp/rel/app-izzy-release.apk
+            adb install -r /tmp/rel/app-izzy-release.apk
+            adb shell pm list packages | grep -q com.anurag008w.memoria || (echo "::error::the published asset did not install"; exit 1)
+            adb shell am start -n com.anurag008w.memoria/deckers.thibault.aves.MainActivity
+            sleep 25
+            test -n "$(adb shell pidof com.anurag008w.memoria | tr -d '\r')" || (echo "::error::the installed app did not stay running"; exit 1)
+            adb exec-out screencap -p > /tmp/published-install.png
+            stat -c 'published install screenshot bytes: %s' /tmp/published-install.png
 
   # What upscaling costs on the device: the model's own buffers are invisible in
   # arithmetic, so they are measured here before any scale option is offered.
