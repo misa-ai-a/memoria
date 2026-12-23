@@ -272,6 +272,7 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           // the phone that can edit an image, in the system's own chooser, with
           // the gallery's editor listed first.
           appService.editWith(targetEntry.uri, targetEntry.mimeTypeAnySubtype, ownEditor: true).then((outcome) {
+            debugPrint('MEMORIA-WALK edit: editWith returned $outcome for ${targetEntry.uri}');
             if (outcome == 'none' && context.mounted) {
               // Nothing could take the chooser at all: open our own editor
               // rather than leaving the tap with no effect.

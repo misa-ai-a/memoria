@@ -768,6 +768,8 @@ tap_menu_row_by_action edit || tap_menu_row "edit" || tap_by_needle "edit" 1 || 
 # installed on the phone under it, in the system's own chooser.
 sleep 6
 shot 18-photo-edit-chooser
+echo "--- what the app said about the edit it launched ---"
+adb logcat -d 2>/dev/null | grep -E "MEMORIA-WALK edit|editWith:" | tail -6 || true
 echo "--- what is on screen after Edit on a photo ---"
 ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
 # With our editor as the only handler the system opens it directly instead of
