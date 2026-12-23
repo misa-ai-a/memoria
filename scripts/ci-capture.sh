@@ -190,15 +190,35 @@ tap_by_needle() {
 # brings the action bar back instead of pressing the button.
 open_viewer_menu() {
   local i
-  for i in 1 2 3; do
-    adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
+  # The button has no stable text, so try the accessibility name first and then
+  # two measured positions, printing what is on screen after each attempt. Three
+  # earlier captures guessed a coordinate, saw nothing, and reported a menu that
+  # had never opened.
+  if tap_by_needle "more options" 1; then
     sleep 2
-    # The menu is open when it shows its own rows. Checking for the word
-    # "wallpaper" was wrong: this build's menu has no such row, so the check
-    # failed three times and the third tap hid the action bar instead.
-    if ui_dump && grep -qiE "text=\"(edit|delete|share|info)\"|content-desc=\"(edit|delete|share|info)" /tmp/ui.xml; then return 0; fi
+    if menu_rows_visible; then return 0; fi
+    echo "--- after the more-options tap ---"; viewer_menu_rows
+  fi
+  for i in 1 2; do
+    case $i in
+      1) adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000)) ;;
+      2) adb shell input tap $((W * 914 / 1000)) $((H * 882 / 1000)) ;;
+    esac
+    sleep 2
+    if menu_rows_visible; then return 0; fi
+    echo "--- after measured tap $i ---"; viewer_menu_rows
   done
   return 1
+}
+
+# What the viewer's action menu shows when it is open.
+viewer_menu_rows() {
+  ui_dump || return 1
+  tr '>' '\n' < /tmp/ui.xml | grep -oiE '(text|content-desc)="[^"]+"' | sort -u | head -25
+}
+
+menu_rows_visible() {
+  viewer_menu_rows | grep -qiE '"(edit|delete|share|info|details|set as)"'
 }
 
 # Scroll a list until a label is on screen, so a row below the fold is not
