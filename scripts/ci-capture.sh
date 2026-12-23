@@ -44,29 +44,38 @@ for f in /tmp/samples/*; do
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$(basename "$f")" > /dev/null 2>&1 || true
 done
 
-# Upscaling needs a model and none ships in the APK, so a capture without one can
-# only prove the "a model is needed" line - which is what an earlier run showed.
-# The same model the memory probe uses is installed here, so the upscale proof
-# measures a real run instead of a refusal.
+# Upscaling needs a model and none ships in the APK. The editor is supposed to
+# fetch it inside the upscale panel, so the capture starts with no model and lets
+# the panel do the fetching. This push is only the fallback for a job whose
+# emulator cannot reach the download.
 MODEL="/tmp/realesrgan.ort"
-if [ -s "$MODEL" ]; then
+
+install_model_push() {
+  [ -s "$MODEL" ] || return 1
   adb root > /dev/null 2>&1 || true
   adb wait-for-device
   adb shell mkdir -p "/data/user/0/$PKG/files/models" || true
-  adb push "$MODEL" "/data/user/0/$PKG/files/models/realesrgan_x4_anime.onnx" > /dev/null \
-    || echo "::warning::could not push the upscale model"
+  adb push "$MODEL" "/data/user/0/$PKG/files/models/realesrgan_x4_anime.onnx" > /dev/null || return 1
   printf '{"activeId":"realesrgan_x4_anime"}' > /tmp/upscale_models.json
   adb push /tmp/upscale_models.json "/data/user/0/$PKG/files/models/upscale_models.json" > /dev/null || true
   UID_GID=$(adb shell stat -c '%u:%g' "/data/user/0/$PKG" | tr -d '\r')
   adb shell chown -R "$UID_GID" "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
   adb shell restorecon -R "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
-  echo "--- model files installed ---"
-  adb shell ls -l "/data/user/0/$PKG/files/models" || true
   adb unroot > /dev/null 2>&1 || true
   adb wait-for-device
-else
-  echo "::warning::no upscale model in the job, so the upscale proof can only show the refusal line"
-fi
+}
+
+remove_model() {
+  adb root > /dev/null 2>&1 || true
+  adb wait-for-device
+  adb shell rm -rf "/data/user/0/$PKG/files/models" > /dev/null 2>&1 || true
+  adb unroot > /dev/null 2>&1 || true
+  adb wait-for-device
+}
+
+model_installed() {
+  adb shell ls "/data/user/0/$PKG/files/models" 2>/dev/null | grep -q onnx
+}
 
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
@@ -490,18 +499,44 @@ compress_case compress_just_over.jpg 115-compress-just-over
 compress_case compress_large.jpg 117-compress-large "chat"
 
 # Upscale at his shape, watched from the device side: does the process die, or
-# does the picture move? The photo is the largest one whose 2x output still fits
-# under the tool's 24 MP ceiling (2000x2667 -> 21.3 MP), because a refusal on a
-# bigger photo would prove the ceiling, not the memory behaviour under test.
+# does the picture move? It starts with NO model installed, because that is what
+# his phone has until proven otherwise, so the frame shows what he actually sees.
 adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 sleep 2
+remove_model
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
+sleep 6
 UPSCALE_PID_BEFORE=$(adb shell pidof "$PKG" | tr -d '\r')
 echo "upscale: pid before = $UPSCALE_PID_BEFORE"
 open_editor_named compress_under.jpg || true
 open_tool "upscale"
-shot 107-upscale-panel
+shot 106-upscale-no-model-panel
 tap_by_needle "upscale " 1 || true
-sleep 20
+sleep 4
+shot 106b-upscale-no-model
+echo "--- what the no-model panel offers ---"
+ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
+if ui_dump && grep -qi "open models" /tmp/ui.xml; then
+  echo "::error::the no-model panel still sends him to a separate models screen"
+fi
+# Fetch it in the panel, the way he would.
+tap_menu_row "download" || tap_by_needle "download" 1 || echo "::warning::no download row in the no-model panel"
+sleep 30
+shot 106c-upscale-model-downloaded
+if ! model_installed; then
+  echo "::warning::the in-panel download did not land; falling back to a pushed model"
+  install_model_push || echo "::error::no model could be installed at all"
+  adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/$ACTIVITY" > /dev/null; sleep 6
+  open_editor_named compress_under.jpg || true
+  open_tool "upscale"
+  tap_by_needle "upscale " 1 || true
+  sleep 4
+fi
+shot 107-upscale-panel
+tap_by_needle "2" 1 || true
+sleep 2
 shot 108-upscale-running
 sleep 75
 shot 109-upscale-result
@@ -513,7 +548,7 @@ fi
 adb logcat -d -b crash 2>/dev/null | tail -40 > "$OUT/logcat-crash-upscale.txt" || true
 echo "--- crash buffer after the upscale ---"
 tail -12 "$OUT/logcat-crash-upscale.txt" || echo none
-adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR|MEMORIA-EDITOR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
+adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR|MEMORIA-EDITOR|MemoriaEditor" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
 echo "--- tall upscale log lines ---"
 tail -12 "$OUT/logcat-upscale-tall.txt" || echo none
 adb shell wm size reset
