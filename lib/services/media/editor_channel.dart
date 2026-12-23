@@ -126,9 +126,10 @@ class EditorChannel {
       return EditorCapacity(
         largeMemoryClassMb: (result?['largeMemoryClassMb'] as num?)?.toInt() ?? 256,
         totalMemMb: (result?['totalMemMb'] as num?)?.toInt() ?? 0,
+        availMemMb: (result?['availMemMb'] as num?)?.toInt() ?? 0,
       );
     } on PlatformException {
-      return const EditorCapacity(largeMemoryClassMb: 256, totalMemMb: 0);
+      return const EditorCapacity(largeMemoryClassMb: 256, totalMemMb: 0, availMemMb: 0);
     }
   }
 
@@ -187,7 +188,11 @@ class EditorCapacity {
   final int largeMemoryClassMb;
   final int totalMemMb;
 
-  const EditorCapacity({required this.largeMemoryClassMb, required this.totalMemMb});
+  /// Free memory at the moment the question was asked. Zero when the platform
+  /// did not say.
+  final int availMemMb;
+
+  const EditorCapacity({required this.largeMemoryClassMb, required this.totalMemMb, this.availMemMb = 0});
 }
 
 class CompressResult {

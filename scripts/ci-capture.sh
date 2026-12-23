@@ -338,7 +338,15 @@ tap_by_desc() {
 
 if tap_by_desc "delete"; then
   sleep 3
-  tap_by_desc "delete" || true
+  if tap_by_desc "delete"; then
+    # The confirm tap is the moment that has to answer. With the old code the
+    # grid did not change until the whole MediaStore move returned, which is what
+    # the owner felt as a stuck delete.
+    sleep 1
+    shot 06a-delete-immediate
+    # Identical frames here mean the grid had not changed yet.
+    same_as 05-selection 06a-delete-immediate
+  fi
   sleep 8
 fi
 
@@ -733,6 +741,33 @@ sleep 3
 adb shell input keyevent KEYCODE_BACK
 sleep 4
 shot 64-glass-light-home
+
+# His phone is 1080 x 2280. The editor has to hold its picture at that shape too,
+# and the upscale is the operation that moves the most memory, so it is the one
+# worth photographing there. The photo is handed to the editor by intent so the
+# geometry change cannot break a tap path.
+adb shell wm size 1080x2280
+adb shell wm density 480
+sleep 4
+PHOTO_ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | grep -i "sample" | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+echo "photo id for the tall capture: $PHOTO_ID"
+adb shell am start -a android.intent.action.EDIT -d "content://media/external/images/media/$PHOTO_ID" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+sleep 12
+shot 80-editor-tall
+tap_by_needle "upscale" 1 || true
+sleep 3
+shot 81-upscale-panel-tall
+tap_by_needle "start" 1 || tap_by_needle "upscale" 2 || true
+sleep 25
+shot 82-upscale-running-tall
+sleep 90
+shot 83-upscale-result-tall
+adb logcat -d | grep -iE "OutOfMemory|Fatal|lowmemorykiller|died|ANR" | tail -25 > "$OUT/logcat-upscale-tall.txt" || true
+echo "--- tall upscale log lines ---"
+tail -10 "$OUT/logcat-upscale-tall.txt" || echo "none"
+adb shell wm size reset
+adb shell wm density reset
+sleep 4
 
 echo "--- wallpaper service state ---"
 adb shell dumpsys wallpaper 2>/dev/null | head -20 || true

@@ -15,6 +15,7 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show PaintingBinding;
 import 'package:flutter/services.dart';
 
 import 'package:aves/services/media/editor_channel.dart';
@@ -105,6 +106,18 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   /// What one upscale to [scale] costs: the fixed overhead, the output at the
   /// measured bytes a pixel, and the 4x intermediate when the model runs twice.
+  /// Output pixels for the chosen factor and this entry.
+  int _upscaleOutputPixels() {
+    final w = _originalWidth;
+    final h = _originalHeight;
+    final base = w > 0 && h > 0 ? w * h : 1;
+    return (base * _upscaleScale * _upscaleScale).clamp(1, _upscaleMaxOutputPixels);
+  }
+
+  /// A phone that is nearly full does not fail politely: it kills the app, so
+  /// the guard keeps a margin for everything else that is alive.
+  static const double _upscaleFreeShare = 0.8;
+
   int _upscaleCostMb(int outPixels, int scale) {
     final outputMb = outPixels * _upscaleBytesPerPixel / (1024 * 1024);
     final intermediateMb = scale > 4 ? outPixels * 4 / (1024 * 1024) : 0.0;
@@ -1944,10 +1957,32 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final model = manager.activeModel!;
     final modelFile = await manager.fileFor(model);
     if (!mounted) return;
+
+    // Ask the device what is free right now, not what it had at launch. The
+    // gallery, its thumbnails and this editor all hold memory beside the model,
+    // and a phone that runs out does not show an error: Android kills the
+    // process and the editor disappears.
+    final capacity = await EditorChannel.capacity();
+    if (!mounted) return;
+    final costMb = _upscaleCostMb(_upscaleOutputPixels(), _upscaleScale);
+    final availMb = capacity.availMemMb;
+    if (availMb > 0 && costMb > (availMb * _upscaleFreeShare)) {
+      setState(() {
+        _error = 'Upscale at ${_upscaleScale}x needs about $costMb MB and this phone has $availMb MB free. Close other apps, or pick a smaller factor.';
+      });
+      _trace('upscale refused: needs ${costMb}MB, free ${availMb}MB');
+      return;
+    }
+
+    // The gallery's decoded pictures are worth nothing during an upscale.
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+
     setState(() {
       _busy = true;
       _upscaleProgress = 0;
       _error = null;
+      _capacity = capacity;
     });
     try {
       final result = await EditorChannel.upscale(

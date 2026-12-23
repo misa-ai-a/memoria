@@ -41,6 +41,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 mixin EntryStorageMixin on FeedbackMixin, PermissionAwareMixin, SizeAwareMixin, EntryEditorMixin {
+  /// How many items can be deleted without the blocking progress modal.
+  static const int _quietMoveLimit = 5;
+
   // returns whether it completed the action (with or without failures)
   Future<bool> doExport(BuildContext context, Set<AvesEntry> targetEntries, EntryConvertOptions options) async {
     final destinationAlbumFilter = await pickAlbum(
@@ -287,17 +290,8 @@ mixin EntryStorageMixin on FeedbackMixin, PermissionAwareMixin, SizeAwareMixin, 
     // not land, so the screen answers the tap instead of freezing until the file
     // operation returns.
     final hidden = toBin ? source.hideEntries(entries.map((entry) => entry.uri).toSet()) : <AvesEntry>{};
-    await showOpReport<MoveOpEvent>(
-      context: context,
-      opStream: mediaEditService.move(
-        opId: opId,
-        entriesByDestination: entriesByDestination,
-        copy: copy,
-        nameConflictStrategy: nameConflictStrategy,
-      ),
-      itemCount: todoCount,
-      onCancel: () => mediaEditService.cancelFileOp(opId),
-      onDone: (processed) async {
+
+    Future<void> finish(Set<MoveOpEvent> processed) async {
         final successOps = processed.where((op) => op.success).toSet();
 
         if (hidden.isNotEmpty) {
@@ -381,8 +375,33 @@ mixin EntryStorageMixin on FeedbackMixin, PermissionAwareMixin, SizeAwareMixin, 
           EntryMovedNotification(moveType, movedEntries).dispatch(context);
           onSuccess?.call();
         }
-      },
+    }
+
+    final opStream = mediaEditService.move(
+      opId: opId,
+      entriesByDestination: entriesByDestination,
+      copy: copy,
+      nameConflictStrategy: nameConflictStrategy,
     );
+    if (toBin && todoCount <= _quietMoveLimit) {
+      // A delete of a few items should not put a modal spinner in front of the
+      // person for a second: the grid has already answered, and the outcome
+      // arrives as the same snackbar, with Undo, that the modal path shows when
+      // it closes.
+      final processed = <MoveOpEvent>{};
+      await for (final op in opStream) {
+        processed.add(op);
+      }
+      await finish(processed);
+    } else {
+      await showOpReport<MoveOpEvent>(
+        context: context,
+        opStream: opStream,
+        itemCount: todoCount,
+        onCancel: () => mediaEditService.cancelFileOp(opId),
+        onDone: finish,
+      );
+    }
     return true;
   }
 

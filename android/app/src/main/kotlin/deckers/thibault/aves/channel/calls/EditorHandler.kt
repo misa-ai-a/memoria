@@ -165,6 +165,10 @@ class EditorHandler(
             "largeMemoryClassMb" to am.largeMemoryClass,
             "memoryClassMb" to am.memoryClass,
             "totalMemMb" to (info.totalMem / 1048576).toInt(),
+            // What is free right now: the total says what the device could do on
+            // an empty phone, not what is left with the gallery and its
+            // thumbnails in memory beside the upscale.
+            "availMemMb" to (info.availMem / 1048576).toInt(),
         )
     }
 
