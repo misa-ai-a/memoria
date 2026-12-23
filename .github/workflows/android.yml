@@ -301,12 +301,22 @@ jobs:
           flutter pub get
           flutter build apk --debug --flavor izzy --target lib/main_izzy.dart --target-platform android-x64
 
-      - name: Fetch the upscale model
+      - name: Fetch the upscale models
         run: |
           set -euo pipefail
+          mkdir -p /tmp/models
           curl -sL -o /tmp/realesrgan.ort "https://huggingface.co/xiongjie/lightweight-real-ESRGAN-anime/resolve/main/RealESRGAN_x4plus_anime_4B32F.onnx"
           test -s /tmp/realesrgan.ort
-          echo "model bytes: $(stat -c %s /tmp/realesrgan.ort)"
+          cp /tmp/realesrgan.ort /tmp/models/realesrgan_x4_anime.onnx
+          # Every model the catalogue offers, plus the Real-CUGAN 2x candidate,
+          # so the self test covers exactly what a user can download.
+          curl -sL -o /tmp/models/realesr-animevideov3_fp32.onnx "https://huggingface.co/universonic/RealESRGAN/resolve/main/realesr-animevideov3_fp32.onnx"
+          curl -sL -o /tmp/models/realesr-general-x4v3_fp32.onnx "https://huggingface.co/universonic/RealESRGAN/resolve/main/realesr-general-x4v3_fp32.onnx"
+          curl -sL -o /tmp/models/RealESRGAN_x4plus_anime_6B_fp32.onnx "https://huggingface.co/universonic/RealESRGAN/resolve/main/RealESRGAN_x4plus_anime_6B_fp32.onnx"
+          curl -sL -o /tmp/models/RealESRGAN_x4plus_fp32.onnx "https://huggingface.co/universonic/RealESRGAN/resolve/main/RealESRGAN_x4plus_fp32.onnx"
+          curl -sL -o /tmp/models/cugan_pro-conservative-up2x.onnx "https://huggingface.co/Hoshino-Yumetsuki/Real-CUGAN-ONNX/resolve/main/weights_pro/pro-conservative-up2x.onnx"
+          echo "model bytes:"
+          stat -c '%n %s' /tmp/models/*.onnx
 
       - name: Enable KVM
         run: |
@@ -323,7 +333,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/ci-upscale-probe.sh
+          script: bash scripts/ci-model-selftest.sh
 
       - uses: actions/upload-artifact@v4
         if: always()

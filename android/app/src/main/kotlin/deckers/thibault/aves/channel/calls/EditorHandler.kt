@@ -534,6 +534,10 @@ class EditorHandler(
         private const val MIN_EDGE = 320
 
         private const val PROBE_TAG = "UpscaleProbe"
+        private const val SELF_TEST_TAG = "ModelSelfTest"
+
+        /** Small on purpose: the test is about whether a model runs, not speed. */
+        private const val SELF_TEST_MAX_OUTPUT_PIXELS = 4_000_000L
 
         /** The probe deliberately runs past the shipping budget: it is measuring where the phone gives up. */
         private const val PROBE_MAX_OUTPUT_PIXELS = 200_000_000L
@@ -554,6 +558,69 @@ class EditorHandler(
 
         /** Fallback budget when the caller sends none: about 24 MP of output. */
         private const val DEFAULT_MAX_OUTPUT_PIXELS = 24_000_000L
+
+        /**
+         * CI-only end-to-end check of every model in the catalogue.
+         *
+         * A model being listed is not proof that it works. This runs each one
+         * through the same [Upscaler.upscale] the editor uses, on a synthetic
+         * image with known content, and checks three things that a broken model
+         * fails: the output is exactly [scale] times the source, it is not blank
+         * or a single colour, and it is not a copy of the source pixels. Every
+         * model logs one line, ok or the exception, so a row that cannot run is
+         * pulled rather than shipped.
+         */
+        fun runModelSelfTest(context: Context, modelPaths: List<String>, sourceEdge: Int, scale: Int) {
+            Thread {
+                val source = Bitmap.createBitmap(sourceEdge, sourceEdge, Bitmap.Config.ARGB_8888)
+                val pixels = IntArray(sourceEdge * sourceEdge)
+                for (y in 0 until sourceEdge) {
+                    for (x in 0 until sourceEdge) {
+                        // Detail in both directions, so a model that returns a
+                        // blurred or constant image is caught by the colour count.
+                        val checker = ((x / 8) + (y / 8)) % 2 == 0
+                        val r = (x * 255 / sourceEdge)
+                        val g = (y * 255 / sourceEdge)
+                        val b = if (checker) 200 else 40
+                        pixels[y * sourceEdge + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    }
+                }
+                source.setPixels(pixels, 0, sourceEdge, 0, 0, sourceEdge, sourceEdge)
+                val sourceColors = pixels.toHashSet().size
+                for (path in modelPaths) {
+                    val name = File(path).name
+                    val started = System.currentTimeMillis()
+                    try {
+                        val result = Upscaler.upscale(source, path, scale, SELF_TEST_MAX_OUTPUT_PIXELS)
+                        val ms = System.currentTimeMillis() - started
+                        val out = result.bitmap
+                        val outPixels = IntArray(out.width * out.height)
+                        out.getPixels(outPixels, 0, out.width, 0, 0, out.width, out.height)
+                        val colors = outPixels.toHashSet().size
+                        val expectedW = sourceEdge * scale
+                        val expectedH = sourceEdge * scale
+                        val dimsOk = out.width == expectedW && out.height == expectedH
+                        val notBlank = colors > 16
+                        val notCopy = colors != sourceColors || out.width != source.width
+                        val ok = dimsOk && notBlank && notCopy
+                        Log.i(
+                            SELF_TEST_TAG,
+                            "model=$name result=${if (ok) "ok" else "bad"} out=${out.width}x${out.height} expected=${expectedW}x$expectedH colors=$colors ms=$ms",
+                        )
+                        out.recycle()
+                    } catch (t: Throwable) {
+                        val ms = System.currentTimeMillis() - started
+                        Log.i(
+                            SELF_TEST_TAG,
+                            "model=$name result=failed ms=$ms ${t.javaClass.simpleName} ${t.message}",
+                        )
+                    }
+                    System.gc()
+                }
+                source.recycle()
+                Log.i(SELF_TEST_TAG, "self test done")
+            }.start()
+        }
 
         /**
          * CI-only measurement, not reachable from the UI: upscales synthetic

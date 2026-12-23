@@ -177,6 +177,15 @@ open class MainActivity : FlutterFragmentActivity() {
         )
         // CI-only memory measurement for the upscale ceiling. It is started by
         // an intent extra, never by the UI, so it cannot fire in normal use.
+        // CI-only: run every catalogue model through the real upscale path and
+        // log whether it produced a correct image. A model that is merely listed
+        // is not a model that works.
+        if (intent?.getBooleanExtra("modelSelfTest", false) == true) {
+            val paths = intent.getStringExtra("modelPaths")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+            val edge = intent.getIntExtra("sourceEdge", 160)
+            val scale = intent.getIntExtra("scale", 2)
+            EditorHandler.runModelSelfTest(this, paths, edge, scale)
+        }
         if (intent?.getBooleanExtra("upscaleProbe", false) == true) {
             val modelPath = intent.getStringExtra("modelPath") ?: "${filesDir}/models/realesrgan_x4_anime.onnx"
             val edges = intent.getStringExtra("edges")?.split(",")?.mapNotNull { it.trim().toIntOrNull() }
