@@ -174,7 +174,10 @@ open_viewer_menu() {
   for i in 1 2 3; do
     adb shell input tap $((W * 914 / 1000)) $((H * 865 / 1000))
     sleep 2
-    if ui_dump && grep -qi "wallpaper" /tmp/ui.xml; then return 0; fi
+    # The menu is open when it shows its own rows. Checking for the word
+    # "wallpaper" was wrong: this build's menu has no such row, so the check
+    # failed three times and the third tap hid the action bar instead.
+    if ui_dump && grep -qiE "text=\"(edit|delete|share|info)\"|content-desc=\"(edit|delete|share|info)" /tmp/ui.xml; then return 0; fi
   done
   return 1
 }
@@ -529,11 +532,14 @@ if ! model_installed; then
   echo "::warning::the in-panel download did not land; falling back to a pushed model"
   install_model_push || echo "::error::no model could be installed at all"
   adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/$ACTIVITY" > /dev/null; sleep 6
-  open_editor_named compress_under.jpg || true
+  open_editor_named sample_1.jpg || true
   open_tool "upscale"
   tap_by_needle "upscale " 1 || true
   sleep 4
 fi
+# A run, not a refusal: at 19 bytes a pixel plus a 600 MB overhead the emulator's
+# 922 MB budget refuses anything above about 17 MP of output, so the proof photo
+# is the 1080 x 1440 sample, whose 2x output costs about 718 MB and fits.
 shot 107-upscale-panel
 tap_by_needle "2" 1 || true
 sleep 2

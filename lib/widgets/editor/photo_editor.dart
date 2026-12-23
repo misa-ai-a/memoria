@@ -96,15 +96,20 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// from its Java heap: the cost here is native, not heap.
   int get _upscaleBudgetMb => (((_capacity?.totalMemMb ?? 2048) * _upscaleRamShare).round()).clamp(400, 4096);
 
-  int get _maxOutputPixels {
-    final usableMb = _upscaleBudgetMb - _upscaleOverheadMb;
-    if (usableMb <= 0) return 2000000;
-    final pixels = (usableMb * 1024 * 1024 / _upscaleBytesPerPixel).round();
+  /// Output pixels this phone can afford at [scale], from the same itemised
+  /// cost the panel shows: the model's floor comes off the budget first, and
+  /// what is left pays for the input, the output, the working set and the
+  /// encoder at [scale]'s bytes a pixel.
+  int _maxOutputPixelsFor(int scale) {
+    final usableMb = _upscaleBudgetMb - _upscaleModelMb;
+    if (usableMb <= 0) return 1000000;
+    final perPixelBytes = 4 / (scale * scale) + 4 + _upscaleWorkingBytesPerPixel + _upscaleEncoderBytesPerPixel;
+    final pixels = (usableMb * 1024 * 1024 / perPixelBytes).round();
     return pixels.clamp(1000000, _upscaleMaxOutputPixels);
   }
 
-  /// What one upscale to [scale] costs: the fixed overhead, the output at the
-  /// measured bytes a pixel, and the 4x intermediate when the model runs twice.
+  int get _maxOutputPixels => _maxOutputPixelsFor(_upscaleScale);
+
   /// Output pixels for the chosen factor and this entry.
   int _upscaleOutputPixels() {
     final w = _originalWidth;
@@ -117,10 +122,38 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// the guard keeps a margin for everything else that is alive.
   static const double _upscaleFreeShare = 0.8;
 
-  int _upscaleCostMb(int outPixels, int scale) {
-    final outputMb = outPixels * _upscaleBytesPerPixel / (1024 * 1024);
-    final intermediateMb = scale > 4 ? outPixels * 4 / (1024 * 1024) : 0.0;
-    return (outputMb + intermediateMb + _upscaleOverheadMb).round();
+  /// The cost of one upscale, itemised.
+  ///
+  /// Every line is something the code really allocates, and nothing is counted
+  /// twice: the input is the decode of the source at the size the tool decodes
+  /// it to, the output is the ARGB result, the intermediate only exists when the
+  /// model has to run twice, the working set is what the model holds while it
+  /// runs, and the encoder is the PNG buffer plus its copy. The model line is
+  /// the weights and the runtime's arena, which is why a small photo is not free
+  /// either.
+  UpscaleCost _upscaleCost(int outPixels, int scale) {
+    final inputPx = outPixels / (scale * scale);
+    final inputMb = inputPx * 4 / (1024 * 1024);
+    final outputMb = outPixels * 4 / (1024 * 1024);
+    final intermediateMb = scale > 4 ? outputMb : 0.0;
+    final workingMb = outPixels * _upscaleWorkingBytesPerPixel / (1024 * 1024);
+    final encoderMb = outPixels * _upscaleEncoderBytesPerPixel / (1024 * 1024);
+    return UpscaleCost(
+      inputMb: inputMb,
+      outputMb: outputMb,
+      intermediateMb: intermediateMb,
+      workingMb: workingMb,
+      encoderMb: encoderMb,
+      modelMb: _upscaleModelMb.toDouble(),
+    );
+  }
+
+  int _upscaleCostMb(int outPixels, int scale) => _upscaleCost(outPixels, scale).totalMb;
+
+  /// The largest source this phone can upscale at [scale], in megapixels.
+  double _upscaleLimitMp(int scale) {
+    final px = _maxOutputPixelsFor(scale);
+    return px / (scale * scale) / 1000000;
   }
 
   bool _scaleFits(int scale) {
@@ -229,8 +262,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   /// any output pixels, and each output pixel costs about 19 bytes across the
   /// bitmap and the buffers around it. The probe that produced these numbers is
   /// scripts/ci-upscale-probe.sh.
-  static const int _upscaleOverheadMb = 600;
-  static const double _upscaleBytesPerPixel = 19;
+  /// Model weights plus the runtime's arena, measured by the probe job rather
+  /// than guessed: it is the floor under every upscale, whatever the photo size.
+  static const int _upscaleModelMb = 600;
+
+  /// What the model holds per output pixel while it runs, and what the PNG
+  /// encoder needs. Neither is the output bitmap itself, which is counted once.
+  static const double _upscaleWorkingBytesPerPixel = 8;
+  static const double _upscaleEncoderBytesPerPixel = 3;
 
   /// One operation may use this share of the device's memory.
   static const double _upscaleRamShare = 0.45;
@@ -1977,15 +2016,19 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         for (final scale in _upscaleScales)
           Builder(builder: (context) {
             final fits = width > 0 && height > 0 && _scaleFits(scale);
-            final costMb = width > 0 && height > 0 ? _upscaleCostMb(width * scale * height * scale, scale) : 0;
+            final cost = width > 0 && height > 0 ? _upscaleCost(width * scale * height * scale, scale) : null;
+            final costMb = cost?.totalMb ?? 0;
             final tight = fits && costMb > _upscaleBudgetMb * 0.7;
             final selected = scale == _upscaleScale;
+            final limitMp = _upscaleLimitMp(scale).toStringAsFixed(1);
+            // A refusal has to read as a limit of this phone, with the number
+            // that makes it a limit, not as the app being broken.
             final note = width <= 0 || height <= 0
                 ? 'This file reports no dimensions'
                 : !fits
-                    ? '${_dims(width * scale, height * scale)} would need about $costMb MB, more than this phone can hold'
+                    ? '${_dims(width * scale, height * scale)} needs about $costMb MB and this phone can give about ${_upscaleBudgetMb} MB, so at ${scale}× it can do up to $limitMp MP'
                     : tight
-                        ? '${_dims(width * scale, height * scale)} - close to this phone\'s limit'
+                        ? '${_dims(width * scale, height * scale)} - $costMb MB, close to this phone\'s ${_upscaleBudgetMb} MB'
                         : '${_dims(width * scale, height * scale)} - about $costMb MB';
             return _choiceRow(
               title: '$scale×',
@@ -2237,6 +2280,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final manager = UpscaleModelManager.instance;
     await manager.refresh();
     if (!mounted) return;
+    // Where the megabytes go, in the log, so a run shows the estimate instead of
+    // asking anyone to trust it.
+    final w0 = _originalWidth;
+    final h0 = _originalHeight;
+    if (w0 > 0 && h0 > 0) {
+      final c = _upscaleCost(w0 * _upscaleScale * h0 * _upscaleScale, _upscaleScale);
+      _trace('upscale: budget ${_upscaleBudgetMb}MB, ${_upscaleScale}x of ${w0}x$h0 = ${c.totalMb}MB (${c.breakdown}), limit ${_upscaleLimitMp(_upscaleScale).toStringAsFixed(1)}MP');
+    }
     if (!manager.hasUsableModel) {
       // In the panel, not in a dialog route: a route built at the navigator has
       // no MaterialLocalizations here and threw the moment it opened.
@@ -2480,6 +2531,40 @@ class _RulerPainter extends CustomPainter {
 
 /// One thing the user put on the photo. Coordinates are fractions of the photo,
 /// so the same list paints on the preview and on the saved overlay.
+/// What one upscale is expected to cost, line by line.
+class UpscaleCost {
+  final double inputMb;
+  final double outputMb;
+  final double intermediateMb;
+  final double workingMb;
+  final double encoderMb;
+  final double modelMb;
+
+  const UpscaleCost({
+    required this.inputMb,
+    required this.outputMb,
+    required this.intermediateMb,
+    required this.workingMb,
+    required this.encoderMb,
+    required this.modelMb,
+  });
+
+  int get totalMb => (inputMb + outputMb + intermediateMb + workingMb + encoderMb + modelMb).round();
+
+  /// The breakdown as one line, so a run can show where the megabytes go.
+  String get breakdown {
+    final parts = <String>[
+      'input ${inputMb.round()}',
+      'output ${outputMb.round()}',
+      if (intermediateMb > 0) 'intermediate ${intermediateMb.round()}',
+      'working ${workingMb.round()}',
+      'encoder ${encoderMb.round()}',
+      'model ${modelMb.round()}',
+    ];
+    return '${parts.join(' + ')} MB';
+  }
+}
+
 /// One undoable state of the editor: the adjustments and the overlay ops.
 class _HistoryEntry {
   final double brightness;
