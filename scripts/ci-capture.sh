@@ -681,7 +681,9 @@ tap_by_needle "home and lock" 1 || tap_by_needle "lock screen" 1 || true
 sleep 2
 shot 51b-wallpaper-choice
 tap_by_needle "apply" 1 || true
-sleep 8
+# Short wait: the confirmation is a snackbar and it is gone after four seconds,
+# so a long sleep here photographs an empty screen and proves nothing.
+sleep 2
 shot 52-wallpaper-applied
 # The dialog closing is the point of Apply, so these two must differ.
 same_as 51-wallpaper-dialog 52-wallpaper-applied
