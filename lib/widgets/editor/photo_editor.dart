@@ -2063,6 +2063,11 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
         isFlipped: widget.entry.isFlipped,
       );
       if (mounted) {
+        // The compressed copy has just been written, so the decoded source and
+        // its thumbnails are no longer needed: on a big photo holding both is
+        // what pushes the process over the edge.
+        PaintingBinding.instance.imageCache.clear();
+        PaintingBinding.instance.imageCache.clearLiveImages();
         setState(() => _compressed = result);
         _trace('compress: done, ${result.bytes} bytes');
         _revealResult('Compressed to ${_sizeLabel(result.bytes)} - was ${_sizeLabel(_originalBytes)} - saved to Pictures/Memoria');

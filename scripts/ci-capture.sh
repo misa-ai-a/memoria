@@ -259,8 +259,9 @@ bump_scrubber() {
   spot=$(find_center "$label" 1) || { echo "::error::no $label label to place the ruler"; return 1; }
   y=$(echo "$spot" | awk '{print $2}')
   # The ruler strip sits one label row and two paddings below the label, which
-  # is 44 logical pixels, and the taps are in device pixels at density 480.
-  adb shell input tap $((W * 850 / 1000)) $((y + 132))
+  # is 44 logical pixels, and the taps are in device pixels at density 480. It is
+  # dragged across its width, not tapped, so the value moves far enough to see.
+  adb shell input swipe $((W * 300 / 1000)) $((y + 132)) $((W * 900 / 1000)) $((y + 132)) 600
   sleep 2
 }
 media_after() {
@@ -426,6 +427,8 @@ compress_case() {
     echo "$tag: no compress action offered - the file is already small enough"
   fi
   shot "$tag-result"
+  echo "--- crash buffer after $tag ---"
+  adb logcat -d -b crash 2>/dev/null | tail -40 >> "$OUT/logcat-crash.txt" || true
   echo "--- media after $tag ---"
   media_after
 }
