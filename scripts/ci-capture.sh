@@ -91,11 +91,15 @@ find_center() {
 # a --where clause, whose quoting does not survive the trip through adb shell:
 # that is why every named photo looked absent.
 media_id_for() {
+  local name="$1" pat
+  # The name may be the last field on the row, with no comma after it, so the
+  # match allows either. The name is escaped so sample_1 cannot match sample_10.
+  pat=$(printf '%s' "$name" | sed 's/[][().*^$+?{|\\]/\\&/g')
   adb shell content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null \
     | tr -d '\r' \
-    | grep -F "_display_name=$1," \
-    | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' \
-    | head -1
+    | grep -E "_display_name=${pat}(,|\$)" \
+    | grep -oE '_id=[0-9]+' \
+    | head -1 | cut -d= -f2
 }
 
 tap_by_needle() {
@@ -267,6 +271,8 @@ sleep 2
 shot 120-viewer-info-early
 sleep 8
 shot 121-viewer-info
+# The viewer must actually be open: a frame of the grid is not a header.
+same_as 01-home 121-viewer-info
 
 # The same header for a file with no extension, which is the frame that used to
 # read "gmsnet2 ... 1 x 1".
