@@ -111,7 +111,7 @@ ui_dump() {
   local i out
   for i in 1 2 3; do
     adb shell rm -f /sdcard/ui.xml > /dev/null 2>&1
-    out=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
+    out=$(timeout 20 adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
     adb shell cat /sdcard/ui.xml 2>/dev/null \
       | sed -e 's/&amp;/\&/g' -e 's/&quot;/"/g' -e "s/&apos;/'/g" -e 's/&lt;/</g' -e 's/&gt;/>/g' > /tmp/ui.xml
     if [ -s /tmp/ui.xml ] && grep -q 'bounds=' /tmp/ui.xml; then return 0; fi
@@ -198,12 +198,17 @@ menu_button_rect() {
 }
 
 tap_overflow_button() {
-  local rect x y
-  rect=$(menu_button_rect)
+  local rect x y i
+  for i in 1 2 3; do
+    rect=$(menu_button_rect)
+    [ -n "$rect" ] && break
+    # No rect yet: a tap rebuilds the bar and makes it print one.
+    adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
+    sleep 2
+  done
   if [ -z "$rect" ]; then
-    echo "no button rect in the log, falling back to the measured ratio"
-    adb shell input tap $((W * 922 / 1000)) $((H * 908 / 1000))
-    return 0
+    echo "no button rect in the log after three tries"
+    return 1
   fi
   set -- $rect
   x=$(awk "BEGIN{printf \"%d\", ($1 + $3 / 2) * $DENS / 160}")
@@ -249,11 +254,10 @@ open_viewer_menu() {
     adb logcat -d 2>/dev/null | grep "MEMORIA-WALK" | tail -6 || true
   fi
   for i in 1 2 3 4; do
-    adb logcat -c > /dev/null 2>&1 || true
-    # The rect line is printed on every build of the bar, so wait for it before
-    # tapping: the bar moves when the thumbnail strip appears.
+    # The rect line is printed on every build of the bar, so read the latest one
+    # rather than clearing the log: the bar moves when the thumbnail strip is up.
     sleep 1
-    tap_overflow_button
+    tap_overflow_button || adb shell input tap $((W * 922 / 1000)) $((H * 908 / 1000))
     sleep 2
     echo "--- app view of measured tap $i ---"
     adb logcat -d 2>/dev/null | grep "MEMORIA-WALK" | tail -6 || true
@@ -755,8 +759,15 @@ sleep 6
 shot 18-photo-edit-chooser
 echo "--- what is on screen after Edit on a photo ---"
 ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
+# With our editor as the only handler the system opens it directly instead of
+# showing a chooser, which is the outcome we want. Its SAVE button is the mark of
+# the editor being on screen.
 if ui_dump && ! grep -qi "memoria\|open with\|complete action" /tmp/ui.xml; then
-  echo "::error::Edit on a photo did not open a chooser"
+  if grep -qi "save" /tmp/ui.xml; then
+    echo "Edit on a photo opened the gallery's own editor directly: ok"
+  else
+    echo "::error::Edit on a photo opened neither a chooser nor the editor"
+  fi
 fi
 echo "--- editors the system reports for an image ---"
 adb shell cmd package query-activities -a android.intent.action.EDIT -t image/jpeg 2>/dev/null | grep -E "packageName|name=" | head -12 || true
@@ -1198,9 +1209,15 @@ adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 8
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
+lock_shot 49-lock-screen-before
 open_viewer_menu || true
 sleep 2
 shot 50-viewer-menu
+if ! adb logcat -d 2>/dev/null | grep -q "menu: opened"; then
+  echo "::warning::the menu did not report opened before the wallpaper step; trying again"
+  open_viewer_menu || true
+  sleep 2
+fi
 tap_menu_row_by_action setAs || tap_by_needle "set wallpaper" 1 || true
 sleep 4
 shot 51-wallpaper-dialog
@@ -1209,7 +1226,6 @@ shot 51-wallpaper-dialog
 # change both. Each is checked against the ids the system holds and against the
 # lock screen's own pixels - Android hands out a new id on every set, so an id
 # alone would not prove the picture changed.
-lock_shot 49-lock-screen-before
 echo "--- wallpaper ids at start ---"
 wall_ids
 home_before=$(wall_id System)

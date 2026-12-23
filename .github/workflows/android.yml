@@ -434,7 +434,7 @@ jobs:
         # It was 22 minutes, which the walk now outgrows: the wallpaper and the
         # models page sit near the end, and the job was killed before reaching
         # them, so those two were never photographed at all.
-        timeout-minutes: 55
+        timeout-minutes: 80
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
