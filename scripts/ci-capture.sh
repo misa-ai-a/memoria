@@ -796,6 +796,41 @@ media_after() {
   adb shell content query --uri content://media/external/images/media --projection _display_name,width,height,_size 2>/dev/null | tail -6
 }
 
+# Open one photo in the viewer, so the header can be photographed on a known file.
+view_photo() {
+  local name="$1" id
+  id=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name --where "_display_name='$name'" 2>/dev/null | sed -n 's/.*_id=\([0-9][0-9]*\).*/\1/p' | head -1)
+  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
+  adb shell am start -a android.intent.action.VIEW -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
+}
+
+# A file with no extension, handed over with its type: this is the case that
+# showed "1 x 1" and a name with nothing after it.
+view_bare_file() {
+  local path="$1"
+  adb shell am start -a android.intent.action.VIEW -d "file://$path" -t "image/jpeg" -n "$PKG/$ACTIVITY" > /dev/null
+}
+
+# Viewer header at his shape: counter, the name with its extension, then the
+# date, the file size and the photo's real pixel size on one line.
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+view_photo photo_1.jpg || view_photo sample_1.jpg || true
+sleep 2
+shot 120-viewer-info-early
+sleep 8
+shot 121-viewer-info
+
+# The same header for a file with no extension, which is the frame that used to
+# read "gmsnet2 ... 1 x 1".
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+view_bare_file /sdcard/Pictures/gmsnet2 || true
+sleep 8
+shot 122-viewer-info-no-extension
+adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+sleep 2
+
 TAB_Y=$((H * 926 / 1000))
 open_editor
 shot 80-editor-tall
@@ -922,8 +957,11 @@ compress_case() {
 # file, one already under every cap, one just over a cap, and a very large one.
 compress_case compress_tiny.jpg 110-compress-tiny
 compress_case compress_under.jpg 112-compress-under
-compress_case compress_just_over.jpg 114-compress-just-over
-compress_case compress_large.jpg 116-compress-large "chat"
+# The case he reported: 413 KB, offered a 977 KB target. It must be offered no
+# target at all now, and no failure line beside the choices.
+compress_case compress_413k.jpg 114-compress-413k
+compress_case compress_just_over.jpg 115-compress-just-over
+compress_case compress_large.jpg 117-compress-large "chat"
 
 # Upscale at the same shape: the memory guard, and the picture staying put.
 open_editor

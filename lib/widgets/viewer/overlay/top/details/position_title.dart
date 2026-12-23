@@ -12,7 +12,12 @@ class const OverlayPositionTitleRow({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final _title = entry.bestTitle;
+    // The name with its extension: the overlay used to show the title without
+    // one, so a file read as "gmsnet2" and nothing said what it was. An XMP
+    // title is still shown as it is, because that is a name the owner gave it.
+    final _title = entry.bestTitle != null && entry.fileNameWithoutExtension != null
+        ? '${entry.fileNameWithoutExtension}${entry.extension ?? ''}'
+        : entry.bestTitle;
 
     Text _toText({String? pagePosition}) {
       return Text.rich(
