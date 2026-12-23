@@ -5,6 +5,7 @@ import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/styles.dart';
 import 'package:aves/widgets/common/basic/divider.dart';
 import 'package:aves/widgets/common/basic/font_size_icon_theme.dart';
+import 'package:aves/widgets/common/basic/m_scrollbar.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/identity/buttons/captioned_button.dart';
@@ -115,6 +116,7 @@ class _QuickActionEditorBodyState<T extends Object> extends State<QuickActionEdi
   final ValueNotifier<bool> _quickActionHighlight = ValueNotifier(false);
   final ValueNotifier<bool> _availableActionHighlight = ValueNotifier(false);
   final PageController _availableActionPageController = PageController();
+  final ScrollController _quickActionScrollController = ScrollController();
 
   // use a flag to prevent quick action target accept/leave when already animating reorder
   // as dragging a button against axis direction messes index resolution while items pop in and out
@@ -155,6 +157,7 @@ class _QuickActionEditorBodyState<T extends Object> extends State<QuickActionEdi
     _quickActionHighlight.dispose();
     _availableActionHighlight.dispose();
     _availableActionPageController.dispose();
+    _quickActionScrollController.dispose();
 
     _stopLeavingTimer();
     super.dispose();
@@ -245,36 +248,41 @@ class _QuickActionEditorBodyState<T extends Object> extends State<QuickActionEdi
                     ),
                     Container(
                       alignment: .center,
-                      child: AnimatedList(
-                        key: _animatedListKey,
-                        initialItemCount: _quickActions.length,
-                        scrollDirection: Axis.horizontal,
-                        shrinkWrap: true,
-                        padding: EdgeInsets.zero,
-                        itemBuilder: (context, index, animation) {
-                          if (index >= _quickActions.length) return const SizedBox();
-                          final action = _quickActions[index];
-                          return Directionality(
-                            textDirection: originalDirection,
-                            child: QuickActionButton<T>(
-                              placement: QuickActionPlacement.action,
-                              action: action,
-                              panelHighlight: _quickActionHighlight,
-                              draggedQuickAction: _draggedQuickAction,
-                              draggedAvailableAction: _draggedAvailableAction,
-                              insertAction: _insertQuickAction,
-                              removeAction: _removeQuickAction,
-                              onTargetLeave: _onQuickActionTargetLeave,
-                              draggableFeedbackBuilder: (action) => CaptionedButton(
-                                icon: widget.actionIcon(context, action),
-                                caption: widget.actionText(context, action),
-                                showCaption: false,
-                                onPressed: () {},
+                      child: MScrollbar(
+                        controller: _quickActionScrollController,
+                        axis: Axis.horizontal,
+                        child: AnimatedList(
+                          key: _animatedListKey,
+                          controller: _quickActionScrollController,
+                          initialItemCount: _quickActions.length,
+                          scrollDirection: Axis.horizontal,
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          itemBuilder: (context, index, animation) {
+                            if (index >= _quickActions.length) return const SizedBox();
+                            final action = _quickActions[index];
+                            return Directionality(
+                              textDirection: originalDirection,
+                              child: QuickActionButton<T>(
+                                placement: QuickActionPlacement.action,
+                                action: action,
+                                panelHighlight: _quickActionHighlight,
+                                draggedQuickAction: _draggedQuickAction,
+                                draggedAvailableAction: _draggedAvailableAction,
+                                insertAction: _insertQuickAction,
+                                removeAction: _removeQuickAction,
+                                onTargetLeave: _onQuickActionTargetLeave,
+                                draggableFeedbackBuilder: (action) => CaptionedButton(
+                                  icon: widget.actionIcon(context, action),
+                                  caption: widget.actionText(context, action),
+                                  showCaption: false,
+                                  onPressed: () {},
+                                ),
+                                child: _buildQuickActionButton(action, animation),
                               ),
-                              child: _buildQuickActionButton(action, animation),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
                     ListenableBuilder(

@@ -57,6 +57,20 @@ tap_by_needle() {
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
+# Scroll a list until a label is on screen, so a row below the fold is not
+# mistaken for a row that does not exist.
+scroll_to_needle() {
+  local needle="$1" tries="${2:-4}" i
+  for i in $(seq 1 "$tries"); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+    if tr '>' '\n' < /tmp/ui.xml | grep -qi "$needle"; then return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 700 / 1000)) $((W / 2)) $((H * 350 / 1000)) 300
+    sleep 2
+  done
+  return 1
+}
+
 SIZE_STR=$(adb shell wm size | tr -d '\r' | sed 's/Physical size: //')
 W=$(echo "$SIZE_STR" | cut -dx -f1)
 H=$(echo "$SIZE_STR" | cut -dx -f2)
@@ -587,9 +601,17 @@ sleep 6
 shot 48b-slider-after
 # Set wallpaper from the normal viewer action list: the menu row, the dialog with
 # Home / Lock / Home and lock, and the confirmation after it applies.
+# The editor pops to wherever it was started from, so do not trust the screen we
+# think we are on: re-open the album and a photo, then use the viewer menu.
 adb shell input keyevent KEYCODE_BACK
 sleep 3
-adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
+tap_by_needle "pictures" 1 || true
+sleep 3
+adb shell input tap $((W * 500 / 1000)) $((H * 250 / 1000))
+sleep 4
+adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
+sleep 3
+tap_by_needle "more options" 1 || true
 sleep 3
 shot 50-viewer-menu
 tap_by_needle "set wallpaper" 1 || true
@@ -614,14 +636,26 @@ shot 60-settings-expanded
 tap_by_needle "appearance" 2 || tap_by_needle "appearance" 1 || true
 sleep 6
 shot 61-appearance
-# The style card is the first Glass on the page; the app icon row has one too.
-adb shell input tap $((W * 500 / 1000)) $((H * 248 / 1000))
+# The style card is the first Glass on the page; the app icon row has one too,
+# so tap the caption by label rather than a coordinate that drifts.
+tap_by_needle "glass" 1 || true
 sleep 4
 shot 62-glass-dark-settings
 # The Light circle in the Theme row, measured from the Appearance frame.
 adb shell input tap $((W * 230 / 1000)) $((H * 930 / 1000))
 sleep 6
 shot 63-glass-light-settings
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+scroll_to_needle "navigation" 4 || true
+tap_by_needle "navigation" 1 || true
+sleep 3
+shot 70-navigation
+tap_by_needle "bottom" 1 || true
+sleep 5
+shot 71-bottom-nav
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb shell input keyevent KEYCODE_BACK

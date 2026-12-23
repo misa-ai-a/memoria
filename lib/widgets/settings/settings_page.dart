@@ -1,5 +1,6 @@
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/theme/durations.dart';
+import 'package:aves/widgets/common/basic/m_scrollbar.dart';
 import 'package:aves/widgets/common/extensions/media_query.dart';
 import 'package:aves/widgets/settings/accessibility/accessibility.dart';
 import 'package:aves/widgets/settings/backup/backup_section.dart';
@@ -52,10 +53,24 @@ class SettingsPage extends StatelessWidget {
 class const SettingsListView({
   super.key,
   required final List<Widget> children,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<SettingsListView> createState() => _SettingsListViewState();
+}
+
+class _SettingsListViewState extends State<SettingsListView> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final children = widget.children;
     return Theme(
       data: theme.copyWith(
         textTheme: theme.textTheme.copyWith(
@@ -67,18 +82,22 @@ class const SettingsListView({
         selector: (context, mq) => mq.safeBottomPadding,
         builder: (context, safeBottomPadding, child) {
           final durations = context.watch<DurationsData>();
-          return ListView(
-            padding: const EdgeInsets.all(8) + EdgeInsets.only(bottom: safeBottomPadding),
-            children: AnimationConfiguration.toStaggeredList(
-              duration: durations.staggeredAnimation,
-              delay: durations.staggeredAnimationDelay * timeDilation,
-              childAnimationBuilder: (child) => SlideAnimation(
-                verticalOffset: 50.0,
-                child: FadeInAnimation(
-                  child: child,
+          return MScrollbar(
+            controller: _scrollController,
+            child: ListView(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(8) + EdgeInsets.only(bottom: safeBottomPadding),
+              children: AnimationConfiguration.toStaggeredList(
+                duration: durations.staggeredAnimation,
+                delay: durations.staggeredAnimationDelay * timeDilation,
+                childAnimationBuilder: (child) => SlideAnimation(
+                  verticalOffset: 50.0,
+                  child: FadeInAnimation(
+                    child: child,
+                  ),
                 ),
+                children: children,
               ),
-              children: children,
             ),
           );
         },
