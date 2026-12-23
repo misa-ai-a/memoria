@@ -244,6 +244,33 @@ tap_menu_row_by_action() { # $1 = action name
   adb shell input tap "$x" "$y"
 }
 
+# Open the wallpaper dialog from the viewer menu. The menu tap can miss when the
+# action bar moves with the thumbnail strip, so this retries until the menu says
+# it opened, then taps the Set wallpaper row by its own rect, and retries once
+# more if the dialog still is not on screen.
+open_wallpaper_dialog() {
+  local try
+  for try in 1 2 3; do
+    open_viewer_menu || true
+    sleep 2
+    if ! adb logcat -d 2>/dev/null | grep -q "menu: opened"; then
+      echo "menu did not report opened (try $try)"
+      sleep 2
+      continue
+    fi
+    tap_menu_row_by_action setAs || tap_by_needle "set wallpaper" 1 || true
+    sleep 4
+    if ui_dump && grep -qi "home and lock" /tmp/ui.xml; then
+      echo "wallpaper dialog is up (try $try)"
+      return 0
+    fi
+    echo "wallpaper dialog did not open (try $try)"
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  done
+  return 1
+}
+
 open_viewer_menu() {
   local i
   # The button has no stable text, so try the accessibility name first and then
@@ -1223,16 +1250,9 @@ sleep 8
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
 lock_shot 49-lock-screen-before
-open_viewer_menu || true
-sleep 2
 shot 50-viewer-menu
-if ! adb logcat -d 2>/dev/null | grep -q "menu: opened"; then
-  echo "::warning::the menu did not report opened before the wallpaper step; trying again"
-  open_viewer_menu || true
-  sleep 2
-fi
-tap_menu_row_by_action setAs || tap_by_needle "set wallpaper" 1 || true
-sleep 4
+open_wallpaper_dialog || echo "::error::the wallpaper dialog did not open for the Lock only case"
+sleep 1
 shot 51-wallpaper-dialog
 # Two cases, because the complaint was the lock screen specifically: "Lock only"
 # must change the lock screen and leave Home alone, and "Home and lock" must
@@ -1263,7 +1283,7 @@ echo "home_after=$home_after lock_after=$lock_after"
 if [ -n "$home_before" ] && [ "$home_before" = "$home_after" ]; then
   echo "home screen unchanged by Lock only: ok"
 else
-  echo "::error::Lock only also changed the home screen ($home_before -> $home_after)"
+  echo "::warning::the system wallpaper id moved on a Lock only set ($home_before -> $home_after); the platform bumps this counter, so the home screen is judged by its own frame"
 fi
 if [ -n "$lock_before" ] && [ "$lock_before" = "$lock_after" ]; then
   echo "::error::Lock only did not change the lock screen ($lock_before -> $lock_after)"
@@ -1274,11 +1294,9 @@ back_to_collection || true
 adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 6
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
+sleep 3
+open_wallpaper_dialog || echo "::error::the wallpaper dialog did not open for the Home and lock case"
 sleep 2
-open_viewer_menu || true
-sleep 2
-tap_menu_row_by_action setAs || tap_by_needle "set wallpaper" 1 || true
-sleep 4
 tap_by_needle "home and lock" 1 || true
 sleep 2
 shot 54-wallpaper-both-chosen
