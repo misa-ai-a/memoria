@@ -74,6 +74,22 @@ class EditorChannel {
     }
   }
 
+  /// Bytes of a saved copy, so the before/after view can show it.
+  ///
+  /// The copy is written through MediaStore and the app may not hold a readable
+  /// file at its path, so the path alone was not enough: the comparison read the
+  /// path, found nothing and did nothing. This loads the copy by its URI through
+  /// the gallery's own image pipeline. Returns null when it cannot be decoded.
+  static Future<Uint8List?> preview({required String uri, int extent = 1600}) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('preview', {'uri': uri, 'extent': extent});
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Compresses [uri] and returns the saved file's URI.
   ///
   /// [maxBytes] is the size the user asked for; [name] seeds the output name.

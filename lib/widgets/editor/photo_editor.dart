@@ -180,12 +180,37 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
   String _dims(int width, int height) => '$width x $height';
 
   /// Opens the real result against the original, at the same display size.
-  void _showCompare({required String? path, required String label}) {
+  ///
+  /// The saved copy goes out through MediaStore, so the app can hold its content
+  /// URI without a readable file at its path. Reading only the path found
+  /// nothing and the row did nothing at all when tapped, which is what the
+  /// owner reported. The copy is now loaded by its URI through the gallery's own
+  /// pipeline, and when even that fails the card says so rather than staying
+  /// silent: a dead-looking button is worse than a sentence.
+  Future<void> _showCompare({required String? path, required String uri, required String label}) async {
+    _trace('compare: tapped, path=$path uri=$uri');
+    if (!mounted) return;
+    setState(() => _compareNote = null);
+    ImageProvider? after;
     final file = path == null ? null : File(path);
-    if (file == null || !file.existsSync()) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The saved copy is not readable, so there is nothing to compare yet.')));
+    if (file != null && file.existsSync()) {
+      after = FileImage(file);
+      _trace('compare: the file at $path is readable');
+    } else {
+      final bytes = await EditorChannel.preview(uri: uri);
+      if (!mounted) return;
+      if (bytes != null && bytes.isNotEmpty) {
+        after = MemoryImage(bytes);
+        _trace('compare: loaded ${bytes.length} bytes from $uri');
+      }
+    }
+    if (after == null) {
+      if (!mounted) return;
+      setState(() => _compareNote = 'The saved copy could not be opened on this phone, so there is nothing to compare against yet.');
+      _trace('compare: nothing readable for $uri');
       return;
     }
+    if (!mounted) return;
     final width = _compressed?.width ?? _upscaled?.width ?? widget.entry.width ?? 1;
     final height = _compressed?.height ?? _upscaled?.height ?? widget.entry.height ?? 1;
     showDialog<void>(
@@ -207,7 +232,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             ),
             BeforeAfterCompare(
               before: widget.entry.getThumbnail(extent: 1600),
-              after: FileImage(file),
+              after: after,
               aspectRatio: height > 0 ? width / height : 1,
               afterLabel: label,
               caption: 'Drag the divider. Both sides are the real files, drawn at the same size.',
@@ -221,6 +246,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   bool _saving = false;
   String? _error;
+  /// Why the before/after view could not open, when it could not.
+  String? _compareNote;
   PhotoEditResult? _last;
 
   /// Drawings and text, in the order they were made. Undo steps back through
@@ -1786,7 +1813,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   /// The result of a tool, in place: what changed, the numbers, then where the
   /// copy went. Same card shape as the rest of the editor.
-  Widget _resultCard({required String headline, required String numbers, required String destination, VoidCallback? onCompare}) {
+  Widget _resultCard({
+    required String headline,
+    required String numbers,
+    required String destination,
+    VoidCallback? onCompare,
+    String? note,
+  }) {
     final theme = _t;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -1818,6 +1851,10 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
                   destination,
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8)),
                 ),
+                if (note != null) ...[
+                  const SizedBox(height: 6),
+                  Text(note, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                ],
                 if (onCompare != null) ...[
                   const SizedBox(height: 8),
                   Align(
@@ -1972,7 +2009,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
               numbers: 'was ${_sizeLabel(_originalBytes)} · target ${_sizeLabel(result.targetBytes)} · '
                   '${result.width} × ${result.height} · quality ${result.quality}',
               destination: 'Saved to Pictures/Memoria',
-              onCompare: () => _showCompare(path: result.path, label: 'Compressed'),
+              onCompare: () => _showCompare(path: result.path, uri: result.uri, label: 'Compressed'),
+              note: _compareNote,
             ),
           if (_note != null)
             Padding(
@@ -2029,7 +2067,8 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             headline: '${result.width} × ${result.height} now',
             numbers: 'was ${_originalWidth} × ${_originalHeight} · ${_sizeLabel(result.bytes)} · ${result.scale}× bigger',
             destination: 'Saved to Pictures/Memoria',
-            onCompare: () => _showCompare(path: result.path, label: '${result.scale}×'),
+            onCompare: () => _showCompare(path: result.path, uri: result.uri, label: '${result.scale}×'),
+            note: _compareNote,
           ),
         if (_needsModel) _modelNeededBlock(),
         if (_upscaleProgress != null) _progressLine(_upscaleProgress, 'Upscaling… ${(_upscaleProgress! * 100).round()}%'),

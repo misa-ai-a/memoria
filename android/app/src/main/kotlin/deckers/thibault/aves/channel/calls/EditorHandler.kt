@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.core.net.toUri
 import kotlinx.coroutines.withContext
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.FutureTarget
@@ -35,6 +36,7 @@ import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * Compression for the in-app editor.
@@ -55,7 +57,53 @@ class EditorHandler(
             "compress" -> ioScope.launch { safeSuspend(call, result, ::compress) }
             "upscale" -> ioScope.launch { safeSuspend(call, result, ::upscale) }
             "capacity" -> result.success(capacity())
+            "preview" -> ioScope.launch { safeSuspend(call, result, ::preview) }
             else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * Bytes of a saved copy, for the before/after view.
+     *
+     * The copy is written through MediaStore, so the app holds its content URI
+     * and not necessarily a readable file at its path: opening the path with
+     * dart:io failed and the comparison silently did nothing. Loading the URI
+     * through the same image pipeline the gallery uses works either way.
+     */
+    private fun preview(call: MethodCall, result: MethodChannel.Result) {
+        val uriString = call.argument<String>("uri")
+        if (uriString == null) {
+            result.error("preview-args", "missing uri", null)
+            return
+        }
+        val extent = call.argument<Number>("extent")?.toInt() ?: 1600
+        val bitmap = try {
+            Glide.with(context)
+                .asBitmap()
+                .load(uriString.toUri())
+                .apply(
+                    RequestOptions()
+                        .override(extent)
+                        .downsample(DownsampleStrategy.CENTER_OUTSIDE)
+                        .skipMemoryCache(true)
+                        .diskCacheStrategy(DiskCacheStrategy.NONE),
+                )
+                .submit()
+                .get(30, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            Log.w(TAG, "preview: cannot load $uriString: $e")
+            null
+        }
+        if (bitmap == null) {
+            result.error("preview-decode", "cannot decode $uriString", null)
+            return
+        }
+        try {
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            result.success(out.toByteArray())
+        } finally {
+            bitmap.recycle()
         }
     }
 

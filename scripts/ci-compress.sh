@@ -162,6 +162,25 @@ shot 42-compress-result
 dump_ui /tmp/ui-res.xml
 echo "--- result screen text ---"
 grep -o 'text="[^"]*"' /tmp/ui-res.xml 2>/dev/null | sort -u | head -30 || true
+
+# The before/after row: the owner tapped it and nothing happened, because the
+# saved copy was opened by its filesystem path and the app only holds its content
+# URI. It has to open a real comparison now, and the frame has to show it.
+step compare
+tap_by_needle "compare with the original" 1 || echo "::error::the Compare row was not found on the result card"
+sleep 5
+shot 42a-compare
+dump_ui /tmp/ui-cmp.xml
+if grep -qi "before and after" /tmp/ui-cmp.xml; then
+  echo "compare: the before/after view opened"
+else
+  echo "::error::tapping Compare did not open the before/after view"
+  grep -o 'text="[^"]*"' /tmp/ui-cmp.xml 2>/dev/null | sort -u | head -20 || true
+fi
+echo "--- compare trace ---"
+adb logcat -d -v brief | grep -iE "MEMORIA-EDITOR compare|preview:" | tail -10 || true
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 # Upscale, the same way: the tool, the factor, the action row by label, the result.
 adb shell input keyevent KEYCODE_BACK
 sleep 2
