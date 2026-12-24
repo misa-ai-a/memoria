@@ -1435,6 +1435,70 @@ shot 64-glass-light-home
 
 
 
+# Dark pass: every main screen photographed in dark as well as light, because a
+# defect can be invisible in one mode and plain in the other.
+back_to_collection || true
+tap_by_needle "navigation menu" 1 || true
+sleep 3
+tap_by_needle "settings" 1 || true
+sleep 5
+tap_by_needle "search" 1 || true
+sleep 3
+adb shell input text "Theme"
+sleep 4
+shot 80-dark-search
+tap_by_needle "theme" 1 || adb shell input tap $((W * 500 / 1000)) $((H * 230 / 1000))
+sleep 5
+shot 81-theme-page
+tap_by_needle "dark" 1 || true
+sleep 6
+shot 82-dark-set
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input keyevent KEYCODE_BACK
+sleep 4
+shot 83-dark-home
+tap_by_needle "navigation menu" 1 || true
+sleep 3
+shot 84-dark-drawer
+tap_by_needle "albums" 1 || true
+sleep 5
+shot 85-dark-albums
+back_to_collection || true
+adb shell input tap $((W * 125 / 1000)) $((H * 245 / 1000))
+sleep 6
+shot 86-dark-viewer
+adb shell input keyevent KEYCODE_BACK
+sleep 4
+
+# Search results, and rename through the selection menu. Both are ordinary paths
+# that the walk never photographed before.
+tap_by_needle "search" 1 || true
+sleep 3
+adb shell input text "IMG"
+sleep 6
+shot 87-search-results
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+shot 88-collection-for-rename
+adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
+sleep 4
+shot 89-rename-selected
+tap_by_needle "more options" 1 || tap_by_needle "more" 1 || true
+sleep 4
+shot 90-selection-menu
+tap_by_needle "rename" 1 || true
+sleep 4
+shot 91-rename-dialog
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+
 echo "--- wallpaper service state ---"
 adb shell dumpsys wallpaper 2>/dev/null | head -20 || true
 
