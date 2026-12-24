@@ -211,6 +211,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
       return;
     }
     if (!mounted) return;
+    // Captured before the dialog closure, which otherwise leaves the provider
+    // nullable inside the builder.
+    final afterImage = after;
     final width = _compressed?.width ?? _upscaled?.width ?? widget.entry.width ?? 1;
     final height = _compressed?.height ?? _upscaled?.height ?? widget.entry.height ?? 1;
     showDialog<void>(
@@ -232,7 +235,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             ),
             BeforeAfterCompare(
               before: widget.entry.getThumbnail(extent: 1600),
-              after: after,
+              after: afterImage,
               aspectRatio: height > 0 ? width / height : 1,
               afterLabel: label,
               caption: 'Drag the divider. Both sides are the real files, drawn at the same size.',
