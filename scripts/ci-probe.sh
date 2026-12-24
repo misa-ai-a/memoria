@@ -37,24 +37,35 @@ echo "launch frame bytes: $(stat -c %s "$OUT/probe-01-launch.png")"
 adb shell rm -f /sdcard/ui.xml > /dev/null 2>&1 || true
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || true
-BOUNDS=$(tr '>' '\n' < /tmp/ui.xml 2>/dev/null | grep -i "RUN TEST" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+# The dump merges the paragraph and both buttons into one row, so the row's own
+# bounds centre lands in the paragraph. The buttons are their own nodes: take the
+# first `android.widget.Button`, which is RUN TEST.
+BUTTONS=$(tr '>' '\n' < /tmp/ui.xml 2>/dev/null | grep 'class="android.widget.Button"' || true)
+echo "button nodes:"
+echo "$BUTTONS" | grep -o 'text="[^"]*" bounds="[^"]*"' || true
+BOUNDS=$(echo "$BUTTONS" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
 echo "RUN TEST bounds: $BOUNDS"
 if [ -n "$BOUNDS" ]; then
   set -- $(echo "$BOUNDS" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
-  # The node tree merges the two buttons into one row, so the centre of those
-  # bounds lands on the disabled COPY REPORT. RUN TEST is the left half.
-  TAPX=$(( $1 + ($3 - $1) / 4 ))
+  TAPX=$(( ($1 + $3) / 2 ))
   TAPY=$(( ($2 + $4) / 2 ))
   echo "tapping RUN TEST at $TAPX,$TAPY"
   adb shell input tap "$TAPX" "$TAPY"
 else
-  echo "::warning::no RUN TEST button in the node tree; tapping the middle of the screen"
-  adb shell input tap 540 1200
+  echo "::warning::no Button node in the tree; tapping the left button by proportion of the row"
+  ROW=$(tr '>' '\n' < /tmp/ui.xml 2>/dev/null | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+  set -- $(echo "$ROW" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
+  adb shell input tap $(( ($1 + $3) / 4 )) $(( ($2 + $4) / 2 ))
 fi
 
 sleep 25
 adb exec-out screencap -p > "$OUT/probe-02-report.png"
 echo "report frame bytes: $(stat -c %s "$OUT/probe-02-report.png")"
+# Say whether the report has text in it, instead of leaving it to the frame alone.
+adb shell uiautomator dump /sdcard/ui2.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui2.xml > /tmp/ui2.xml 2>/dev/null || true
+echo "--- report text nodes ---"
+tr '>' '\n' < /tmp/ui2.xml 2>/dev/null | grep -o 'text="[^"]*"' | sed 's/^text="//;s/"$//' | grep -v '^$' | head -40 || echo "none"
 
 # The report can run past one screen: photograph it in pages.
 for i in 1 2 3 4; do
