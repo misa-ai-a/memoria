@@ -54,23 +54,30 @@ tr '>' '\n' < /tmp/ui.xml 2>/dev/null | grep -o 'text="[^"]*"' | sed 's/^text="/
 
 # A real crash from another package: am crash is the platform's own way to make
 # one, and the setter APK is already in the repo for the wallpaper gate.
-# `am crash` does nothing for a package that is not debuggable, which is why the
-# first run had an empty crash buffer. A SIGSEGV on a running process is a real
-# native crash the platform records, and it comes from a package that is not the
-# catcher - which is the case the catcher exists for.
+# Two crashes from other packages: one Java, one native. `am crash` only works on
+# a debuggable package, so the Java attempt is reported as what it did rather than
+# assumed; the native one is a SIGSEGV on a running system process, which the
+# platform records as a tombstone.
 adb install -r ci/wallsetter/wallsetter.apk > /dev/null 2>&1 || true
+echo "--- java crash attempt ---"
+echo "am crash com.android.settings: $(adb shell am crash com.android.settings 2>&1 | tr -d '\r' | head -3)"
+sleep 4
+echo "--- native crash attempt ---"
 adb shell am start -n app.wallsetter/.MainActivity > /dev/null 2>&1 || true
 sleep 4
 SETTER_PID=$(adb shell pidof app.wallsetter | tr -d '\r')
 echo "setter pid: ${SETTER_PID:-none}"
 if [ -n "${SETTER_PID:-}" ]; then
   adb shell kill -11 "$SETTER_PID" > /dev/null 2>&1 || true
-  sleep 3
-  adb shell kill -6 "$SETTER_PID" > /dev/null 2>&1 || true
 fi
-sleep 8
+SYSUI_PID=$(adb shell pidof com.android.systemui | tr -d '\r')
+echo "systemui pid: ${SYSUI_PID:-none}"
+if [ -n "${SYSUI_PID:-}" ]; then
+  adb shell kill -11 "$SYSUI_PID" > /dev/null 2>&1 || true
+fi
+sleep 10
 echo "--- crash buffer ---"
-adb logcat -b crash -d 2>/dev/null | tail -20 || echo "no crash buffer"
+adb logcat -b crash -d 2>/dev/null | grep -E "F DEBUG|>>>|signal" | tail -20 || echo "no crash buffer"
 
 adb shell am start -n "$ACT" > /dev/null 2>&1 || true
 sleep 5
@@ -79,6 +86,18 @@ adb shell uiautomator dump /sdcard/ui2.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui2.xml > /tmp/ui2.xml 2>/dev/null || true
 echo "--- screen text after crash ---"
 tr '>' '\n' < /tmp/ui2.xml 2>/dev/null | grep -o 'text="[^"]*"' | sed 's/^text="//;s/"$//' | grep -v '^$' | head -40 || echo "none"
+
+# Open the first captured row so the entry itself is photographed, not just the
+# list: a list that names a crash is worth nothing if the entry is empty.
+ROW_BOUNDS=$(tr '>' '\n' < /tmp/ui2.xml 2>/dev/null | grep -iE 'dropbox|tombstone|native' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+if [ -n "$ROW_BOUNDS" ]; then
+  set -- $(echo "$ROW_BOUNDS" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 4
+  shot logcatcher-03-entry
+else
+  echo "::warning::no captured row on screen to open"
+fi
 
 adb shell ls -l "$LOG" > "$OUT/logcatcher-files.txt" 2>/dev/null || true
 adb pull "$LOG" "$OUT/logcatcher-files" > /dev/null 2>&1 || true
