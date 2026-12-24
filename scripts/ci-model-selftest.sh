@@ -62,14 +62,25 @@ if [ "$done_marker" != "1" ]; then echo "::error::the self test did not finish";
 placed=$(echo "$PATHS" | tr ',' '\n' | wc -l)
 ran=$(grep -c "model=" "$OUT/model-selftest.txt" || true)
 ok=$(grep "model=" "$OUT/model-selftest.txt" | grep -c "result=ok" || true)
-bad=$(grep "model=" "$OUT/model-selftest.txt" | grep -vc "result=ok" || true)
+# Only the models the app actually offers can fail this gate. The job also
+# places candidates that are not shipped, and a candidate that cannot run is a
+# note, not a broken product: two of them need extra model inputs the app does
+# not feed (alpha, denoise_strength), which is why they are candidates.
+SHIPPED="realesrgan_x4_anime.onnx realesr-animevideov3_fp32.onnx RealESRGAN_x4plus_anime_6B_fp32.onnx RealESRGAN_x4plus_fp32.onnx"
+bad=0
+for line in $(grep "model=" "$OUT/model-selftest.txt" | grep -v "result=ok" | sed -n 's/.*model=\([^ ]*\).*/\1/p'); do
+  case " $SHIPPED " in
+    *" $line "*) echo "::error::offered model $line did not produce a correct image and must be pulled"; bad=$((bad + 1)) ;;
+    *) echo "note: candidate $line did not run; it is not offered in the app" ;;
+  esac
+done
 echo "models placed: $placed, ran: $ran, ok: $ok, not ok: $bad"
 if [ "$ran" -lt "$placed" ]; then
   echo "::error::only $ran of $placed models reported a result"
   failed=1
 fi
 if [ "$bad" != "0" ]; then
-  echo "::error::$bad model(s) did not produce a correct image and must be pulled"
+  echo "::error::$bad offered model(s) did not produce a correct image and must be pulled"
   failed=1
 fi
 exit "$failed"
