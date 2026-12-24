@@ -883,18 +883,43 @@ tap_by_desc() {
   adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
 }
 
+# Timed delete: the owner's complaint is that it is slow, so the walk writes a
+# number instead of an impression. The clock runs from the confirm tap to the
+# moment the file is gone from Pictures, which is the work the app was doing
+# behind a percentage. Each poll is an adb round trip, so the resolution is a
+# few tens of milliseconds - enough for something that took seconds.
+pictures_count() { adb shell ls /sdcard/Pictures 2>/dev/null | wc -l | tr -d '\r'; }
+
+timed_delete() {
+  local label="$1" before="$2" limit_s="$3"
+  local start_ms end_ms now waited
+  before=$(pictures_count)
+  start_ms=$(date +%s%3N)
+  tap_by_desc "delete" || return 1
+  now="$before"
+  waited=0
+  while [ "$waited" -lt $((limit_s * 10)) ]; do
+    sleep 0.1
+    now=$(pictures_count)
+    waited=$((waited + 1))
+    [ "$now" -lt "$before" ] && break
+  done
+  end_ms=$(date +%s%3N)
+  echo "delete timing ($label): $((end_ms - start_ms)) ms, Pictures $before -> $now"
+  return 0
+}
+
 if tap_by_desc "delete"; then
   sleep 3
-  if tap_by_desc "delete"; then
-    # The confirm tap is the moment that has to answer. With the old code the
-    # grid did not change until the whole MediaStore move returned, which is what
-    # the owner felt as a stuck delete.
-    sleep 1
-    shot 06a-delete-immediate
-    # Identical frames here mean the grid had not changed yet.
-    same_as 05-selection 06a-delete-immediate
-  fi
-  sleep 8
+  timed_delete "one photo" "$(pictures_count)" 60 || true
+  # The confirm tap is the moment that has to answer. With the old code the
+  # grid did not change until the whole MediaStore move returned, which is what
+  # the owner felt as a stuck delete.
+  sleep 1
+  shot 06a-delete-immediate
+  # Identical frames here mean the grid had not changed yet.
+  same_as 05-selection 06a-delete-immediate
+  sleep 6
 fi
 
 shot 06-after-delete
@@ -926,6 +951,29 @@ if tap_by_desc "delete"; then
 fi
 shot 06c-second-delete
 trash_report "after second delete"
+
+# Twenty at once: the same delete on a whole selection, timed the same way. Above
+# five items the app takes the modal path, so this is the number behind the
+# percentage the owner saw.
+before20=$(pictures_count)
+echo "twenty delete: starting from $before20 files in Pictures"
+adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
+sleep 3
+if tap_by_desc "select all"; then
+  sleep 2
+  shot 06d-select-all
+  if tap_by_desc "delete"; then
+    sleep 3
+    timed_delete "twenty photos" "$before20" 180 || true
+    shot 06e-twenty-deleted
+    trash_report "after twenty delete"
+  else
+    echo "::warning::no delete action on the select-all selection"
+  fi
+else
+  echo "::warning::no select all action, so the twenty-photo delete was not timed"
+  adb shell input keyevent KEYCODE_BACK
+fi
 
 
 # Trash: open the drawer, enter Trash, select all and delete permanently.
