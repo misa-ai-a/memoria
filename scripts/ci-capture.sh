@@ -9,6 +9,15 @@ ACTIVITY="deckers.thibault.aves.MainActivity"
 OUT="screenshots"
 mkdir -p "$OUT"
 
+# Every failed check is counted, and the walk exits non-zero if any was recorded:
+# an ::error:: annotation on its own does not fail a step, and a green run that
+# proved nothing is worse than a red one.
+walk_errors=0
+walk_error() {
+  echo "$1"
+  walk_errors=$((walk_errors + 1))
+}
+
 # Capture one named screen and say how big it is. A blank or black frame is a
 # failure, not something to look at later.
 shot() {
@@ -1081,6 +1090,7 @@ if tap_by_desc "select all"; then
     adb logcat -d 2>/dev/null | grep -E "bin move by|moved via" | tail -8 || true
     shot 06e-twenty-deleted
     trash_report "after twenty delete"
+    echo "files left in $RESTORE_ALBUM after the batch: $(adb shell ls "/sdcard/Pictures/$RESTORE_ALBUM" 2>/dev/null | wc -l | tr -d '\r')"
   else
     echo "::warning::no delete action on the select-all selection"
   fi
@@ -1151,6 +1161,11 @@ if [ -n "${deleted_file:-}" ]; then
   fi
 else
   echo "::warning::could not tell which file the delete took"
+fi
+restore_back=$(adb shell ls "/sdcard/Pictures/$RESTORE_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
+echo "files back in $RESTORE_ALBUM after restore: ${restore_back:-0}"
+if [ "${restore_back:-0}" -lt 1 ]; then
+  walk_error "::error::the restored file is not back in its own album $RESTORE_ALBUM"
 fi
 echo "MediaStore rows naming $RESTORE_ALBUM: $(adb shell content query --uri content://media/external/images/media --projection relative_path --where "_data LIKE '%$RESTORE_ALBUM%'" 2>/dev/null | grep -c 'Row:' | tr -d '\r')"
 tap_by_needle "navigation menu" 1 || true
@@ -1762,6 +1777,37 @@ shot 60-settings-expanded
 tap_by_text "Appearance" 2 || adb shell input tap $((W * 500 / 1000)) $((H * 275 / 1000))
 sleep 6
 shot 61-appearance
+# The launcher icon row: choosing one has to change what the launcher resolves,
+# not only which circle is outlined. The app used to build the component name from
+# the application id, which names nothing that exists here, so every switch threw
+# while the page showed the new icon as chosen.
+launcher_component() {
+  local out
+  out=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" 2>/dev/null | tr -d '\r' | tail -1)
+  if [ -z "$out" ]; then
+    out=$(adb shell pm resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" 2>/dev/null | tr -d '\r' | tail -1)
+  fi
+  echo "$out"
+}
+echo "launcher component before the icon switch: $(launcher_component)"
+adb shell input tap $((W * 152 / 1000)) $((H * 427 / 1000))
+sleep 6
+shot 64-icon-prints
+after_prints=$(launcher_component)
+echo "launcher component after choosing Prints: $after_prints"
+case "$after_prints" in
+  *IconA*) echo "app icon: the launcher resolves to IconA after choosing Prints" ;;
+  *) walk_error "::error::choosing the Prints icon left the launcher on $after_prints" ;;
+esac
+adb shell input tap $((W * 616 / 1000)) $((H * 427 / 1000))
+sleep 6
+after_tiles=$(launcher_component)
+echo "launcher component after choosing Tiles: $after_tiles"
+case "$after_tiles" in
+  *IconC*) echo "app icon: the launcher is back on IconC after choosing Tiles" ;;
+  *) walk_error "::error::choosing the Tiles icon left the launcher on $after_tiles" ;;
+esac
+shot 65-icon-tiles
 # The style miniature itself, measured from the Appearance frame: tapping the
 # caption below it did nothing, and the row's own label tap never landed.
 adb shell input tap $((W * 497 / 1000)) $((H * 248 / 1000))

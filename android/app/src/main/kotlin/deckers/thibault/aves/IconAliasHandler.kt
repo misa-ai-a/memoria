@@ -3,6 +3,7 @@ package deckers.thibault.aves
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safe
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -25,10 +26,10 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
         const val CHANNEL = "deckers.thibault/icon_alias"
         private const val TAG = "IconAliasHandler"
         private val ALIASES = mapOf(
-            "a" to ".IconA",
-            "b" to ".IconB",
-            "c" to ".IconC",
-            "d" to ".IconD",
+            "a" to "IconA",
+            "b" to "IconB",
+            "c" to "IconC",
+            "d" to "IconD",
         )
     }
 
@@ -45,14 +46,45 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
         }
     }
 
+    /**
+     * The aliases are declared relative to the manifest package, and in this app
+     * the package is not the application id ("deckers.thibault.aves" versus
+     * "com.anurag008w.memoria"). Building "<applicationId>.IconA" from the
+     * package name therefore names a component that does not exist, and every
+     * switch threw "does not exist" while the setting still looked applied. The
+     * components are read from the package itself, by their declared names, so
+     * this works whatever the ids are.
+     */
+    private fun aliasComponents(): Map<String, ComponentName> {
+        val pm = context.packageManager
+        val found = LinkedHashMap<String, ComponentName>()
+        try {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_ACTIVITIES)
+            info.activities?.forEach { activity ->
+                val declared = activity.name ?: return@forEach
+                ALIASES.forEach { (key, simple) ->
+                    if (declared == simple || declared.endsWith(".$simple")) {
+                        found[key] = ComponentName(activity.packageName, declared)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not read the launcher aliases", e)
+        }
+        return found
+    }
+
     private fun setIcon(name: String?) {
         if (name == null || !ALIASES.containsKey(name)) return
         val pm = context.packageManager
-        val pkg = context.packageName
+        val components = aliasComponents()
+        if (!components.containsKey(name)) {
+            Log.w(TAG, "no launcher alias named ${ALIASES[name]}")
+            return
+        }
         // Enable the chosen alias before disabling the others, so the app is
         // never left with no launcher entry at all.
-        ALIASES.forEach { (key, alias) ->
-            val component = ComponentName(pkg, pkg + alias)
+        components.forEach { (key, component) ->
             val state = if (key == name) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             } else {
@@ -64,9 +96,8 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
 
     private fun currentIcon(): String {
         val pm = context.packageManager
-        val pkg = context.packageName
-        ALIASES.forEach { (key, alias) ->
-            val state = pm.getComponentEnabledSetting(ComponentName(pkg, pkg + alias))
+        aliasComponents().forEach { (key, component) ->
+            val state = pm.getComponentEnabledSetting(component)
             if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return key
         }
         return "c"
