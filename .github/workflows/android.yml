@@ -434,7 +434,11 @@ jobs:
       # What an upscale costs in memory, measured rather than reasoned about:
       # the app's own probe path logs peak native, Java and process memory for
       # each output size, so the panel's memory floor is a number from a run.
+      # Runs even when the self test fails: the memory numbers are what the
+      # panel's floor is built from, and a failing model row should not hide
+      # them. The job still fails on the self test itself.
       - name: Measure upscale memory
+        if: always()
         run: EDGES="${EDGES:-512,1024,1536}" bash scripts/ci-upscale-probe.sh
 
       - uses: actions/upload-artifact@v4
