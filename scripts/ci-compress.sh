@@ -108,10 +108,23 @@ open_photo_editor() {
       tap_by_needle "got it" 1 || adb shell input tap $((W * 790 / 1000)) $((H * 222 / 1000))
       sleep 2
     fi
-    adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
-    sleep 3
-    tap_by_needle "edit" 1 || true
-    sleep 8
+    # The viewer opens full screen with its bars hidden, so there is no overflow
+    # button to tap until the bars are back: a tap in the middle brings them
+    # back, and the fixed ratio the walk used before only toggled them. Each
+    # attempt: wake the bars, open the menu, then look for Edit.
+    for attempt in 1 2 3; do
+      adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
+      sleep 2
+      tap_by_needle "more options" 1 || adb shell input tap $((W * 922 / 1000)) $((H * 908 / 1000))
+      sleep 3
+      if tap_by_needle "edit" 1; then
+        echo "opened the viewer menu and tapped Edit on attempt $attempt"
+        sleep 8
+        break
+      fi
+      echo "no Edit row on attempt $attempt"
+      sleep 2
+    done
     dump_ui /tmp/ui-ed.xml
     if [ ! -s /tmp/ui-ed.xml ]; then
       # A dump taken mid-animation comes back empty; that is not a failed tap.
