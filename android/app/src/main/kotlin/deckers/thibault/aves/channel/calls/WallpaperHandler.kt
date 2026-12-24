@@ -26,11 +26,11 @@ import kotlin.math.roundToInt
  * Setting the wallpaper, including the lock screen, which is the part that does
  * not work the same way on every phone.
  *
- * What the platform guarantees: FLAG_LOCK is public since Android 7, but on
- * several OEM builds (Vivo/Funtouch, Xiaomi MIUI, Huawei) the framework silently
- * ignores it and the lock id never changes. So the id is the test, not the return
- * value, and when the id does not move the app hands the photo to the phone's own
- * wallpaper app instead of claiming the phone cannot do it.
+ * What the platform guarantees: FLAG_LOCK is public since Android 7. The id is
+ * the test, not the return value: a lock id that moved means the phone took the
+ * picture, an unchanged one means it did not, and -1 means it has no lock
+ * wallpaper of its own any more. When the id does not move the app hands the
+ * photo to the phone's own wallpaper app instead of claiming success.
  */
 class WallpaperHandler(private val context: Context) : MethodCallHandler {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -133,13 +133,16 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
                 }
             }
             if (lockBitmap !== bitmap) runCatching { lockBitmap.recycle() }
-            // A changed id is not enough on phones whose framework stores the
-            // image but whose own lock screen keeps showing its own wallpaper:
-            // there the id moves and the picture never appears, so reporting
-            // success is a lie the owner can see. On those makes the app hands
-            // the photo to the phone's own wallpaper app instead.
-            val trustworthy = changed && lockSetIsTrustworthy()
-            applied["lock"] = wallpaperId(manager, FLAG_LOCK)
+            // The lock id is the only proof. A changed id means the phone took
+            // the picture; an unchanged id means it did not; and -1 means the
+            // phone now has no lock wallpaper of its own, so the lock screen
+            // falls back to the home image and the call did not set anything.
+            // The probe on the owner's Vivo showed exactly that after a combined
+            // FLAG_SYSTEM|FLAG_LOCK call: SYSTEM 139 to 145, LOCK to -1.
+            val after = wallpaperId(manager, FLAG_LOCK)
+            val trustworthy = changed && after != -1 && !forcedLockFailure()
+            applied["lockBefore"] = before
+            applied["lock"] = after
             applied["lockOk"] = if (trustworthy) 1 else 0
         }
 
@@ -230,22 +233,15 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
     }
 
     /**
-     * Whether a lock wallpaper set through the framework can be believed on this
-     * phone. Several OEM builds (Vivo/Funtouch, Xiaomi MIUI, Huawei) accept the
-     * call and keep their own lock screen, so the app must not claim it worked.
-     * The global setting is for the capture walk, to prove the wording on a
-     * phone that does not take it.
+     * Whether the capture walk should force the failure path. Nothing else may
+     * veto a lock result: the probe on the owner's Vivo (Android 9, SDK 28)
+     * showed FLAG_LOCK accepted three times in a row - LOCK id 141, then 142,
+     * 143, 144 - so a make-based blocklist was rejecting phones that work.
      */
-    private fun lockSetIsTrustworthy(): Boolean {
-        val forced = try {
-            Settings.Global.getInt(context.contentResolver, "memoria_force_lock_fail", 0) == 1
-        } catch (e: Exception) {
-            false
-        }
-        if (forced) return false
-        val maker = (Build.MANUFACTURER ?: "").lowercase()
-        val blockers = listOf("vivo", "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme")
-        return blockers.none { maker.contains(it) }
+    private fun forcedLockFailure(): Boolean = try {
+        Settings.Global.getInt(context.contentResolver, "memoria_force_lock_fail", 0) == 1
+    } catch (e: Exception) {
+        false
     }
 
     private fun wallpaperId(manager: WallpaperManager, which: Int): Int = try {
