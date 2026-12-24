@@ -1632,9 +1632,18 @@ fi
 
 TOOLROW=$((H * 872 / 1000))
 
-# Compress: the tool row and the panel's own action row carry labels, so the walk
-# taps the words instead of a measured point in a row that scrolls.
-tap_by_needle "compress" 1 || adb shell input tap $((W * 730 / 1000)) $TOOLROW
+# Compress: the tool row scrolls, so walk it until the Compress label is found and
+# tap that. A single swipe was not enough: the row lands differently depending on
+# how many tools are shown, and the fallback point hit whichever tool was there.
+compressed_tool=0
+for i in 1 2 3 4; do
+  if tap_by_needle "compress" 1; then compressed_tool=1; break; fi
+  adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 150 / 1000)) $TOOLROW 300
+  sleep 2
+done
+if [ "$compressed_tool" = "0" ]; then
+  adb shell input tap $((W * 730 / 1000)) $TOOLROW
+fi
 sleep 3
 shot 41-compress-panel
 ui_dump || true
