@@ -431,11 +431,19 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci-model-selftest.sh
 
+      # What an upscale costs in memory, measured rather than reasoned about:
+      # the app's own probe path logs peak native, Java and process memory for
+      # each output size, so the panel's memory floor is a number from a run.
+      - name: Measure upscale memory
+        run: EDGES="${EDGES:-512,1024,1536}" bash scripts/ci-upscale-probe.sh
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: upscale-probe
-          path: screenshots/upscale-probe.txt
+          path: |
+            screenshots/upscale-probe.txt
+            screenshots/model-selftest.txt
           if-no-files-found: warn
 
   screenshots:

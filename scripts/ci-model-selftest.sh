@@ -53,7 +53,11 @@ done
 adb logcat -d -s ModelSelfTest > "$OUT/model-selftest.txt" 2>/dev/null || true
 echo "--- model self test ---"
 cat "$OUT/model-selftest.txt"
-if [ "$done_marker" != "1" ]; then echo "::error::the self test did not finish"; fi
+# ::error:: annotates; it does not fail the step. Without an explicit exit the
+# job reported success while two models had failed, which is the opposite of
+# what this script is for.
+failed=0
+if [ "$done_marker" != "1" ]; then echo "::error::the self test did not finish"; failed=1; fi
 
 placed=$(echo "$PATHS" | tr ',' '\n' | wc -l)
 ran=$(grep -c "model=" "$OUT/model-selftest.txt" || true)
@@ -62,7 +66,10 @@ bad=$(grep "model=" "$OUT/model-selftest.txt" | grep -vc "result=ok" || true)
 echo "models placed: $placed, ran: $ran, ok: $ok, not ok: $bad"
 if [ "$ran" -lt "$placed" ]; then
   echo "::error::only $ran of $placed models reported a result"
+  failed=1
 fi
 if [ "$bad" != "0" ]; then
   echo "::error::$bad model(s) did not produce a correct image and must be pulled"
+  failed=1
 fi
+exit "$failed"
