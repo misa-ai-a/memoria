@@ -38,6 +38,18 @@ done
 # tap that was meant to open the viewer menu. Answered once, for the whole run.
 adb shell settings put secure immersive_mode_confirmations confirmed > /dev/null 2>&1 || true
 
+# Another app's bin, seeded before the app starts: Memoria must show it, label
+# its owner, and never touch it. The gallery package is Samsung's, so the path is
+# the shape a real Samsung phone has.
+adb shell mkdir -p /sdcard/Android/.Trash/com.sec.android.gallery3d 2>/dev/null || true
+first_sample=$(ls /tmp/samples/* 2>/dev/null | head -1)
+if [ -n "${first_sample:-}" ]; then
+  adb push "$first_sample" /sdcard/Android/.Trash/com.sec.android.gallery3d/trashed-photo.jpg > /dev/null 2>&1 || true
+  adb push "$first_sample" /sdcard/Android/.Trash/com.sec.android.gallery3d/trashed-photo-2.jpg > /dev/null 2>&1 || true
+fi
+# The bins under Android/ are unreadable without all-files access.
+adb shell appops set com.anurag008w.memoria.debug MANAGE_EXTERNAL_STORAGE allow > /dev/null 2>&1 || true
+
 adb shell mkdir -p /sdcard/Pictures
 for f in /tmp/samples/*; do adb push "$f" /sdcard/Pictures/ > /dev/null; done
 for f in /tmp/samples/*; do
@@ -909,6 +921,23 @@ sleep 3
 tap_by_needle "delete" 2 || true
 sleep 8
 shot 09-trash-after-delete
+# Other apps' bins: the screen that reads the foreign trash folders.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
+sleep 3
+tap_by_needle "other apps" 1 || true
+sleep 5
+shot 10-foreign-bins
+adb shell uiautomator dump /sdcard/ui4.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui4.xml > /tmp/ui4.xml 2>/dev/null || true
+grep -o 'text="[^"]*"' /tmp/ui4.xml | sort -u | head -25 || true
+# expand the first bin so its items are visible in the frame
+tap_by_needle "gallery" 1 || tap_by_needle "android trash" 1 || true
+sleep 3
+shot 11-foreign-bin-open
+same_as 10-foreign-bins 11-foreign-bin-open
+
 adb logcat -d -v brief > "$OUT/logcat-trash.txt" || true
 echo "--- trash delete log lines ---"
 grep -iE "fail|exception|denied|error|trash" "$OUT/logcat-trash.txt" | grep -iE "aves|delete|storage" | tail -25 || echo "none"
