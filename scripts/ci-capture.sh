@@ -936,6 +936,42 @@ sleep 3
 tap_by_needle "recycle bin" 1 || tap_by_needle "trash" 1 || true
 sleep 6
 shot 07-trash
+# A frame of the wrong screen is worse than no frame: assert the bin's own title
+# and that it lists something, before this frame is called proof.
+adb shell uiautomator dump /sdcard/ui-bin.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-bin.xml > /tmp/ui-bin.xml 2>/dev/null || true
+if grep -qi "recycle bin" /tmp/ui-bin.xml 2>/dev/null; then
+  echo "bin screen: opened"
+else
+  echo "::error::the Recycle Bin screen did not open - this frame is not the bin"
+fi
+if grep -qi "no images" /tmp/ui-bin.xml 2>/dev/null; then
+  echo "::error::the Recycle Bin lists no images after a delete - the bin is empty"
+else
+  echo "bin screen: lists at least one item"
+fi
+
+# Restore the trashed item and show it back in the collection: the other half of
+# the proof, since a bin that lists an item it cannot restore is not a bin.
+adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
+sleep 4
+shot 07b-trash-selected
+tap_by_needle "restore" 1 || true
+sleep 8
+shot 07c-trash-after-restore
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+tap_by_needle "pictures" 1 || tap_by_needle "albums" 1 || true
+sleep 5
+shot 07d-collection-after-restore
+echo "--- delete check: after restore ---"
+adb shell ls /sdcard/Pictures 2>/dev/null | wc -l | tr -d '\r'
+adb shell ls /sdcard/Android/data/com.anurag008w.memoria.debug/files/trash 2>/dev/null | tr -d '\r' | head -5
+tap_by_needle "navigation menu" 1 || true
+sleep 3
+tap_by_needle "recycle bin" 1 || true
+sleep 4
+
 adb logcat -c
 # long-press the trashed tile to enter selection mode
 adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
@@ -957,6 +993,14 @@ tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
 tap_by_needle "other apps" 1 || true
 sleep 5
+# The drawer tile is the only route to this screen; assert the screen's own title
+# before the frame counts, because an earlier walk photographed the search page
+# here and it read as proof of a screen that had never opened.
+if grep -qi "other apps" /tmp/ui4.xml 2>/dev/null; then
+  echo "bins screen: opened"
+else
+  echo "::error::the Other apps' bins screen did not open - this frame is not the bins screen"
+fi
 shot 10-foreign-bins
 adb shell uiautomator dump /sdcard/ui4.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui4.xml > /tmp/ui4.xml 2>/dev/null || true
