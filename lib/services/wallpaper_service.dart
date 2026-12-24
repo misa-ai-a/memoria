@@ -10,7 +10,7 @@ class WallpaperService {
   /// Sets the wallpaper and reports which screens the system actually holds it
   /// on. A bare true was a lie when the lock screen refused: the platform call
   /// succeeds and the lock keeps its old picture.
-  static Future<Map<String, int>> set(Uint8List bytes, WallpaperTarget target, {String? uri}) async {
+  static Future<Map<String, Object?>> set(Uint8List bytes, WallpaperTarget target, {String? uri}) async {
     final home = {WallpaperTarget.home, WallpaperTarget.homeLock}.contains(target);
     final lock = {WallpaperTarget.lock, WallpaperTarget.homeLock}.contains(target);
     try {
@@ -20,11 +20,13 @@ class WallpaperService {
         'lock': lock,
         'uri': uri,
       });
-      final applied = <String, int>{};
+      // Ints are the screen results; strings are what the phone says about its own
+      // lock screen (its theme, its wallpaper attribution), so the map holds both.
+      final applied = <String, Object?>{};
       for (final entry in (result ?? const {}).entries) {
         final key = entry.key?.toString();
         final value = entry.value;
-        if (key != null && value is int) applied[key] = value;
+        if (key != null && (value is int || value is String)) applied[key] = value;
       }
       if (!applied.containsKey('homeOk') && !applied.containsKey('lockOk')) {
         // An older platform side answered with a plain true: fall back to what

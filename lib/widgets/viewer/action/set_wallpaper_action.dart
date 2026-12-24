@@ -54,7 +54,7 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
 
   final bytes = await _getBytes(context, entry, region);
 
-  final applied = bytes == null ? const <String, int>{} : await WallpaperService.set(bytes, target, uri: entry.uri.toString());
+  final applied = bytes == null ? const <String, Object?>{} : await WallpaperService.set(bytes, target, uri: entry.uri.toString());
   unawaited(reportController.close());
 
   // Say which screens took the picture, and when the lock screen did not, hand
@@ -63,10 +63,14 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
   // Xiaomi, Huawei) the framework ignores FLAG_LOCK without an error, so the id
   // never moves even though the call "succeeded".
   final wantedLock = target != WallpaperTarget.home;
-  final homeOk = (applied['homeOk'] ?? 0) > 0;
-  final lockOk = (applied['lockOk'] ?? 0) > 0;
+  final homeOk = (applied['homeOk'] as int? ?? 0) > 0;
+  final lockOk = (applied['lockOk'] as int? ?? 0) > 0;
 
-  final lockEmptySlot = (applied['lockEmptySlot'] ?? 0) > 0;
+  // What the phone itself says about its lock screen, when it says anything.
+  final lockChangeEnabled = applied['lockChangeEnabled'] as int? ?? -1;
+  final lockTheme = (applied['lockTheme'] as String?) ?? '';
+
+  final lockEmptySlot = (applied['lockEmptySlot'] as int? ?? 0) > 0;
   if (wantedLock && !lockOk && lockEmptySlot) {
     // The phone had no framework lock wallpaper before we ran, so there was
     // nothing to change and nothing we did removed it. This is the state where
@@ -74,9 +78,18 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
     // instead of blaming the call.
     final opened = await WallpaperService.openChooser(entry.uri.toString());
     if (context.mounted) {
+      // Name the real reason when the phone will say it, instead of a generic one.
+      final String reason;
+      if (lockTheme.isNotEmpty) {
+        reason = 'Your lock screen is using a theme, so it keeps its own picture';
+      } else if (lockChangeEnabled == 0) {
+        reason = 'Lock-screen wallpaper changes are turned off on this phone';
+      } else {
+        reason = 'This phone has no framework lock wallpaper to set';
+      }
       final message = opened
-          ? 'This phone has no framework lock wallpaper to set. Its own wallpaper app is open with your photo: tap Set wallpaper, then choose Lock screen.'
-          : 'This phone has no framework lock wallpaper to set. Open its own wallpaper app with this photo and choose Lock screen.';
+          ? '$reason. Its own wallpaper app is open with your photo: tap Set wallpaper, then choose Lock screen.'
+          : '$reason. Open its own wallpaper app with this photo and choose Lock screen.';
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
     }
     return;
@@ -103,7 +116,7 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
     return;
   }
 
-  final lockOverridden = (applied['lockOverridden'] ?? 0) > 0;
+  final lockOverridden = (applied['lockOverridden'] as int? ?? 0) > 0;
   if (lockOk && lockOverridden) {
     // The call was taken, but this phone's lock screen is known to keep its own
     // picture, so this must not say the lock screen changed. The photo is

@@ -70,6 +70,12 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
         }
 
         val applied = HashMap<String, Any>()
+        // BBK (Vivo/iQOO) keeps its own lock-screen state in Settings.System. Reading
+        // it says why a lock call cannot land - a system-level switch that is off, or
+        // a lock-screen theme that owns the picture - instead of leaving the owner
+        // with a generic failure. These are reads only: nothing here writes a key.
+        val vendorBefore = vendorLockState()
+        applied.putAll(vendorBefore)
 
         // Home screen and lock screen are set with two separate calls. The
         // combined FLAG_SYSTEM or FLAG_LOCK call is unreliable on OEM builds.
@@ -158,6 +164,7 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
             applied["lockLost"] = if (before != -1 && after == -1) 1 else 0
             applied["lockOk"] = if (!emptySlot && changed && after != -1 && !forcedLockFailure()) 1 else 0
             applied["lockOverridden"] = if (lockScreenKeepsOwnWallpaper()) 1 else 0
+            applied.putAll(vendorLockState())
         }
 
         bitmap.recycle()
@@ -252,6 +259,32 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
      * showed FLAG_LOCK accepted three times in a row - LOCK id 141, then 142,
      * 143, 144 - so a make-based blocklist was rejecting phones that work.
      */
+    /**
+     * The phone's own lock-screen state, as far as it can be read without any
+     * special access. `lockChangeEnabled` is -1 when the key is absent, which is
+     * what every non-BBK phone reports.
+     */
+    private fun vendorLockState(): Map<String, Any?> {
+        val cr = context.contentResolver
+        fun intKey(key: String): Int = try {
+            Settings.System.getInt(cr, key)
+        } catch (e: Exception) {
+            -1
+        }
+        fun strKey(key: String): String? = try {
+            Settings.System.getString(cr, key)
+        } catch (e: Exception) {
+            null
+        }
+        val theme = strKey("lock_screen_theme_id_2")
+        return mapOf(
+            "lockChangeEnabled" to intKey("change_lockscreen_wallpaper_enable"),
+            "lockTheme" to (theme ?: ""),
+            "desktopWallpaperRes" to (strKey("desktop_wallpaper_res") ?: ""),
+            "lockscreenWallpaperRes" to (strKey("lockscreen_wallpaper_res") ?: ""),
+        )
+    }
+
     /**
      * Makes whose own lock screen is known to keep its own wallpaper even after
      * the framework takes a FLAG_LOCK call. This does not skip the call - the
