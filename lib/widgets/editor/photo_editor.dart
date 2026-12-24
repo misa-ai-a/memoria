@@ -2344,7 +2344,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final availMb = capacity.availMemMb;
     if (availMb > 0 && costMb > (availMb * _upscaleFreeShare)) {
       setState(() {
-        _error = 'Upscale at ${_upscaleScale}x needs about $costMb MB and this phone has $availMb MB free. Close other apps, or pick a smaller factor.';
+        _error = 'Upscale at ${_upscaleScale}x needs about $costMb MB of memory; this phone has $availMb MB of memory free right now. Close other apps, or pick a smaller factor.';
       });
       _trace('upscale refused: needs ${costMb}MB, free ${availMb}MB');
       return;
