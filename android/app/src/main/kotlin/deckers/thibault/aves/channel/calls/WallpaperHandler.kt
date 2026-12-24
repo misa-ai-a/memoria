@@ -148,7 +148,15 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
             // set, and his lock screen kept its own picture. So a make whose lock
             // screen keeps its own wallpaper is flagged, and the message offers
             // the phone's own wallpaper app instead of claiming the change.
-            applied["lockOk"] = if (changed && after != -1 && !forcedLockFailure()) 1 else 0
+            // A phone whose lock id is already -1 before the call has no framework
+            // lock wallpaper to write to: the id cannot move, and that is not our
+            // call failing. The owner's Vivo is in exactly this state now - LOCK
+            // -1 and staying -1 - because the combined FLAG_SYSTEM|FLAG_LOCK call
+            // wiped the slot earlier. Losing a lock id that existed is failure.
+            val emptySlot = before == -1 && after == -1
+            applied["lockEmptySlot"] = if (emptySlot) 1 else 0
+            applied["lockLost"] = if (before != -1 && after == -1) 1 else 0
+            applied["lockOk"] = if (!emptySlot && changed && after != -1 && !forcedLockFailure()) 1 else 0
             applied["lockOverridden"] = if (lockScreenKeepsOwnWallpaper()) 1 else 0
         }
 

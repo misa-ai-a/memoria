@@ -66,6 +66,22 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
   final homeOk = (applied['homeOk'] ?? 0) > 0;
   final lockOk = (applied['lockOk'] ?? 0) > 0;
 
+  final lockEmptySlot = (applied['lockEmptySlot'] ?? 0) > 0;
+  if (wantedLock && !lockOk && lockEmptySlot) {
+    // The phone had no framework lock wallpaper before we ran, so there was
+    // nothing to change and nothing we did removed it. This is the state where
+    // the phone's own wallpaper app is the only route, and the message says so
+    // instead of blaming the call.
+    final opened = await WallpaperService.openChooser(entry.uri.toString());
+    if (context.mounted) {
+      final message = opened
+          ? 'This phone has no framework lock wallpaper to set. Its own wallpaper app is open with your photo: tap Set wallpaper, then choose Lock screen.'
+          : 'This phone has no framework lock wallpaper to set. Open its own wallpaper app with this photo and choose Lock screen.';
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+    }
+    return;
+  }
+
   if (wantedLock && !lockOk) {
     // This phone did not take the lock wallpaper from us, so nothing here may
     // say it did. Hand the photo to the phone's own wallpaper app and say what
