@@ -104,10 +104,13 @@ class MAppearanceSettings extends ChangeNotifier {
     await _persist();
   }
 
+  /// The outline follows the system, not the tap: if the launcher did not take
+  /// the new icon, the page goes back to the one that is really on, so it can
+  /// never claim a switch that did not happen.
   Future<void> setIcon(String key) async {
-    _iconKey = key;
+    final applied = await MemoriaIconService.setIcon(key);
+    _iconKey = applied ? key : (await MemoriaIconService.currentIcon() ?? _iconKey);
     notifyListeners();
-    await MemoriaIconService.setIcon(key);
     await _persist();
   }
 

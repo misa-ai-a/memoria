@@ -11,13 +11,25 @@ import 'package:flutter/services.dart';
 abstract final class MemoriaIconService {
   static const _channel = MethodChannel('deckers.thibault/icon_alias');
 
-  static Future<void> setIcon(String key) async {
+  /// Returns whether the system took the choice. It used to swallow the error,
+  /// so the page showed the new icon while the launcher kept the old one.
+  static Future<bool> setIcon(String key) async {
     try {
-      await _channel.invokeMethod('set', {'name': key});
+      final applied = await _channel.invokeMethod<bool>('set', {'name': key});
+      return applied ?? false;
     } catch (e) {
-      // A launcher icon is not worth failing a settings change over; the saved
-      // choice is applied again on the next launch.
       debugPrint('failed to switch the launcher icon to "$key": $e');
+      return false;
+    }
+  }
+
+  /// The icon the system says is on, or null when it cannot say.
+  static Future<String?> currentIcon() async {
+    try {
+      return await _channel.invokeMethod<String>('current');
+    } catch (e) {
+      debugPrint('could not read the launcher icon: $e');
+      return null;
     }
   }
 }

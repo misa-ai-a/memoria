@@ -182,6 +182,10 @@ androidComponents {
         variant.resValues.apply {
             put(variant.makeResValueKey("string", "screen_saver_settings_activity"), ResValue("$applicationId/$packageName.ScreenSaverSettingsActivity"))
             put(variant.makeResValueKey("string", "search_provider"), ResValue("$applicationId.search_provider"))
+            // The manifest package, which is not the application id: activity
+            // aliases and activities are declared against this one, so code that
+            // has to name a component (the launcher icon switcher) needs it.
+            put(variant.makeResValueKey("string", "manifest_package"), ResValue(packageName))
         }
 
         variant.outputs.forEach { output ->

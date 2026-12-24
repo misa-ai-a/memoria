@@ -37,8 +37,9 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
         safe(call, result) { _, res ->
             when (call.method) {
                 "set" -> {
-                    setIcon(call.argument<String>("name"))
-                    res.success(true)
+                    val name = call.argument<String>("name")
+                    setIcon(name)
+                    res.success(currentIcon() == name)
                 }
                 "current" -> res.success(currentIcon())
                 else -> res.notImplemented()
@@ -56,10 +57,23 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
      * this works whatever the ids are.
      */
     private fun aliasComponents(): Map<String, ComponentName> {
-        val pm = context.packageManager
+        val appPackage = context.packageName
+        val manifestPackage = try {
+            context.getString(R.string.manifest_package)
+        } catch (e: Exception) {
+            ""
+        }
         val found = LinkedHashMap<String, ComponentName>()
+        if (manifestPackage.isNotEmpty()) {
+            ALIASES.forEach { (key, simple) ->
+                found[key] = ComponentName(appPackage, "$manifestPackage.$simple")
+            }
+            Log.i(TAG, "launcher aliases from the manifest package $manifestPackage")
+            return found
+        }
+        // Fallback for a build without the resource: read the declared components.
         try {
-            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_ACTIVITIES)
+            val info = context.packageManager.getPackageInfo(appPackage, PackageManager.GET_ACTIVITIES)
             info.activities?.forEach { activity ->
                 val declared = activity.name ?: return@forEach
                 ALIASES.forEach { (key, simple) ->
@@ -71,6 +85,7 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
         } catch (e: Exception) {
             Log.w(TAG, "could not read the launcher aliases", e)
         }
+        Log.i(TAG, "launcher aliases from the package manager: ${found.keys}")
         return found
     }
 
@@ -90,7 +105,20 @@ class IconAliasHandler(private val context: Context) : MethodChannel.MethodCallH
             } else {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             }
-            pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            try {
+                pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            } catch (e: Exception) {
+                Log.w(TAG, "could not set $component to $state", e)
+            }
+        }
+        // Say so out loud when the system did not take the choice: a settings
+        // page that draws a new icon while the launcher keeps the old one is
+        // worse than one that reports the failure.
+        val chosen = components.getValue(name)
+        val actual = pm.getComponentEnabledSetting(chosen)
+        Log.i(TAG, "icon $name -> ${chosen.flattenToString()}, state $actual")
+        if (actual != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            throw IllegalStateException("the launcher alias ${chosen.flattenToString()} stayed disabled (state $actual)")
         }
     }
 

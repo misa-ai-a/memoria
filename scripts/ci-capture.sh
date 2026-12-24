@@ -221,6 +221,25 @@ tap_by_needle() {
   tap_bounds_center "$bounds"
 }
 
+# Several steps assume the Collection is open, and one broken navigation left the
+# walk on the search page where every later tap measured a screen it did not think
+# it was on: the compress panel and the foreign bins both failed that way.
+ensure_collection() {
+  local i
+  for i in 1 2 3; do
+    ui_dump || true
+    if grep -qi "text=\"Collection\"" /tmp/ui.xml 2>/dev/null && ! grep -qi "Search collection" /tmp/ui.xml 2>/dev/null; then
+      echo "collection: on screen"
+      return 0
+    fi
+    echo "collection: not on screen, going back ($i)"
+    adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+    sleep 3
+  done
+  echo "::warning::could not get back to the Collection"
+  return 1
+}
+
 # The viewer's buttons carry no text, so this is a measured tap. It is repeated
 # with a check between attempts because the first tap on a hidden overlay only
 # brings the action bar back instead of pressing the button.
@@ -556,7 +575,7 @@ media_after() {
 view_photo() {
   local name="$1" id
   id=$(media_id_for "$name")
-  if [ -z "$id" ]; then walk_error "::error::no media row for $name"; return 1; fi
+  if [ -z "$id" ]; then echo "no media row for $name"; return 1; fi
   adb shell am start -a android.intent.action.VIEW -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
 }
 
@@ -571,7 +590,7 @@ view_bare_file() {
 # date, the file size and the photo's real pixel size on one line.
 adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 sleep 2
-view_photo photo_1.jpg || view_photo sample_1.jpg || true
+view_photo sample_1.jpg || view_photo photo_1.jpg || walk_error "::error::no photo could be opened in the viewer for the header check"
 sleep 2
 shot 120-viewer-info-early
 sleep 8
@@ -1288,8 +1307,21 @@ shot 09-trash-after-delete
 # Other apps' bins: the screen that reads the foreign trash folders.
 adb shell input keyevent KEYCODE_BACK
 sleep 2
+ensure_collection || true
 tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
 sleep 3
+# The drawer has to be open before a row in it can be tapped: without this the
+# tap landed on the search button and the walk spent the rest of its steps on the
+# search page, which is how the compress panel and this screen both "failed".
+ui_dump || true
+if ! grep -qi "Other apps" /tmp/ui.xml 2>/dev/null; then
+  echo "drawer: not open, opening it again"
+  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+  sleep 2
+  tap_by_needle "navigation menu" 1 || tap_by_needle "menu" 1 || true
+  sleep 4
+  ui_dump || true
+fi
 tap_by_needle "other apps" 1 || true
 sleep 5
 # The drawer tile is the only route to this screen; assert the screen's own title
@@ -1558,6 +1590,7 @@ open_photo_editor() {
     echo "::warning::opened the video editor instead of the photo editor"
   fi
 }
+ensure_collection || true
 open_photo_editor
 adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
 sleep 3
@@ -1793,6 +1826,7 @@ echo "launcher component before the icon switch: $(launcher_component)"
 adb shell input tap $((W * 152 / 1000)) $((H * 427 / 1000))
 sleep 6
 shot 64-icon-prints
+adb logcat -d -s IconAliasHandler:I 2>/dev/null | tail -4 || true
 after_prints=$(launcher_component)
 echo "launcher component after choosing Prints: $after_prints"
 case "$after_prints" in
@@ -1801,6 +1835,7 @@ case "$after_prints" in
 esac
 adb shell input tap $((W * 616 / 1000)) $((H * 427 / 1000))
 sleep 6
+adb logcat -d -s IconAliasHandler:I 2>/dev/null | tail -4 || true
 after_tiles=$(launcher_component)
 echo "launcher component after choosing Tiles: $after_tiles"
 case "$after_tiles" in
