@@ -1805,10 +1805,20 @@ adb shell am start -n "$PKG/$ACTIVITY" > /dev/null 2>&1 || true
 sleep 6
 foreground2=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
 case "$foreground2" in
-  *"$PKG"*) echo "hand-off frame: the app is in front" ;;
-  *) walk_error "::error::the app is not in front for the hand-off frame ($foreground2)" ;;
+  *"$PKG"*)
+    echo "hand-off frame: the app is in front"
+    shot 58-lock-fail-handoff
+    ;;
+  *wallpaper*)
+    # The phone's own wallpaper app taking the screen is the hand-off working.
+    # It is not Memoria, so there is no frame of Memoria to take: a picture of
+    # the cropper's white page would read as a broken app screen.
+    echo "hand-off: the phone's own wallpaper app took the screen (${foreground2##*u0 })"
+    ;;
+  *)
+    walk_error "::error::the app is not in front for the hand-off frame ($foreground2)"
+    ;;
 esac
-shot 58-lock-fail-handoff
 adb shell settings delete global memoria_force_lock_fail > /dev/null 2>&1 || true
 
 # Glass, lit: the style card and the Light mode circle, then the collection.
