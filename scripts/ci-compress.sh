@@ -67,6 +67,13 @@ done
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
 
+# The first time the viewer goes full screen, Android puts a "Viewing full
+# screen - GOT IT" card over it and swallows every tap meant for the viewer. The
+# main walk answered it once for its whole run; this script never did, so all
+# three of its tiles "missed" the editor. Answered here, and answered again
+# after the viewer opens in case the setting does not hold.
+adb shell settings put secure immersive_mode_confirmations confirmed > /dev/null 2>&1 || true
+
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 20
 
@@ -94,6 +101,13 @@ open_photo_editor() {
       3) adb shell input tap $((W * 630 / 1000)) $((H * 280 / 1000)) ;;
     esac
     sleep 7
+    # Dismiss the full-screen hint if it is up, before anything else taps.
+    dump_ui /tmp/ui-hint.xml
+    if grep -qi "viewing full screen\|got it" /tmp/ui-hint.xml 2>/dev/null; then
+      echo "the full-screen hint was up, dismissing it"
+      tap_by_needle "got it" 1 || adb shell input tap $((W * 790 / 1000)) $((H * 222 / 1000))
+      sleep 2
+    fi
     adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
     sleep 3
     tap_by_needle "edit" 1 || true
