@@ -8,6 +8,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import deckers.thibault.aves.channel.calls.Coresult.Companion.safe
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -111,8 +113,14 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
                 } catch (ignored: Exception) {
                 }
             }
+            // A changed id is not enough on phones whose framework stores the
+            // image but whose own lock screen keeps showing its own wallpaper:
+            // there the id moves and the picture never appears, so reporting
+            // success is a lie the owner can see. On those makes the app hands
+            // the photo to the phone's own wallpaper app instead.
+            val trustworthy = changed && lockSetIsTrustworthy()
             applied["lock"] = wallpaperId(manager, FLAG_LOCK)
-            applied["lockOk"] = if (changed) 1 else 0
+            applied["lockOk"] = if (trustworthy) 1 else 0
         }
 
         bitmap.recycle()
@@ -158,6 +166,25 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
         } catch (e: Exception) {
             result.success(false)
         }
+    }
+
+    /**
+     * Whether a lock wallpaper set through the framework can be believed on this
+     * phone. Several OEM builds (Vivo/Funtouch, Xiaomi MIUI, Huawei) accept the
+     * call and keep their own lock screen, so the app must not claim it worked.
+     * The global setting is for the capture walk, to prove the wording on a
+     * phone that does not take it.
+     */
+    private fun lockSetIsTrustworthy(): Boolean {
+        val forced = try {
+            Settings.Global.getInt(context.contentResolver, "memoria_force_lock_fail", 0) == 1
+        } catch (e: Exception) {
+            false
+        }
+        if (forced) return false
+        val maker = (Build.MANUFACTURER ?: "").lowercase()
+        val blockers = listOf("vivo", "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme")
+        return blockers.none { maker.contains(it) }
     }
 
     private fun wallpaperId(manager: WallpaperManager, which: Int): Int = try {

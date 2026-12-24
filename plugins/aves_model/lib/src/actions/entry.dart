@@ -87,7 +87,8 @@ class EntryActions {
   static const exportExternal = <EntryAction>[
     .open,
     .openMap,
-    .setAs,
+    // .setAs is deliberately not here: it is a top-level action, and listing it
+    // in both groups put "Set wallpaper" in the viewer menu twice.
     .cast,
   ];
 

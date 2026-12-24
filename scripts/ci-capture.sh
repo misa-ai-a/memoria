@@ -1322,6 +1322,41 @@ fi
 if [ "$lock_after2" = "$lock_after" ]; then
   echo "::error::Home and lock did not change the lock screen ($lock_after -> $lock_after2)"
 fi
+# The failure path, proven rather than assumed. The lock set works on this
+# emulator, so the walk forces it to be untrusted the way a Vivo behaves and
+# checks that the app says so instead of reporting a success the owner can see
+# is false.
+adb shell settings put global memoria_force_lock_fail 1 > /dev/null 2>&1 || true
+back_to_collection || true
+adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
+sleep 6
+adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
+sleep 3
+open_wallpaper_dialog || echo "::error::the wallpaper dialog did not open for the failure case"
+sleep 1
+tap_by_needle "lock screen" 1 || true
+sleep 2
+tap_by_needle "apply" 1 || true
+sleep 2
+shot 57-lock-fail-message
+echo "--- what the app said when the lock set did not take ---"
+if ui_dump; then
+  grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20
+  if grep -qi "did not take" /tmp/ui.xml; then
+    echo "::error::the app told the owner the phone did not take a lock wallpaper"
+  fi
+  if grep -qi "wallpaper app" /tmp/ui.xml; then
+    echo "the app handed the photo to the phone's own wallpaper app: ok"
+  else
+    echo "::warning::no hand-off wording on screen after the forced failure"
+  fi
+else
+  echo "no dump for the failure case"
+fi
+sleep 2
+shot 58-lock-fail-handoff
+adb shell settings delete global memoria_force_lock_fail > /dev/null 2>&1 || true
+
 # Glass, lit: the style card and the Light mode circle, then the collection.
 # Leave the viewer first: the drawer button only exists on the collection.
 back_to_collection || true
