@@ -41,7 +41,9 @@ BOUNDS=$(tr '>' '\n' < /tmp/ui.xml 2>/dev/null | grep -i "RUN TEST" | grep -o 'b
 echo "RUN TEST bounds: $BOUNDS"
 if [ -n "$BOUNDS" ]; then
   set -- $(echo "$BOUNDS" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
-  TAPX=$(( ($1 + $3) / 2 ))
+  # The node tree merges the two buttons into one row, so the centre of those
+  # bounds lands on the disabled COPY REPORT. RUN TEST is the left half.
+  TAPX=$(( $1 + ($3 - $1) / 4 ))
   TAPY=$(( ($2 + $4) / 2 ))
   echo "tapping RUN TEST at $TAPX,$TAPY"
   adb shell input tap "$TAPX" "$TAPY"
