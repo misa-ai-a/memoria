@@ -10,7 +10,7 @@ on:
       stage:
         description: "analyze runs only the compile gate; all runs the builds and captures"
         type: choice
-        options: [all, analyze, verify]
+        options: [all, analyze, verify, probe]
         default: all
       night:
         description: "Capture the walk with the system in dark mode"
@@ -234,6 +234,40 @@ jobs:
   # The only check that answers the question the owner actually asked: does the
   # file on the release page install on a phone running Android 9? It downloads
   # the published asset, not a build output, and installs those exact bytes.
+  # Runs a small diagnostic APK on the emulator and photographs what it reports.
+  # It is not part of the app: the point is a frame of the probe's own screen and
+  # its raw log, on the same Android 9 image the app is tested on.
+  probe:
+    needs: analyze
+    if: ${{ github.event.inputs.stage == 'probe' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot emulator and run the probe
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1080x2280
+          script: bash scripts/ci-probe.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: screenshots/
+
   verify-release:
     if: ${{ github.event.inputs.stage == 'verify' }}
     runs-on: ubuntu-latest
