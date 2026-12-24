@@ -124,7 +124,7 @@ ui_dump() {
   for i in 1 2 3; do
     adb shell rm -f /sdcard/ui.xml > /dev/null 2>&1
     out=$(timeout 20 adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
-    adb shell cat /sdcard/ui.xml 2>/dev/null \
+    timeout 15 adb shell cat /sdcard/ui.xml 2>/dev/null \
       | sed -e 's/&amp;/\&/g' -e 's/&quot;/"/g' -e "s/&apos;/'/g" -e 's/&lt;/</g' -e 's/&gt;/>/g' > /tmp/ui.xml
     if [ -s /tmp/ui.xml ] && grep -q 'bounds=' /tmp/ui.xml; then return 0; fi
     echo "ui dump retry $i: $out"
@@ -861,8 +861,8 @@ shot 05-selection
 same_as 04-home-again 05-selection
 # Selection mode must expose a delete action. If it does not, the long-press missed
 # and every screenshot after this one is worthless - say so instead of shipping it.
-adb shell uiautomator dump /sdcard/ui-sel.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-sel.xml > /tmp/ui-sel.xml 2>/dev/null || true
+timeout 20 adb shell uiautomator dump /sdcard/ui-sel.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui-sel.xml > /tmp/ui-sel.xml 2>/dev/null || true
 if ! grep -qi 'delete' /tmp/ui-sel.xml 2>/dev/null; then
   echo "::warning::long-press did not enter selection mode"
   grep -o 'text="[^"]*"' /tmp/ui-sel.xml 2>/dev/null | sort -u | head -20 || true
@@ -870,8 +870,8 @@ fi
 
 tap_by_desc() {
   local needle="$1"
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  timeout 15 adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
   local bounds
   bounds=$(tr '>' '\n' < /tmp/ui.xml | grep -i "$needle" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
   echo "bounds for $needle: $bounds"
@@ -988,8 +988,8 @@ sleep 6
 shot 07-trash
 # A frame of the wrong screen is worse than no frame: assert the bin's own title
 # and that it lists something, before this frame is called proof.
-adb shell uiautomator dump /sdcard/ui-bin.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-bin.xml > /tmp/ui-bin.xml 2>/dev/null || true
+timeout 20 adb shell uiautomator dump /sdcard/ui-bin.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui-bin.xml > /tmp/ui-bin.xml 2>/dev/null || true
 if grep -qi "recycle bin" /tmp/ui-bin.xml 2>/dev/null; then
   echo "bin screen: opened"
 else
@@ -1026,8 +1026,8 @@ adb logcat -c
 # long-press the trashed tile to enter selection mode
 adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
 sleep 4
-adb shell uiautomator dump /sdcard/ui3.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui3.xml > /tmp/ui3.xml 2>/dev/null || true
+timeout 20 adb shell uiautomator dump /sdcard/ui3.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui3.xml > /tmp/ui3.xml 2>/dev/null || true
 grep -o 'text="[^"]*"' /tmp/ui3.xml | sort -u | head -20 || true
 shot 08-trash-selected
 same_as 07-trash 08-trash-selected
@@ -1047,16 +1047,16 @@ sleep 5
 # before the frame counts, because an earlier walk photographed the search page
 # here and it read as proof of a screen that had never opened.
 adb shell rm -f /sdcard/ui-bins.xml > /dev/null 2>&1 || true
-adb shell uiautomator dump /sdcard/ui-bins.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-bins.xml > /tmp/ui-bins.xml 2>/dev/null || true
+timeout 20 adb shell uiautomator dump /sdcard/ui-bins.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui-bins.xml > /tmp/ui-bins.xml 2>/dev/null || true
 if grep -qi "other apps" /tmp/ui-bins.xml 2>/dev/null; then
   echo "bins screen: opened"
 else
   echo "::error::the Other apps' bins screen did not open - this frame is not the bins screen"
 fi
 shot 10-foreign-bins
-adb shell uiautomator dump /sdcard/ui4.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui4.xml > /tmp/ui4.xml 2>/dev/null || true
+timeout 20 adb shell uiautomator dump /sdcard/ui4.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui4.xml > /tmp/ui4.xml 2>/dev/null || true
 grep -o 'text="[^"]*"' /tmp/ui4.xml | sort -u | head -25 || true
 # expand the first bin so its items are visible in the frame
 tap_by_needle "gallery" 1 || tap_by_needle "android trash" 1 || true
@@ -1264,8 +1264,8 @@ sleep 2
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 10
 shot 38e-bar-after-tv
-adb shell uiautomator dump /sdcard/ui-nav.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui-nav.xml > /tmp/ui-nav.xml 2>/dev/null || true
+timeout 20 adb shell uiautomator dump /sdcard/ui-nav.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui-nav.xml > /tmp/ui-nav.xml 2>/dev/null || true
 echo "--- nav bar nodes after the TV round trip ---"
 grep -o 'content-desc="[^"]*"' /tmp/ui-nav.xml 2>/dev/null | sort -u | head -20 || true
 
@@ -1280,8 +1280,8 @@ goto_collection
 # The settings walk leaves a filter chip active, and an empty grid swallows every
 # tap below it. Clear it until the grid has content again.
 for attempt in 1 2 3; do
-  adb shell uiautomator dump /sdcard/ui-clear.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui-clear.xml > /tmp/ui-clear.xml 2>/dev/null || true
+  timeout 20 adb shell uiautomator dump /sdcard/ui-clear.xml > /dev/null 2>&1 || true
+  timeout 15 adb shell cat /sdcard/ui-clear.xml > /tmp/ui-clear.xml 2>/dev/null || true
   if ! grep -q "No images" /tmp/ui-clear.xml; then break; fi
   echo "clearing a filter chip, attempt $attempt"
   adb shell input tap $((W * 282 / 1000)) $((H * 148 / 1000))
@@ -1303,8 +1303,8 @@ open_photo_editor() {
   sleep 3
   tap_by_needle "edit" 1 || true
   sleep 8
-  adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
+  timeout 20 adb shell uiautomator dump /sdcard/ui-ed.xml > /dev/null 2>&1 || true
+  timeout 15 adb shell cat /sdcard/ui-ed.xml > /tmp/ui-ed.xml 2>/dev/null || true
   if grep -q "Trim" /tmp/ui-ed.xml; then
     echo "::warning::opened the video editor instead of the photo editor"
   fi
