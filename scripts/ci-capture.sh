@@ -1622,8 +1622,10 @@ fi
 shot 40-editor-entry
 same_as 39-collection-before-editor 40-editor-entry
 ui_dump || true
-if grep -qi "compress" /tmp/ui.xml 2>/dev/null; then
-  echo "editor: open with its tool row"
+# The editor is asserted by its own bar, not by the tool row: the row scrolls, so
+# "Compress" is off screen until the row is swiped and its absence proved nothing.
+if grep -qiE '(text|content-desc)="(save copy|reset|undo)"' /tmp/ui.xml 2>/dev/null; then
+  echo "editor: open"
 else
   walk_error "::error::the editor did not open for the compress case"
 fi
