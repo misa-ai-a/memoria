@@ -85,7 +85,10 @@ mixin TrashMixin on SourceBase {
             if (sourceEntry != null) {
               final id = localMediaDb.nextId;
               sourceEntry.id = id;
-              sourceEntry.path = pContext.join(recoveryPath, pContext.basename(untrackedPath));
+              // The file is in the trash folder, so that is its path. Claiming
+              // the recovery path made a recovered item look like it had been
+              // restored to Lost & Found when it had not.
+              sourceEntry.path = untrackedPath;
               sourceEntry.trashed = true;
               sourceEntry.trashDetails = _buildTrashDetails(id);
               newEntries.add(sourceEntry);

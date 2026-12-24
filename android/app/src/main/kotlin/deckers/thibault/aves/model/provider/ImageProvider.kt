@@ -6,6 +6,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.os.Build
 import android.provider.BaseColumns
@@ -492,6 +495,25 @@ abstract class ImageProvider {
             }
         }
 
+        // A delete is a move into the app's own bin, and MediaStore will not
+        // move a file there: the allowed destinations are DCIM/Pictures for an
+        // image and DCIM/Movies/Pictures for a video. So every delete fell into
+        // the branch below that copies the bytes and then deletes the original,
+        // and a video - the biggest file in the gallery - was copied in full.
+        // Where the app can write to the volume directly (Android 9 and below
+        // with WRITE_EXTERNAL_STORAGE) and the bin is on the same volume, the
+        // file is renamed instead, which is instant at any size.
+        var directBinRename = false
+        if (toBin && !copy && sourceFile != null && moveApi == null &&
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
+            getVolumePath(context, sourceFile.path) == getVolumePath(context, targetFile.path)
+        ) {
+            directBinRename = true
+            moveApi = StorageApi.FILE
+            Log.d(LOG_TAG, "bin move by rename: source=$sourcePath target=${targetFile.path}")
+        }
+
         val beforeMove = System.nanoTime()
         val effectiveTargetPath = when (moveApi) {
             StorageApi.FILE -> {
@@ -519,6 +541,15 @@ abstract class ImageProvider {
             // when used with entry URI as `sourceDocumentUri`, and targetDirDocFile URI as `targetParentDocumentUri`
 
             else -> {
+                // Say which route this file took and why, once per file: the
+                // copy route is the slow one and it used to be invisible.
+                val copyReason = when {
+                    !toBin -> "not a bin move"
+                    copy -> "copy requested"
+                    moveApi == null -> "no API can move it: source and target need different access (Media Store refuses the app bin folder)"
+                    else -> "fallback"
+                }
+                Log.d(LOG_TAG, "bin move by copy ($copyReason) source=$sourcePath target=${targetFile.path} size=${sourceFile?.length() ?: -1}")
                 Log.d(LOG_TAG, "move doc at uri=$sourceUri")
                 // always copy, even for move, then delete if necessary
                 val targetPath = createSingle(
@@ -545,13 +576,32 @@ abstract class ImageProvider {
                     try {
                         deleteSingle(context, ContentAddress(mimeType = mimeType, uri = sourceUri, path = sourcePath, pageId = null))
                     } catch (ex: Exception) {
+                        // The copy is in the bin but the original is still in the
+                        // album. Leaving both is a duplicate that looks like a
+                        // half-done delete, so the copy goes and the operation
+                        // fails for this entry: the grid keeps the item and the
+                        // failure is reported instead of hidden in a log.
                         Log.w(LOG_TAG, "failed to delete entry with path=$sourcePath", ex)
+                        try {
+                            File(targetPath).delete()
+                        } catch (cleanup: Exception) {
+                            Log.w(LOG_TAG, "could not remove the copy at $targetPath after a failed delete", cleanup)
+                        }
+                        throw Exception("copied the file but could not remove the original: ${ex.message}")
                     }
                 }
 
                 targetPath
             }
         } ?: throw Exception("failed to get target path")
+
+        if (directBinRename && sourceFile != null) {
+            try {
+                MediaStoreImageProvider.scanObsoletePath(context, sourceUri, sourceFile.path, mimeType)
+            } catch (ex: Exception) {
+                Log.w(LOG_TAG, "bin rename done but the Media Store row for path=${sourceFile.path} was not cleared", ex)
+            }
+        }
 
         val afterMove = System.nanoTime()
         var targetSizeBytes = 0L
