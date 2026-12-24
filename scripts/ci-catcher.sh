@@ -44,24 +44,37 @@ echo "usage access: $(adb shell appops get $CATCHER GET_USAGE_STATS 2>&1 | tr -d
 adb shell rm -f "$LOG" > /dev/null 2>&1 || true
 adb shell rm -rf "$DIR" > /dev/null 2>&1 || true
 
-# Start the catcher with its autostart extra. The activity is resolved by intent
-# rather than named, so a launcher class name does not have to be guessed.
-adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$CATCHER" --ez autostart true > /dev/null 2>&1 || \
-  adb shell monkey -p "$CATCHER" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+# The launcher activity is resolved by the platform rather than guessed: an
+# implicit intent with -p is accepted by ActivityManager and then starts nothing,
+# which is exactly what the first run showed (START logged, no process). The
+# resolve step prints the component, and am starts that component by name.
+resolve_activity() {
+  adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$1" 2>/dev/null | tr -d '\r' | tail -1
+}
+
+CATCHER_ACT=$(resolve_activity "$CATCHER")
+SETTER_ACT=$(resolve_activity "$SETTER")
+echo "catcher activity: $CATCHER_ACT"
+echo "setter activity:  $SETTER_ACT"
+[ -n "$CATCHER_ACT" ] || fail "the catcher has no launcher activity the platform can resolve"
+[ -n "$SETTER_ACT" ] || fail "the setter has no launcher activity the platform can resolve"
+
+adb shell am start -n "$CATCHER_ACT" --ez autostart true 2>&1 | tr -d '\r'
 sleep 6
 shot catcher-01-started
 echo "catcher running: $(adb shell pidof $CATCHER | tr -d '\r')"
+[ -n "$(adb shell pidof $CATCHER | tr -d '\r')" ] || fail "the catcher is not running after launch"
 
 # Two lock changes by another package, a few seconds apart.
 for i in 1 2; do
-  adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$SETTER" > /dev/null 2>&1 || \
-    adb shell monkey -p "$SETTER" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  adb shell am start -n "$SETTER_ACT" 2>&1 | tr -d '\r'
   sleep 8
-  echo "after setter run $i: $(adb shell dumpsys wallpaper 2>/dev/null | grep -iE 'mWallpaperId|lock' | head -4 | tr -d '\r')"
+  echo "after setter run $i:"
+  adb shell dumpsys wallpaper 2>/dev/null | grep -iE "mWallpaperId|Wallpaper id|lock" | head -6 | tr -d '\r' || true
 done
 
 # Back to the catcher so its screen shows the last lines it wrote.
-adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$CATCHER" > /dev/null 2>&1 || true
+adb shell am start -n "$CATCHER_ACT" 2>&1 | tr -d '\r' || true
 sleep 4
 shot catcher-02-screen
 
