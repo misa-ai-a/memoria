@@ -17,17 +17,17 @@ shot() {
   local size
   size=$(stat -c %s "$OUT/$name.png")
   echo "$name bytes: $size"
-  if [ "$size" -lt 20000 ]; then echo "::error::$name is blank or black"; fi
+  if [ "$size" -lt 20000 ]; then walk_error "::error::$name is blank or black"; fi
 }
 
 # Two identical frames mean the tap did not do what the script assumed.
 same_as() {
   if cmp -s "$OUT/$1.png" "$OUT/$2.png"; then
-    echo "::error::$1 and $2 are identical - the tap between them did nothing"
+    walk_error "::error::$1 and $2 are identical - the tap between them did nothing"
   fi
 }
 
-adb install -r "$APK" || { echo "::error::install failed"; exit 1; }
+adb install -r "$APK" || { walk_error "::error::install failed"; exit 1; }
 # System animations keep the window busy, which makes the node dump fail and
 # taps land mid-transition. Off for the whole run.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -120,16 +120,11 @@ if [ -n "$restore_src" ]; then
   echo "restore proof: seeded /sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg"
 fi
 # A video, in its own album. The owner's complaint is about videos, and a
-# photo-only proof is not a proof of delete: the video is the file most likely to
-# take the slow copy route.
+# photo-only proof is not a proof of delete. The video is seeded later, right before its own proof: seeding it here meant
+# the select-all delete took it with the photos, and the video proof then ran
+# against an empty album ("0 file(s) in MemoriaVideoAlbum before").
 VIDEO_ALBUM=MemoriaVideoAlbum
-adb shell mkdir -p "/sdcard/Pictures/$VIDEO_ALBUM"
 video_src=$(ls /tmp/samples/*.mp4 /tmp/samples/*.mov 2>/dev/null | head -1)
-if [ -n "$video_src" ]; then
-  adb push "$video_src" "/sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4" > /dev/null || true
-  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4" > /dev/null 2>&1 || true
-  echo "video proof: seeded /sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4 from $(basename "$video_src")"
-fi
 
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
@@ -387,7 +382,7 @@ wall_id() { # $1 = System|Lock
 # supposed to change between them.
 differs_from() { # $1 earlier frame, $2 later frame, $3 what changed
   if cmp -s "$OUT/$1.png" "$OUT/$2.png"; then
-    echo "::error::$2 is identical to $1 - $3 changed nothing on screen"
+    walk_error "::error::$2 is identical to $1 - $3 changed nothing on screen"
   else
     echo "$3: $2 differs from $1: ok"
   fi
@@ -510,7 +505,7 @@ adb shell wm size 1080x2280
 adb shell wm density 480
 sleep 3
 echo "screen after resize: $(adb shell wm size | tr -d '\r') density $(adb shell wm density | tr -d '\r')"
-if ! adb shell wm size | grep -q 1080x2280; then echo "::error::the screen did not take the owner's 1080 x 2280 shape"; fi
+if ! adb shell wm size | grep -q 1080x2280; then walk_error "::error::the screen did not take the owner's 1080 x 2280 shape"; fi
 W=1080
 H=2280
 sleep 4
@@ -531,7 +526,7 @@ open_tool() {
     adb shell input swipe $((W * 850 / 1000)) $TAB_Y $((W * 250 / 1000)) $TAB_Y 250
     sleep 1
   done
-  echo "::error::could not reach the $label tool"
+  walk_error "::error::could not reach the $label tool"
   return 1
 }
 # Drag the ruler of an open scrubber: the strip is a tap-anywhere control, so a
@@ -539,7 +534,7 @@ open_tool() {
 # node above it, not from a guessed panel geometry.
 bump_scrubber() {
   local label="$1" spot y
-  spot=$(find_center "$label" 1) || { echo "::error::no $label label to place the ruler"; return 1; }
+  spot=$(find_center "$label" 1) || { walk_error "::error::no $label label to place the ruler"; return 1; }
   y=$(echo "$spot" | awk '{print $2}')
   # The ruler strip sits one label row and two paddings below the label, which
   # is 44 logical pixels, and the taps are in device pixels at density 480. It is
@@ -555,7 +550,7 @@ media_after() {
 view_photo() {
   local name="$1" id
   id=$(media_id_for "$name")
-  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
+  if [ -z "$id" ]; then walk_error "::error::no media row for $name"; return 1; fi
   adb shell am start -a android.intent.action.VIEW -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
 }
 
@@ -594,7 +589,7 @@ adb shell content query --uri content://media/external/images/media --projection
 open_editor
 shot 80-editor-tall
 echo "editor frame shape: $(file "$OUT/80-editor-tall.png" | sed 's/.*data, //; s/,.*//')"
-if ! file "$OUT/80-editor-tall.png" | grep -q "1080 x 2280"; then echo "::error::the editor frame is not the owner's 1080 x 2280 shape"; fi
+if ! file "$OUT/80-editor-tall.png" | grep -q "1080 x 2280"; then walk_error "::error::the editor frame is not the owner's 1080 x 2280 shape"; fi
 TAB_Y_LINE=$(find_center "crop" 1) || true
 if [ -n "${TAB_Y_LINE:-}" ]; then
   TAB_Y=$(echo "$TAB_Y_LINE" | awk '{print $2}')
@@ -685,7 +680,7 @@ tail -15 "$OUT/logcat-editor-audit.txt" || echo none
 open_editor_named() {
   local name="$1" id
   id=$(media_id_for "$name")
-  if [ -z "$id" ]; then echo "::error::no media row for $name"; return 1; fi
+  if [ -z "$id" ]; then walk_error "::error::no media row for $name"; return 1; fi
   adb shell am start -a "$PKG.EDIT_PHOTO" -d "content://media/external/images/media/$id" -t "image/*" -n "$PKG/$ACTIVITY" > /dev/null
   sleep 10
 }
@@ -723,7 +718,7 @@ compress_case() {
       if grep -qi "before and after" /tmp/ui-cmp.xml 2>/dev/null; then
         echo "$tag compare: the before/after view opened"
       else
-        echo "::error::$tag: tapping Compare did not open the before/after view"
+        walk_error "::error::$tag: tapping Compare did not open the before/after view"
       fi
       echo "--- compare trace ---"
       adb logcat -d 2>/dev/null | grep -E "MEMORIA-EDITOR compare" | tail -5 || true
@@ -768,7 +763,7 @@ shot 106b-upscale-no-model
 echo "--- what the no-model panel offers ---"
 ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
 if ui_dump && grep -qi "open models" /tmp/ui.xml; then
-  echo "::error::the no-model panel still sends him to a separate models screen"
+  walk_error "::error::the no-model panel still sends him to a separate models screen"
 fi
 # Fetch it in the panel, the way he would.
 tap_menu_row "download" || tap_by_needle "download" 1 || echo "::warning::no download row in the no-model panel"
@@ -776,7 +771,7 @@ sleep 30
 shot 106c-upscale-model-downloaded
 if ! model_installed; then
   echo "::warning::the in-panel download did not land; falling back to a pushed model"
-  install_model_push || echo "::error::no model could be installed at all"
+  install_model_push || walk_error "::error::no model could be installed at all"
   adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/$ACTIVITY" > /dev/null; sleep 6
   open_editor_named sample_1.jpg || true
   open_tool "upscale"
@@ -844,7 +839,7 @@ done
 if ! open_viewer_menu; then
   echo "::warning::menu did not open on the first pass; retrying after a longer settle"
   sleep 5
-  open_viewer_menu || echo "::error::viewer menu did not open before the photo edit step"
+  open_viewer_menu || walk_error "::error::viewer menu did not open before the photo edit step"
 fi
 # A frame of the menu itself, taken before anything reads the node tree: on this
 # screen the accessibility dump keeps failing with "could not get idle state"
@@ -870,17 +865,17 @@ if ui_dump && ! grep -qi "memoria\|open with\|complete action" /tmp/ui.xml; then
   if grep -qi "save" /tmp/ui.xml; then
     echo "Edit on a photo opened the gallery's own editor directly: ok"
   else
-    echo "::error::Edit on a photo opened neither a chooser nor the editor"
+    walk_error "::error::Edit on a photo opened neither a chooser nor the editor"
   fi
 fi
 echo "--- editors the system reports for an image ---"
 adb shell cmd package query-activities -a android.intent.action.EDIT -t image/jpeg 2>/dev/null | grep -E "packageName|name=" | head -12 || true
-tap_by_needle "memoria" 1 || echo "::error::no Memoria entry in the chooser"
+tap_by_needle "memoria" 1 || walk_error "::error::no Memoria entry in the chooser"
 sleep 8
 shot 19-photo-editor-from-chooser
 # Picking Memoria's own entry has to land in the photo editor, not the viewer.
 if ui_dump && ! grep -qi "compress\|save" /tmp/ui.xml; then
-  echo "::error::Memoria's chooser entry did not open the photo editor"
+  walk_error "::error::Memoria's chooser entry did not open the photo editor"
 fi
 shot 03-editor
 # The tool-by-tool walk of the editor used to live here. It is gone because the
@@ -1018,7 +1013,22 @@ if tap_by_desc "select all"; then
   shot 06d-select-all
   if tap_by_desc "delete"; then
     sleep 3
-    timed_delete "twenty photos" "$before20" 180 || true
+    # The loop in timed_delete stops at the first file that leaves, which for a
+    # batch is when it starts, not when it ends. This waits for the count to
+    # settle, so the number is the whole batch.
+    twenty_start_ms=$(date +%s%3N)
+    twenty_now="$before20"
+    twenty_waited=0
+    while [ "$twenty_waited" -lt 480 ]; do
+      sleep 0.25
+      twenty_prev="$twenty_now"
+      twenty_now=$(pictures_count)
+      twenty_waited=$((twenty_waited + 1))
+      if [ "$twenty_now" -lt "$twenty_prev" ]; then twenty_waited=0; fi
+      if [ "$twenty_now" -ge "$twenty_prev" ] && [ "$twenty_waited" -gt 8 ]; then break; fi
+    done
+    twenty_end_ms=$(date +%s%3N)
+    echo "delete timing (twenty photos): $((twenty_end_ms - twenty_start_ms)) ms, Pictures $before20 -> $twenty_now"
     shot 06e-twenty-deleted
     trash_report "after twenty delete"
   else
@@ -1045,10 +1055,10 @@ timeout 15 adb shell cat /sdcard/ui-bin.xml > /tmp/ui-bin.xml 2>/dev/null || tru
 if grep -qi "recycle bin" /tmp/ui-bin.xml 2>/dev/null; then
   echo "bin screen: opened"
 else
-  echo "::error::the Recycle Bin screen did not open - this frame is not the bin"
+  walk_error "::error::the Recycle Bin screen did not open - this frame is not the bin"
 fi
 if grep -qi "no images" /tmp/ui-bin.xml 2>/dev/null; then
-  echo "::error::the Recycle Bin lists no images after a delete - the bin is empty"
+  walk_error "::error::the Recycle Bin lists no images after a delete - the bin is empty"
 else
   echo "bin screen: lists at least one item"
 fi
@@ -1077,7 +1087,7 @@ echo "files in $RESTORE_ALBUM after restore: $origin_count"
 if [ "$origin_count" -ge 1 ]; then
   echo "restore origin: the item is back in $RESTORE_ALBUM"
 else
-  echo "::error::restore did not put the item back in $RESTORE_ALBUM - it went somewhere else"
+  walk_error "::error::restore did not put the item back in $RESTORE_ALBUM - it went somewhere else"
 fi
 echo "MediaStore rows naming $RESTORE_ALBUM: $(adb shell content query --uri content://media/external/images/media --projection relative_path --where "_data LIKE '%$RESTORE_ALBUM%'" 2>/dev/null | grep -c 'Row:' | tr -d '\r')"
 tap_by_needle "navigation menu" 1 || true
@@ -1098,6 +1108,11 @@ fi
 # the log per file ("bin move by rename" or "bin move by copy (reason)"), so the
 # proof says how it happened, not only that the grid changed.
 if [ -n "${video_src:-}" ]; then
+  adb shell mkdir -p "/sdcard/Pictures/$VIDEO_ALBUM"
+  adb push "$video_src" "/sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4" > /dev/null || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4" > /dev/null 2>&1 || true
+  echo "video proof: seeded /sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4 from $(basename "$video_src")"
+  sleep 4
   adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
   sleep 2
   tap_by_needle "navigation menu" 1 || true
@@ -1128,7 +1143,7 @@ if [ -n "${video_src:-}" ]; then
     video_end_ms=$(date +%s%3N)
     echo "video delete timing: $((video_end_ms - video_start_ms)) ms, $VIDEO_ALBUM $video_before -> $video_now"
   else
-    echo "::error::no delete action for the video"
+    walk_error "::error::no delete action for the video"
   fi
   echo "--- the route each delete took ---"
   adb logcat -d 2>/dev/null | grep -E "bin move by (rename|copy)" | tail -6 || echo "no bin move line in the log"
@@ -1145,7 +1160,7 @@ if [ -n "${video_src:-}" ]; then
   timeout 20 adb shell uiautomator dump /sdcard/ui-vbin.xml > /dev/null 2>&1 || true
   timeout 15 adb shell cat /sdcard/ui-vbin.xml > /tmp/ui-vbin.xml 2>/dev/null || true
   if grep -qi "no images" /tmp/ui-vbin.xml 2>/dev/null; then
-    echo "::error::the bin lists nothing after deleting a video"
+    walk_error "::error::the bin lists nothing after deleting a video"
   else
     echo "bin after a video delete: lists at least one item"
   fi
@@ -1158,7 +1173,7 @@ if [ -n "${video_src:-}" ]; then
   if [ "$video_back" -ge 1 ]; then
     echo "video restore origin: the video is back in $VIDEO_ALBUM"
   else
-    echo "::error::the restored video did not go back to $VIDEO_ALBUM"
+    walk_error "::error::the restored video did not go back to $VIDEO_ALBUM"
   fi
   tap_by_needle "navigation menu" 1 || true
   sleep 3
@@ -1204,7 +1219,7 @@ timeout 15 adb shell cat /sdcard/ui-bins.xml > /tmp/ui-bins.xml 2>/dev/null || t
 if grep -qi "other apps" /tmp/ui-bins.xml 2>/dev/null; then
   echo "bins screen: opened"
 else
-  echo "::error::the Other apps' bins screen did not open - this frame is not the bins screen"
+  walk_error "::error::the Other apps' bins screen did not open - this frame is not the bins screen"
 fi
 shot 10-foreign-bins
 timeout 20 adb shell uiautomator dump /sdcard/ui4.xml > /dev/null 2>&1 || true
@@ -1250,7 +1265,7 @@ sleep 2
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null
 sleep 6
 if ui_dump && grep -qi "recycle bin" /tmp/ui.xml; then
-  echo "::error::the app did not start on the grid for the video step"
+  walk_error "::error::the app did not start on the grid for the video step"
 fi
 tap_by_needle "videos" 1 || adb shell input tap $((W * 373 / 1000)) $((H * 862 / 1000))
 sleep 6
@@ -1258,9 +1273,9 @@ shot 13-video-grid
 adb shell input tap $((W * 125 / 1000)) $((H * 280 / 1000))
 sleep 8
 shot 13b-video-viewer
-if ! open_viewer_menu; then echo "::error::video viewer menu did not open"; fi
+if ! open_viewer_menu; then walk_error "::error::video viewer menu did not open"; fi
 sleep 1
-tap_menu_row_by_action edit || tap_menu_row "edit" || tap_by_needle "edit" 1 || echo "::error::no Edit row on the video viewer"
+tap_menu_row_by_action edit || tap_menu_row "edit" || tap_by_needle "edit" 1 || walk_error "::error::no Edit row on the video viewer"
 # Edit on a video must not open a trim screen of ours: it hands the file to the
 # system chooser so the owner can pick whichever editor he has installed.
 sleep 6
@@ -1268,7 +1283,7 @@ shot 14-video-edit-chooser
 echo "--- what is on screen after Edit on a video ---"
 ui_dump && grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20 || echo "no dump"
 if ui_dump && grep -qi "trim" /tmp/ui.xml; then
-  echo "::error::a trim screen is still reachable from a video"
+  walk_error "::error::a trim screen is still reachable from a video"
 fi
 adb shell input keyevent KEYCODE_BACK
 sleep 3
@@ -1564,7 +1579,7 @@ adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
 lock_shot 49-lock-screen-before
 shot 50-viewer-menu
-open_wallpaper_dialog || echo "::error::the wallpaper dialog did not open for the Lock only case"
+open_wallpaper_dialog || walk_error "::error::the wallpaper dialog did not open for the Lock only case"
 sleep 1
 shot 51-wallpaper-dialog
 # Two cases, because the complaint was the lock screen specifically: "Lock only"
@@ -1599,7 +1614,7 @@ else
   echo "::warning::the system wallpaper id moved on a Lock only set ($home_before -> $home_after); the platform bumps this counter, so the home screen is judged by its own frame"
 fi
 if [ -n "$lock_before" ] && [ "$lock_before" = "$lock_after" ]; then
-  echo "::error::Lock only did not change the lock screen ($lock_before -> $lock_after)"
+  walk_error "::error::Lock only did not change the lock screen ($lock_before -> $lock_after)"
 fi
 
 # Case 2: Home and lock screen.
@@ -1608,7 +1623,7 @@ adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 6
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
-open_wallpaper_dialog || echo "::error::the wallpaper dialog did not open for the Home and lock case"
+open_wallpaper_dialog || walk_error "::error::the wallpaper dialog did not open for the Home and lock case"
 sleep 2
 tap_by_needle "home and lock" 1 || true
 sleep 2
@@ -1624,10 +1639,10 @@ home_after2=$(wall_id System)
 lock_after2=$(wall_id Lock)
 echo "home_after2=$home_after2 lock_after2=$lock_after2"
 if [ "$home_after2" = "$home_after" ]; then
-  echo "::error::Home and lock did not change the home screen ($home_after -> $home_after2)"
+  walk_error "::error::Home and lock did not change the home screen ($home_after -> $home_after2)"
 fi
 if [ "$lock_after2" = "$lock_after" ]; then
-  echo "::error::Home and lock did not change the lock screen ($lock_after -> $lock_after2)"
+  walk_error "::error::Home and lock did not change the lock screen ($lock_after -> $lock_after2)"
 fi
 # The failure path, proven rather than assumed. The lock set works on this
 # emulator, so the walk forces it to be untrusted the way a Vivo behaves and
@@ -1639,7 +1654,7 @@ adb shell input tap $((W * 379 / 1000)) $((H * 262 / 1000))
 sleep 6
 adb shell input tap $((W * 500 / 1000)) $((H * 500 / 1000))
 sleep 3
-open_wallpaper_dialog || echo "::error::the wallpaper dialog did not open for the failure case"
+open_wallpaper_dialog || walk_error "::error::the wallpaper dialog did not open for the failure case"
 sleep 1
 tap_by_needle "lock screen" 1 || true
 sleep 2
@@ -1650,7 +1665,7 @@ echo "--- what the app said when the lock set did not take ---"
 if ui_dump; then
   grep -o 'text="[^"]*"' /tmp/ui.xml | sort -u | head -20
   if grep -qi "did not take" /tmp/ui.xml; then
-    echo "::error::the app told the owner the phone did not take a lock wallpaper"
+    walk_error "::error::the app told the owner the phone did not take a lock wallpaper"
   fi
   if grep -qi "wallpaper app" /tmp/ui.xml; then
     echo "the app handed the photo to the phone's own wallpaper app: ok"
@@ -1782,3 +1797,12 @@ adb shell dumpsys wallpaper 2>/dev/null | head -20 || true
 
 echo "--- editor log lines ---"
 adb logcat -d -v brief | grep -iE "upscale|compress|OutOfMemory|Exception" | tail -25 || true
+
+
+# The walk only passes when it printed no error: an annotation alone does not
+# fail a step, and a green run that proved nothing is worse than a red one.
+if [ "$walk_errors" -ne 0 ]; then
+  echo "::error::the walk finished with $walk_errors error(s)"
+  exit 1
+fi
+echo "walk finished with no errors"

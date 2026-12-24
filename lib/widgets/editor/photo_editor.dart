@@ -221,9 +221,17 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     // call is wrapped and its outcome logged, so the next run says whether it
     // opened, threw, or closed on its own.
     try {
-      showDialog<void>(
+      // showDialog needs MaterialLocalizations, which this editor route does
+      // not have: the call threw "No MaterialLocalizations found." and the
+      // dialog never appeared, which is exactly what the owner saw. The general
+      // dialog does not need them.
+      showGeneralDialog<void>(
         context: context,
-        builder: (context) => Dialog(
+        barrierDismissible: true,
+        barrierLabel: 'Before and after',
+        barrierColor: Colors.black54,
+        transitionDuration: const Duration(milliseconds: 150),
+        pageBuilder: (context, _, __) => Dialog(
         insetPadding: const EdgeInsets.all(12),
         backgroundColor: const Color(0xFF0A0A0D),
         child: Column(

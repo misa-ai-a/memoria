@@ -166,7 +166,15 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
 
   Iterable<AvesEntry> _applyTrashFilter(Iterable<AvesEntry> entries) {
     final hiddenFilters = _getAppHiddenFilters();
-    return entries.where(TrashFilter.instance.test).where((entry) => !hiddenFilters.any((filter) => filter.test(entry)));
+    final trashed = entries.where(TrashFilter.instance.test).toList();
+    final visible = trashed.where((entry) => !hiddenFilters.any((filter) => filter.test(entry))).toList();
+    // An empty bin beside a trash table with rows has two causes, and this line
+    // says which: no trashed entry reached the source at all, or they arrived and
+    // a hidden filter dropped them.
+    if (trashed.isEmpty || visible.isEmpty) {
+      debugPrint('bin: ${trashed.length} trashed entries in the source, ${visible.length} after ${hiddenFilters.length} hidden filter(s)');
+    }
+    return visible;
   }
 
   void _invalidate({Set<AvesEntry>? entries, bool notify = true}) {
