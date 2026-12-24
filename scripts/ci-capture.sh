@@ -682,7 +682,7 @@ open_editor_named() {
 # One compress case: the panel as offered, the copy it wrote, and the file's own
 # size read back from the gallery afterwards.
 compress_case() {
-  local name="$1" tag="$2" option="${3:-}"
+  local name="$1" tag="$2" option="${3:-}" with_compare="${4:-}"
   adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
   sleep 2
   open_editor_named "$name" || return 1
@@ -699,6 +699,29 @@ compress_case() {
     echo "$tag: no compress action offered - the file is already small enough"
   fi
   shot "$tag-result"
+  # The compare row on the result card. The owner tapped it and nothing
+  # happened, so the proof is the dialog on screen, not the row existing. The
+  # editor is a Flutter surface, so the row is found by its label and the outcome
+  # is also written to the log by the app itself.
+  if [ -n "$with_compare" ]; then
+    if tap_by_needle "compare with the original" 1; then
+      sleep 6
+      shot "$tag-compare"
+      timeout 20 adb shell uiautomator dump /sdcard/ui-cmp.xml > /dev/null 2>&1 || true
+      timeout 15 adb shell cat /sdcard/ui-cmp.xml > /tmp/ui-cmp.xml 2>/dev/null || true
+      if grep -qi "before and after" /tmp/ui-cmp.xml 2>/dev/null; then
+        echo "$tag compare: the before/after view opened"
+      else
+        echo "::error::$tag: tapping Compare did not open the before/after view"
+      fi
+      echo "--- compare trace ---"
+      adb logcat -d 2>/dev/null | grep -E "MEMORIA-EDITOR compare" | tail -5 || true
+      adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+      sleep 2
+    else
+      echo "$tag: no compare row found on the result card"
+    fi
+  fi
   echo "--- crash buffer after $tag ---"
   adb logcat -d -b crash 2>/dev/null | tail -40 >> "$OUT/logcat-crash.txt" || true
   echo "--- media after $tag ---"
@@ -713,7 +736,7 @@ compress_case compress_under.jpg 112-compress-under
 # target at all now, and no failure line beside the choices.
 compress_case compress_413k.jpg 114-compress-413k
 compress_case compress_just_over.jpg 115-compress-just-over
-compress_case compress_large.jpg 117-compress-large "chat"
+compress_case compress_large.jpg 117-compress-large "chat" compare
 
 # Upscale at his shape, watched from the device side: does the process die, or
 # does the picture move? It starts with NO model installed, because that is what
