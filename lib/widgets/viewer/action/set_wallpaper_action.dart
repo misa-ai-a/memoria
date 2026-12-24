@@ -87,6 +87,29 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
     return;
   }
 
+  final lockOverridden = (applied['lockOverridden'] ?? 0) > 0;
+  if (lockOk && lockOverridden) {
+    // The call was taken, but this phone's lock screen is known to keep its own
+    // picture, so this must not say the lock screen changed. The photo is
+    // already handed over; the action opens the phone's own app in one tap.
+    final opened = await WallpaperService.openChooser(entry.uri.toString());
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            homeOk
+                ? 'Home screen wallpaper set. This phone keeps its own lock picture - set it in your wallpaper app.'
+                : 'Sent to your wallpaper app. This phone keeps its own lock picture, so set it there.',
+          ),
+          action: opened
+              ? null
+              : SnackBarAction(label: 'Open', onPressed: () => WallpaperService.openChooser(entry.uri.toString())),
+        ),
+      );
+    }
+    return;
+  }
+
   final success = homeOk || lockOk;
   if (success) {
     if (exitOnSuccess) {

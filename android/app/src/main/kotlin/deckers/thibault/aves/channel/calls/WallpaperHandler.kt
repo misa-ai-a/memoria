@@ -140,10 +140,16 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
             // The probe on the owner's Vivo showed exactly that after a combined
             // FLAG_SYSTEM|FLAG_LOCK call: SYSTEM 139 to 145, LOCK to -1.
             val after = wallpaperId(manager, FLAG_LOCK)
-            val trustworthy = changed && after != -1 && !forcedLockFailure()
             applied["lockBefore"] = before
             applied["lock"] = after
-            applied["lockOk"] = if (trustworthy) 1 else 0
+            // The id proves the call was taken, not that the picture is what the
+            // lock screen shows. Build 196 had no blocklist at all: it made this
+            // call, the id moved on the owner's Vivo, it said the lock screen was
+            // set, and his lock screen kept its own picture. So a make whose lock
+            // screen keeps its own wallpaper is flagged, and the message offers
+            // the phone's own wallpaper app instead of claiming the change.
+            applied["lockOk"] = if (changed && after != -1 && !forcedLockFailure()) 1 else 0
+            applied["lockOverridden"] = if (lockScreenKeepsOwnWallpaper()) 1 else 0
         }
 
         bitmap.recycle()
@@ -238,6 +244,18 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
      * showed FLAG_LOCK accepted three times in a row - LOCK id 141, then 142,
      * 143, 144 - so a make-based blocklist was rejecting phones that work.
      */
+    /**
+     * Makes whose own lock screen is known to keep its own wallpaper even after
+     * the framework takes a FLAG_LOCK call. This does not skip the call - the
+     * call is cheap and works on many of their builds - it only decides whether
+     * the app may say the lock screen changed.
+     */
+    private fun lockScreenKeepsOwnWallpaper(): Boolean {
+        val maker = (Build.MANUFACTURER ?: "").lowercase()
+        val brands = listOf("vivo", "iqoo", "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme")
+        return brands.any { maker.contains(it) }
+    }
+
     private fun forcedLockFailure(): Boolean = try {
         Settings.Global.getInt(context.contentResolver, "memoria_force_lock_fail", 0) == 1
     } catch (e: Exception) {
