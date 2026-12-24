@@ -901,6 +901,8 @@ if [ -n "${restore_src:-}" ]; then
   sleep 4
 fi
 
+pictures_before_delete=$(adb shell 'find /sdcard/Pictures -type f 2>/dev/null' | tr -d '\r' | sort)
+
 # Delete reproduction: long-press a tile, find the delete action, tap it.
 # The log is not cleared here: clearing it erased the per-file move lines the
 # delete proof needs, and the artifact then had no route for either file.
@@ -999,6 +1001,15 @@ trash_report() {
 }
 trash_report "after first delete"
 echo "--- restore origin check: after delete ---"
+# Which file actually left Pictures, and from which album. The tile the walk taps
+# is whichever is newest, and an earlier run deleted a different photo than the
+# one it was watching, so the album check looked at the wrong folder. This works
+# from the file lists instead of from an assumption about tile order.
+pictures_after_delete=$(adb shell 'find /sdcard/Pictures -type f 2>/dev/null' | tr -d '\r' | sort)
+deleted_file=$(comm -23 <(echo "$pictures_before_delete") <(echo "$pictures_after_delete") | head -1)
+deleted_album=$(dirname "$deleted_file")
+echo "deleted file: $deleted_file"
+echo "it came from: $deleted_album"
 echo "files left in $RESTORE_ALBUM: $(adb shell ls "/sdcard/Pictures/$RESTORE_ALBUM" 2>/dev/null | wc -l | tr -d '\r')"
 
 # The same delete again, on the next item, to catch state that is not refreshed
@@ -1043,15 +1054,23 @@ if tap_by_desc "select all"; then
     # By label first: the content description "delete" also matches the toolbar
     # icon, and the earlier runs tapped something that left the selection intact.
     tap_by_needle "delete" 1 || tap_by_desc "delete" || true
+    # A batch above five items takes the modal path: a progress dialog runs the
+    # whole batch and the count only drops as it goes. The earlier loop gave up
+    # after two quiet seconds, which is why it kept reporting 18 -> 18 while the
+    # frame showed the progress dialog at 53%.
     twenty_now="$before20"
     twenty_waited=0
-    while [ "$twenty_waited" -lt 480 ]; do
-      sleep 0.25
+    twenty_started=0
+    while [ "$twenty_waited" -lt 600 ]; do
+      sleep 0.5
       twenty_prev="$twenty_now"
       twenty_now=$(pictures_count)
       twenty_waited=$((twenty_waited + 1))
-      if [ "$twenty_now" -lt "$twenty_prev" ]; then twenty_waited=0; fi
-      if [ "$twenty_now" -ge "$twenty_prev" ] && [ "$twenty_waited" -gt 8 ]; then break; fi
+      if [ "$twenty_now" -lt "$twenty_prev" ]; then
+        twenty_started=1
+        twenty_waited=0
+      fi
+      if [ "$twenty_started" = "1" ] && [ "$twenty_now" -ge "$twenty_prev" ] && [ "$twenty_waited" -gt 6 ]; then break; fi
     done
     twenty_end_ms=$(date +%s%3N)
     echo "delete timing (twenty photos): $((twenty_end_ms - twenty_start_ms)) ms, Pictures $before20 -> $twenty_now"
@@ -1117,12 +1136,16 @@ adb shell ls /sdcard/Android/data/com.anurag008w.memoria.debug/files/trash 2>/de
 # The proof the owner asked for: back in the album it came from, not merely back
 # in Pictures. Checked on the filesystem, then shown on screen.
 echo "--- restore origin check: after restore ---"
-origin_count=$(adb shell ls "/sdcard/Pictures/$RESTORE_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
-echo "files in $RESTORE_ALBUM after restore: $origin_count"
-if [ "$origin_count" -ge 1 ]; then
-  echo "restore origin: the item is back in $RESTORE_ALBUM"
+if [ -n "${deleted_file:-}" ]; then
+  if adb shell "[ -f '$deleted_file' ]" 2>/dev/null; then
+    echo "restore origin: $deleted_file is back in $deleted_album"
+  else
+    walk_error "::error::restore did not put $deleted_file back in $deleted_album"
+    echo "files now in $deleted_album: $(adb shell ls "$deleted_album" 2>/dev/null | tr -d '\r' | head -5 | tr '\n' ' ')"
+    echo "recovery folder: $(adb shell ls /sdcard/Pictures/'Lost & Found' 2>/dev/null | tr -d '\r' | head -5 | tr '\n' ' ')"
+  fi
 else
-  walk_error "::error::restore did not put the item back in $RESTORE_ALBUM - it went somewhere else"
+  echo "::warning::could not tell which file the delete took"
 fi
 echo "MediaStore rows naming $RESTORE_ALBUM: $(adb shell content query --uri content://media/external/images/media --projection relative_path --where "_data LIKE '%$RESTORE_ALBUM%'" 2>/dev/null | grep -c 'Row:' | tr -d '\r')"
 tap_by_needle "navigation menu" 1 || true
