@@ -72,13 +72,16 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
     // actually happened, including the home screen when that one did take it.
     final opened = await WallpaperService.openChooser(entry.uri.toString());
     if (context.mounted) {
+      // One tap, then the exact taps to finish it in the app that just opened.
+      // Nothing here says the lock screen was set, because it was not.
+      const nextSteps = 'tap Set wallpaper, then choose Lock screen.';
       final message = opened
           ? (homeOk
-              ? 'Home screen wallpaper set. This phone sets lock wallpapers in its own wallpaper app, opening it with your photo.'
-              : 'Your phone sets lock wallpapers in its own wallpaper app, opening it with your photo.')
+              ? 'Home screen wallpaper set. This phone keeps lock wallpapers in its own app, which is open with your photo: $nextSteps'
+              : 'This phone keeps lock wallpapers in its own app, which is open with your photo: $nextSteps')
           : (homeOk
-              ? 'Home screen wallpaper set. This phone sets lock wallpapers in its own wallpaper app - open it and set this photo as the lock screen wallpaper.'
-              : 'This phone sets lock wallpapers in its own wallpaper app. Open that app and set this photo as the lock screen wallpaper.');
+              ? 'Home screen wallpaper set. Open your phone\'s own wallpaper app with this photo and $nextSteps'
+              : 'This phone keeps lock wallpapers in its own app. Open it with this photo and $nextSteps');
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
     }
     return;

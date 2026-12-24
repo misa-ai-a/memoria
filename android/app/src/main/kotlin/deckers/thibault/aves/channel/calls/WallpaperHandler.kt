@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
+import kotlin.math.roundToInt
 
 /**
  * Setting the wallpaper, including the lock screen, which is the part that does
@@ -95,24 +97,42 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
 
         if (lock) {
             val before = wallpaperId(manager, FLAG_LOCK)
+            // The lock attempt gets the picture at the size the lock screen
+            // itself asks for, with an explicit crop covering all of it. A
+            // downscaled bitmap with no crop hint is what some OEM wallpaper
+            // services quietly refuse.
+            val lockBitmap = lockSizedBitmap(bytes) ?: bitmap
+            val lockCrop = Rect(0, 0, lockBitmap.width, lockBitmap.height)
             var changed = false
             try {
-                manager.setBitmap(bitmap, null, true, FLAG_LOCK)
+                manager.setBitmap(lockBitmap, lockCrop, true, FLAG_LOCK)
                 Thread.sleep(1000)
                 changed = wallpaperId(manager, FLAG_LOCK) != before
             } catch (e: Exception) {
                 changed = false
             }
             if (!changed) {
-                // One silent retry down the other code path: some builds drop the
-                // bitmap call and take the stream one.
+                // Retry down the stream path with the same crop, and give the
+                // wallpaper service a moment longer: on some builds the first
+                // call is dropped and the second is the one that lands.
                 try {
-                    manager.setStream(ByteArrayInputStream(bytes), null, true, FLAG_LOCK)
-                    Thread.sleep(1000)
+                    manager.setStream(ByteArrayInputStream(bytes), lockCrop, true, FLAG_LOCK)
+                    Thread.sleep(1200)
                     changed = wallpaperId(manager, FLAG_LOCK) != before
                 } catch (ignored: Exception) {
                 }
             }
+            if (!changed) {
+                // One last try at the plain call, in case the crop rect itself
+                // was the reason this build refused it.
+                try {
+                    manager.setBitmap(bitmap, null, true, FLAG_LOCK)
+                    Thread.sleep(1500)
+                    changed = wallpaperId(manager, FLAG_LOCK) != before
+                } catch (ignored: Exception) {
+                }
+            }
+            if (lockBitmap !== bitmap) runCatching { lockBitmap.recycle() }
             // A changed id is not enough on phones whose framework stores the
             // image but whose own lock screen keeps showing its own wallpaper:
             // there the id moves and the picture never appears, so reporting
@@ -125,6 +145,47 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
 
         bitmap.recycle()
         result.success(applied)
+    }
+
+    /**
+     * The picture at the size the lock screen asks for. WallpaperManager exposes
+     * the desired minimum dimensions; when a build reports none, the screen size
+     * is the best available answer.
+     */
+    private fun lockSizedBitmap(bytes: ByteArray): Bitmap? {
+        val manager = WallpaperManager.getInstance(context)
+        var wantWidth = 0
+        var wantHeight = 0
+        try {
+            wantWidth = manager.desiredMinimumWidth
+            wantHeight = manager.desiredMinimumHeight
+        } catch (ignored: Exception) {
+        }
+        if (wantWidth <= 0 || wantHeight <= 0) {
+            val metrics = context.resources.displayMetrics
+            wantWidth = metrics.widthPixels
+            wantHeight = metrics.heightPixels
+        }
+        return decodeToSize(bytes, wantWidth, wantHeight)
+    }
+
+    private fun decodeToSize(bytes: ByteArray, wantWidth: Int, wantHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= wantWidth && bounds.outHeight / (sample * 2) >= wantHeight) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        // Scale up to the size the lock screen asks for, never beyond: the
+        // wallpaper service crops rather than stretches, and a picture smaller
+        // than the lock screen is what gets letterboxed or refused.
+        val scale = maxOf(wantWidth.toFloat() / decoded.width, wantHeight.toFloat() / decoded.height)
+        if (scale <= 1f) return decoded
+        val scaled = Bitmap.createScaledBitmap(decoded, (decoded.width * scale).roundToInt(), (decoded.height * scale).roundToInt(), true)
+        if (scaled !== decoded) runCatching { decoded.recycle() }
+        return scaled
     }
 
     /**
