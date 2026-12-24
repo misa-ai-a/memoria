@@ -895,7 +895,8 @@ sleep 3
 shot 04-home-again
 
 # Delete reproduction: long-press a tile, find the delete action, tap it.
-adb logcat -c
+# The log is not cleared here: clearing it erased the per-file move lines the
+# delete proof needs, and the artifact then had no route for either file.
 adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
 sleep 4
 shot 05-selection
@@ -953,6 +954,11 @@ timed_delete() {
   done
   end_ms=$(date +%s%3N)
   echo "delete timing ($label): $((end_ms - start_ms)) ms, Pictures $before -> $now"
+  # The app logs the route and its own move duration per file. That number is the
+  # move; the wall-clock above also carries the confirm dialog, the Media Store
+  # notification and an adb round trip per poll, so it can never resolve a rename.
+  echo "--- route and move duration ($label) ---"
+  adb logcat -d 2>/dev/null | grep -E "bin move by|moved via" | tail -6 || true
   return 0
 }
 
@@ -1161,7 +1167,7 @@ if [ -n "${video_src:-}" ]; then
     walk_error "::error::no delete action for the video"
   fi
   echo "--- the route each delete took ---"
-  adb logcat -d 2>/dev/null | grep -E "bin move by (rename|copy)" | tail -6 || echo "no bin move line in the log"
+  adb logcat -d 2>/dev/null | grep -E "bin move by|moved via" | tail -8 || echo "no bin move line in the log"
   shot 07h-video-after-delete
   # The bin must list the video, with a date, and a restore must put it back in
   # its own album.
