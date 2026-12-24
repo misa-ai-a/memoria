@@ -19,6 +19,41 @@ mixin TrashMixin on SourceBase {
     saved.forEach((details) => getEntryById(details.id)?.trashDetails = details);
   }
 
+  /// Re-attaches bin entries that exist in the database but not in the source.
+  ///
+  /// The trash table can hold rows for items that are no longer in the
+  /// collection - a reload rebuilds entries from what the scan can see, and the
+  /// app's trash folder is deliberately not scanned. The bin then looks empty
+  /// while its rows are all still there, which is exactly what the walk showed:
+  /// "No images - 19 rows in the trash table, none matched". This puts those
+  /// entries back, from their own rows.
+  Future<int> ensureTrashEntriesLoaded() async {
+    final rows = await localMediaDb.loadAllTrashDetails();
+    if (rows.isEmpty) return 0;
+    final rowById = {for (final row in rows) row.id: row};
+    final knownTrashedIds = allEntries.where((entry) => entry.trashed).map((entry) => entry.id).toSet();
+    final missingIds = rowById.keys.where((id) => !knownTrashedIds.contains(id)).toSet();
+    if (missingIds.isEmpty) return 0;
+    final loaded = await localMediaDb.loadEntriesById(missingIds);
+    if (loaded.isEmpty) {
+      debugPrint('bin: ${missingIds.length} trash row(s) have no entry row to restore');
+      return 0;
+    }
+    for (final entry in loaded) {
+      entry.trashed = true;
+      entry.trashDetails ??= rowById[entry.id];
+      entry.contentId = null;
+      final trashPath = entry.trashDetails?.path;
+      if (trashPath != null) {
+        entry.uri = Uri.file(trashPath).toString();
+      }
+    }
+    addEntries(loaded);
+    updateDerivedFilters(loaded);
+    debugPrint('bin: re-attached ${loaded.length} trashed entr(y/ies) from the trash table');
+    return loaded.length;
+  }
+
   Future<Set<String>> deleteExpiredTrash() async {
     final expiredEntries = trashedEntries.where((entry) => entry.isExpiredTrash).toSet();
     if (expiredEntries.isEmpty) return {};
