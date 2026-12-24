@@ -130,7 +130,14 @@ class EditorHandler(
             }
         } catch (e: Throwable) {
             bitmap.recycle()
-            result.error("upscale-run", e.message ?: "upscaling failed", null)
+            // An out-of-memory here is the run, not the app being broken: name the
+            // sizes it was working with, so the message can say what would fit
+            // instead of the app disappearing.
+            if (e is OutOfMemoryError) {
+                result.error("oom", "ran out of memory upscaling ${bitmap.width}x${bitmap.height} at ${scale}x, with ${freeMb()} MB free", null)
+            } else {
+                result.error("upscale-run", e.message ?: "upscaling failed", null)
+            }
             return
         }
         val sourceWidth = bitmap.width
@@ -138,9 +145,20 @@ class EditorHandler(
         val sampled = sourceWidth.toLong() * sourceHeight < maxOutputPixels / (scale.toLong() * scale)
         bitmap.recycle()
 
-        val out = ByteArrayOutputStream()
-        upscaled.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        val bytes = out.toByteArray()
+        // The encode is the second place a big result can run out of memory: the
+        // bitmap, the PNG buffer and then its copy all exist at once. It is
+        // guarded on its own so a failure here says which step it was.
+        val bytes = try {
+            val out = ByteArrayOutputStream()
+            upscaled.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        } catch (e: OutOfMemoryError) {
+            val w = upscaled.bitmap.width
+            val h = upscaled.bitmap.height
+            upscaled.bitmap.recycle()
+            result.error("oom", "ran out of memory writing the ${w}x$h PNG, with ${freeMb()} MB free", null)
+            return
+        }
         val outWidth = upscaled.bitmap.width
         val outHeight = upscaled.bitmap.height
         upscaled.bitmap.recycle()
