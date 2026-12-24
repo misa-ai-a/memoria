@@ -71,6 +71,32 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
   final lockTheme = (applied['lockTheme'] as String?) ?? '';
 
   final lockEmptySlot = (applied['lockEmptySlot'] as int? ?? 0) > 0;
+  final lockStyle = _lockStyleName(lockTheme);
+
+  if (wantedLock && !lockOk && lockStyle != null) {
+    // A downloaded lock-screen style draws its own picture and its own clock.
+    // Anything the framework sets - and anything the cropper sets, because the
+    // cropper goes through the same slot - is overridden by that style. So the
+    // honest, actionable message names the style and the two taps that fix it,
+    // instead of opening an app that cannot win.
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(
+            'Your lock screen is using the "$lockStyle" style, which keeps its own picture. '
+            'Open Lock screen style, switch to Light, then set this photo again.',
+          ),
+          action: SnackBarAction(
+            label: 'Try anyway',
+            onPressed: () => WallpaperService.openChooser(entry.uri.toString()),
+          ),
+        ),
+      );
+    }
+    return;
+  }
+
   if (wantedLock && !lockOk && lockEmptySlot) {
     // The phone had no framework lock wallpaper before we ran, so there was
     // nothing to change and nothing we did removed it. This is the state where
@@ -78,11 +104,8 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
     // instead of blaming the call.
     final opened = await WallpaperService.openChooser(entry.uri.toString());
     if (context.mounted) {
-      // Name the real reason when the phone will say it, instead of a generic one.
       final String reason;
-      if (lockTheme.isNotEmpty) {
-        reason = 'Your lock screen is using a theme, so it keeps its own picture';
-      } else if (lockChangeEnabled == 0) {
+      if (lockChangeEnabled == 0) {
         reason = 'Lock-screen wallpaper changes are turned off on this phone';
       } else {
         reason = 'This phone has no framework lock wallpaper to set';
@@ -101,8 +124,6 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
     // actually happened, including the home screen when that one did take it.
     final opened = await WallpaperService.openChooser(entry.uri.toString());
     if (context.mounted) {
-      // One tap, then the exact taps to finish it in the app that just opened.
-      // Nothing here says the lock screen was set, because it was not.
       const nextSteps = 'tap Set wallpaper, then choose Lock screen.';
       final message = opened
           ? (homeOk
@@ -112,29 +133,6 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
               ? 'Home screen wallpaper set. Open your phone\'s own wallpaper app with this photo and $nextSteps'
               : 'This phone keeps lock wallpapers in its own app. Open it with this photo and $nextSteps');
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
-    }
-    return;
-  }
-
-  final lockOverridden = (applied['lockOverridden'] as int? ?? 0) > 0;
-  if (lockOk && lockOverridden) {
-    // The call was taken, but this phone's lock screen is known to keep its own
-    // picture, so this must not say the lock screen changed. The photo is
-    // already handed over; the action opens the phone's own app in one tap.
-    final opened = await WallpaperService.openChooser(entry.uri.toString());
-    if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            homeOk
-                ? 'Home screen wallpaper set. This phone keeps its own lock picture - set it in your wallpaper app.'
-                : 'Sent to your wallpaper app. This phone keeps its own lock picture, so set it there.',
-          ),
-          action: opened
-              ? null
-              : SnackBarAction(label: 'Open', onPressed: () => WallpaperService.openChooser(entry.uri.toString())),
-        ),
-      );
     }
     return;
   }
@@ -315,4 +313,17 @@ Future<Uint8List?> _getBytes(BuildContext context, AvesEntry entry, Rect display
   final imageData = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   return imageData?.buffer.asUint8List();
+}
+
+/// The name of a downloaded lock-screen style, when the phone reports one.
+///
+/// BBK phones report it as a path such as
+/// `/data/bbkcore/unlock/Romantic promise.zip`; a bare id or an empty value is
+/// not a style the owner can switch off, so it returns null.
+String? _lockStyleName(String theme) {
+  if (!theme.contains('/')) return null;
+  final name = theme.split('/').last;
+  final withoutExtension = name.endsWith('.zip') ? name.substring(0, name.length - 4) : name;
+  final trimmed = withoutExtension.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }
