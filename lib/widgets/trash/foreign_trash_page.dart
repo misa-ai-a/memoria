@@ -3,7 +3,7 @@ import 'package:aves/model/source/foreign_trash.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/utils/file_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart' as intl;
 
 /// Other apps' bins, shown next to Memoria's own Recycle Bin.
@@ -162,7 +162,7 @@ class _ForeignTrashPageState extends State<ForeignTrashPage> {
         '$count ${count == 1 ? 'item' : 'items'} · $sizeText\n${bin.path}',
         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
-      isExpanded: false,
+      initiallyExpanded: false,
       childrenPadding: const EdgeInsets.only(bottom: 8),
       children: [
         for (final item in bin.items.take(50))
