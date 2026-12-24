@@ -33,6 +33,7 @@ import 'package:aves/widgets/navigation/drawer/page_nav_tile.dart';
 import 'package:aves/widgets/navigation/drawer/tile.dart';
 import 'package:aves/widgets/navigation/nav_item.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
+import 'package:aves/widgets/trash/foreign_trash_page.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:aves_utils/aves_utils.dart';
 import 'package:collection/collection.dart';
@@ -128,6 +129,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
       // did not exist in the app and a delete looked like it went nowhere.
       const Divider(),
       binTile(context),
+      otherBinsTile(context),
       if (!kReleaseMode) ...[
         const Divider(),
         debugTile,
@@ -416,6 +418,25 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
       trailing: Text(formatFileSize(settings.avesLocale, trashSize, round: 0)),
       filters: {filter},
       isSelected: () => currentCollection?.filters.contains(filter) ?? false,
+    );
+  }
+
+  // the bins of other apps, which Memoria only ever reads
+  Widget otherBinsTile(BuildContext context) {
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: ListTile(
+        key: const Key('drawer-foreign-bins'),
+        leading: const Icon(AIcons.folder),
+        title: const Text('Other apps\' bins'),
+        onTap: () {
+          Navigator.maybeOf(context)?.pop();
+          Navigator.maybeOf(context)?.push(
+            MaterialPageRoute<void>(builder: (context) => const ForeignTrashPage()),
+          );
+        },
+      ),
     );
   }
 

@@ -25,6 +25,14 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <!--
+    Other apps' bins live under `Android/` (Android/.Trash/<package>, Android/data/<package>/files/trash),
+    which the MediaStore permissions do not reach. The owner grants this from the bins screen.
+    -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <!--
     Scoped storage on Android 10 (API 29) is inconvenient because users need to confirm edition on each individual file.
     So we request `WRITE_EXTERNAL_STORAGE` until Android 10 (API 29), and enable `requestLegacyExternalStorage`
     -->
