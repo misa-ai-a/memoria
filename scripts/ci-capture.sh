@@ -225,22 +225,15 @@ tap_by_needle() {
 # walk on the search page where every later tap measured a screen it did not think
 # it was on: the compress panel and the foreign bins both failed that way.
 ensure_collection() {
-  local i
-  for i in 1 2 3; do
-    ui_dump || true
-    # The grid's title is exposed as a content description, not as text, and the
-    # first version of this checked only text: it decided the Collection was not
-    # on screen while the dump plainly listed it, pressed Back three times, and
-    # walked the app off to the launcher. Everything after that measured a phone
-    # with Memoria behind it.
-    if grep -qiE '(text|content-desc)="Collection"' /tmp/ui.xml 2>/dev/null && ! grep -qi "Search collection" /tmp/ui.xml 2>/dev/null; then
-      echo "collection: on screen"
-      return 0
-    fi
-    echo "collection: not on screen, bringing the app back ($i)"
-    adb shell am start -n "$PKG/$ACTIVITY" > /dev/null 2>&1 || true
-    sleep 5
-  done
+  if on_collection; then
+    echo "collection: on screen"
+    return 0
+  fi
+  echo "collection: not on screen, navigating back inside the app"
+  if back_to_collection; then
+    echo "collection: on screen"
+    return 0
+  fi
   echo "::warning::could not get back to the Collection"
   return 1
 }
@@ -455,10 +448,33 @@ tap_by_text() {
 
 # Get back to the photo grid by pressing back until the collection is on screen,
 # instead of assuming where the previous step left the app.
+# Is the Collection the screen in front? Its title and its month header are
+# content descriptions in this app, not text, and both checks below used to look
+# for text only: they decided the Collection was missing, pressed Back five times
+# and walked the app off to the launcher, which is where several later steps then
+# measured the phone instead of the app.
+on_collection() {
+  ui_dump || return 1
+  grep -qiE '(text|content-desc)="This month"' /tmp/ui.xml 2>/dev/null && return 0
+  grep -qiE '(text|content-desc)="Collection"' /tmp/ui.xml 2>/dev/null && ! grep -qi "Search collection" /tmp/ui.xml 2>/dev/null && return 0
+  return 1
+}
+
+app_in_front() {
+  adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | grep -q "$PKG"
+}
+
 back_to_collection() {
   local i
   for i in 1 2 3 4 5; do
-    if ui_dump && grep -qi 'text="This month"' /tmp/ui.xml; then return 0; fi
+    if on_collection; then return 0; fi
+    # Never press Back on a screen that is not the app: that is what put the
+    # launcher in front and made the wallpaper dialog look broken.
+    if ! app_in_front; then
+      adb shell am start -n "$PKG/$ACTIVITY" > /dev/null 2>&1 || true
+      sleep 5
+      continue
+    fi
     adb shell input keyevent KEYCODE_BACK
     sleep 2
   done
