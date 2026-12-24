@@ -996,7 +996,10 @@ sleep 5
 # The drawer tile is the only route to this screen; assert the screen's own title
 # before the frame counts, because an earlier walk photographed the search page
 # here and it read as proof of a screen that had never opened.
-if grep -qi "other apps" /tmp/ui4.xml 2>/dev/null; then
+adb shell rm -f /sdcard/ui-bins.xml > /dev/null 2>&1 || true
+adb shell uiautomator dump /sdcard/ui-bins.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-bins.xml > /tmp/ui-bins.xml 2>/dev/null || true
+if grep -qi "other apps" /tmp/ui-bins.xml 2>/dev/null; then
   echo "bins screen: opened"
 else
   echo "::error::the Other apps' bins screen did not open - this frame is not the bins screen"
