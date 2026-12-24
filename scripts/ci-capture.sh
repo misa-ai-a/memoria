@@ -1591,34 +1591,36 @@ open_photo_editor() {
   fi
 }
 ensure_collection || true
-open_photo_editor
-adb shell input tap $((W * 923 / 1000)) $((H * 868 / 1000))
-sleep 3
-tap_by_needle "edit" 1 || true
-sleep 8
+# Open the editor by the app's own route on a named file. Tapping the first tile
+# in the grid depended on which filter chip happened to be on: three runs in a row
+# photographed the Collection here, and because the chip changed between the two
+# frames the "it changed" check passed over a compress panel that never opened.
+if ! open_editor_named compress_large.jpg; then
+  open_editor_named sample_1.jpg || walk_error "::error::no photo could be opened in the editor for the compress case"
+fi
 shot 40-editor-entry
 same_as 39-collection-before-editor 40-editor-entry
+ui_dump || true
+if grep -qi "compress" /tmp/ui.xml 2>/dev/null; then
+  echo "editor: open with its tool row"
+else
+  walk_error "::error::the editor did not open for the compress case"
+fi
 
 TOOLROW=$((H * 872 / 1000))
 
-# Compress: anchor the row at its right end, open the tool, take the small
-# target, run it, and photograph the card that carries the new size.
-adb shell input swipe $((W * 850 / 1000)) $TOOLROW $((W * 150 / 1000)) $TOOLROW 300
-sleep 2
-adb shell input tap $((W * 730 / 1000)) $TOOLROW
+# Compress: the tool row and the panel's own action row carry labels, so the walk
+# taps the words instead of a measured point in a row that scrolls.
+tap_by_needle "compress" 1 || adb shell input tap $((W * 730 / 1000)) $TOOLROW
 sleep 3
 shot 41-compress-panel
-# Pick the small target, then scroll the panel itself: the action row sits below
-# the four targets and is out of sight until the panel is scrolled.
-adb shell input tap $((W * 500 / 1000)) $((H * 620 / 1000))
-sleep 2
-for i in 1 2 3 4; do
-  adb shell input swipe $((W * 500 / 1000)) $((H * 680 / 1000)) $((W * 500 / 1000)) $((H * 560 / 1000)) 250
-  sleep 1
-done
-sleep 1
-shot 41b-compress-actions
-adb shell input tap $((W * 500 / 1000)) $((H * 766 / 1000))
+ui_dump || true
+if grep -qi "compress to" /tmp/ui.xml 2>/dev/null; then
+  echo "compress panel: open with its action row"
+else
+  walk_error "::error::the compress panel did not open from the editor"
+fi
+tap_by_needle "compress to" 1 || true
 sleep 20
 shot 42-compress-result
 same_as 41-compress-panel 42-compress-result
