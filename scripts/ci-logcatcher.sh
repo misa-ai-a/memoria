@@ -79,11 +79,44 @@ sleep 5
 shot logcatcher-02-list-after-crashes
 dump_text crashes
 
-# The opened entry, through the extra rather than a tap coordinate.
-adb shell am start -n "$ACT" --ez openfirst true 2>&1 | tr -d '\r' || true
-sleep 6
-shot logcatcher-03-entry-openfirst
+# The opened entry, by the path the owner will actually use: the button, then the
+# row. The extra-driven route is not evidence of anything he can do.
+md5_of() { md5sum "$OUT/$1.png" 2>/dev/null | cut -d' ' -f1; }
+
+adb shell uiautomator dump /sdcard/ui-open.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui-open.xml > /tmp/ui-open.xml 2>/dev/null || true
+BTN=$(tr '>' '\n' < /tmp/ui-open.xml 2>/dev/null | grep -i "open first crash" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+if [ -n "$BTN" ]; then
+  set -- $(echo "$BTN" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
+  echo "tapping Open first crash at $(( ($1 + $3) / 2 )),$(( ($2 + $4) / 2 ))"
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 5
+else
+  echo "::warning::no Open first crash button on screen"
+fi
+shot logcatcher-03-entry-button
+if [ "$(md5_of logcatcher-02-list-after-crashes)" = "$(md5_of logcatcher-03-entry-button)" ]; then
+  echo "button did not open anything, tapping the first row instead"
+  adb shell uiautomator dump /sdcard/ui-row.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/ui-row.xml > /tmp/ui-row.xml 2>/dev/null || true
+  ROW=$(tr '>' '\n' < /tmp/ui-row.xml 2>/dev/null | grep -i "importsample" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+  if [ -n "$ROW" ]; then
+    set -- $(echo "$ROW" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
+    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+    sleep 5
+  fi
+  shot logcatcher-03-entry-row
+else
+  echo "entry opened from the button"
+  cp "$OUT/logcatcher-03-entry-button.png" "$OUT/logcatcher-03-entry-row.png"
+fi
 dump_text entry
+if [ "$(md5_of logcatcher-02-list-after-crashes)" = "$(md5_of logcatcher-03-entry-row)" ]; then
+  echo "::error::neither the button nor the row opened an entry - the detail screen is broken"
+  adb logcat -d -v brief | tail -40 > "$OUT/logcatcher-logcat-around-tap.txt" 2>&1 || true
+else
+  echo "entry screen opened"
+fi
 
 adb shell ls -l "$LOG" > "$OUT/logcatcher-files.txt" 2>/dev/null || true
 adb shell ls -l "$LOG/import" > "$OUT/logcatcher-import.txt" 2>/dev/null || true
