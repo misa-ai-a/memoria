@@ -8,6 +8,7 @@ import 'package:aves/model/favourites.dart';
 import 'package:aves/model/filters/favourite.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/filters/mime.dart';
+import 'package:aves/model/filters/trash.dart';
 import 'package:aves/model/selection.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/collection_lens.dart';
@@ -15,6 +16,7 @@ import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/source/section_keys.dart';
 import 'package:aves/ref/mime_types.dart';
 import 'package:aves/theme/durations.dart';
+import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/utils/time_utils.dart';
 import 'package:aves/widgets/collection/app_bar.dart';
@@ -627,6 +629,9 @@ class _CollectionScrollViewState extends State<_CollectionScrollView> with Widge
                 bottom: bottom,
               );
             }
+            if (collection.filters.any((filter) => filter is TrashFilter)) {
+              return _trashEmptyContent(bottom);
+            }
             if (collection.filters.any((filter) => filter is MimeFilter && filter.mime == MimeTypes.anyVideo)) {
               return EmptyContent(
                 icon: AIcons.video,
@@ -641,6 +646,31 @@ class _CollectionScrollViewState extends State<_CollectionScrollView> with Widge
             );
           },
         );
+      },
+    );
+  }
+
+  /// The bin's empty state, with the number of rows in the trash table in it.
+  ///
+  /// An empty bin next to a trash folder full of files has two very different
+  /// causes: nothing was ever written to the database, or rows were written and
+  /// the bin's filter drops them. One line separates the two, from the next
+  /// frame, instead of another guess.
+  Widget _trashEmptyContent(Widget? bottom) {
+    return FutureBuilder<int>(
+      future: localMediaDb.loadAllTrashDetails().then((rows) => rows.length).catchError((Object e) {
+        debugPrint('bin empty state: cannot read the trash table: $e');
+        return -1;
+      }),
+      builder: (context, snapshot) {
+        final rows = snapshot.data;
+        final text = switch (rows) {
+          null => 'No images',
+          0 => 'No images - 0 rows in the trash table',
+          -1 => 'No images - the trash table could not be read',
+          _ => 'No images - $rows rows in the trash table, none matched',
+        };
+        return EmptyContent(icon: AIcons.bin, text: text, bottom: bottom);
       },
     );
   }

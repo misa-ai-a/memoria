@@ -216,9 +216,14 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
     final afterImage = after;
     final width = _compressed?.width ?? _upscaled?.width ?? widget.entry.width ?? 1;
     final height = _compressed?.height ?? _upscaled?.height ?? widget.entry.height ?? 1;
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
+    _trace('compare: opening the dialog');
+    // A dialog that is called and never appears is the worst of both worlds: the
+    // call is wrapped and its outcome logged, so the next run says whether it
+    // opened, threw, or closed on its own.
+    try {
+      showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
         insetPadding: const EdgeInsets.all(12),
         backgroundColor: const Color(0xFF0A0A0D),
         child: Column(
@@ -244,7 +249,13 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
           ],
         ),
       ),
-    );
+      ).then((_) => _trace('compare: the dialog closed')).catchError((Object e) {
+        _trace('compare: showDialog failed: $e');
+      });
+    } catch (e, stack) {
+      _trace('compare: showDialog threw: $e');
+      debugPrint('MEMORIA-EDITOR compare stack: $stack');
+    }
   }
 
   bool _saving = false;

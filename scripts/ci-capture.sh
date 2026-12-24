@@ -934,7 +934,11 @@ tap_by_desc() {
 # moment the file is gone from Pictures, which is the work the app was doing
 # behind a percentage. Each poll is an adb round trip, so the resolution is a
 # few tens of milliseconds - enough for something that took seconds.
-pictures_count() { adb shell ls /sdcard/Pictures 2>/dev/null | wc -l | tr -d '\r'; }
+# Files under Pictures, recursively. Counting the entries of /sdcard/Pictures
+# counted the album folders too, so deleting a photo from an album never changed
+# the number and a one-photo delete was reported as 66 s - the loop had simply
+# run to its timeout.
+pictures_count() { adb shell 'find /sdcard/Pictures -type f 2>/dev/null | wc -l' | tr -d '\r'; }
 
 timed_delete() {
   local label="$1" before="$2" limit_s="$3"
