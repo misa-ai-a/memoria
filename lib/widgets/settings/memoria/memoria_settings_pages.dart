@@ -182,10 +182,14 @@ class MemoriaPerformancePage extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(MSpace.xs, MSpace.xs, MSpace.xs, 0),
                 child: Text(
+                  // Only motion is wired: the profile scales how long the editor's
+                  // animations may take. It used to promise sharper thumbnails and
+                  // a bigger cache as well, and nothing read either of those, so
+                  // the words went with the switches.
                   switch (perf.profile) {
-                    MPerfProfile.high => 'Full motion, sharpest thumbnails and a 512 MB cache. Best on a recent phone.',
-                    MPerfProfile.balanced => 'Smooth motion and a 256 MB cache. A good fit for most phones.',
-                    MPerfProfile.low => 'Little motion, smaller thumbnails and a 96 MB cache. Best on a phone with 4 GB of memory.',
+                    MPerfProfile.high => 'Full motion. Best on a recent phone.',
+                    MPerfProfile.balanced => 'Slightly quicker motion. A good fit for most phones.',
+                    MPerfProfile.low => 'Little motion. Best on a phone with 4 GB of memory.',
                   },
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
@@ -194,25 +198,15 @@ class MemoriaPerformancePage extends StatelessWidget {
               MCard(
                 child: Column(
                   children: [
+                    // Two switches here, "Sharp thumbnails" and "Large cache",
+                    // changed their own label and nothing else: no code read the
+                    // thumbnail quality or the cache size. They are gone rather
+                    // than left as decoration.
                     MSwitchRow(
                       title: 'Animations',
-                      subtitle: 'Panel slides, cross-fades and momentum',
+                      subtitle: 'How much motion the editor uses',
                       value: perf.animations,
                       onChanged: perf.setAnimations,
-                    ),
-                    Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                    MSwitchRow(
-                      title: 'Sharp thumbnails',
-                      subtitle: 'Turn off to load smaller, faster thumbnails',
-                      value: perf.thumbQuality == MThumbQuality.high,
-                      onChanged: (v) => perf.setThumbQuality(v ? MThumbQuality.high : MThumbQuality.low),
-                    ),
-                    Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                    MSwitchRow(
-                      title: 'Large cache',
-                      subtitle: 'Keep more decoded images in memory',
-                      value: perf.cacheMb >= 256,
-                      onChanged: (v) => perf.setCacheMb(v ? 512 : 96),
                     ),
                   ],
                 ),
