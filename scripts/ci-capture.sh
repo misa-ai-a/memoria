@@ -119,6 +119,17 @@ if [ -n "$restore_src" ]; then
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null 2>&1 || true
   echo "restore proof: seeded /sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg"
 fi
+# A video, in its own album. The owner's complaint is about videos, and a
+# photo-only proof is not a proof of delete: the video is the file most likely to
+# take the slow copy route.
+VIDEO_ALBUM=MemoriaVideoAlbum
+adb shell mkdir -p "/sdcard/Pictures/$VIDEO_ALBUM"
+video_src=$(ls /tmp/samples/*.mp4 /tmp/samples/*.mov 2>/dev/null | head -1)
+if [ -n "$video_src" ]; then
+  adb push "$video_src" "/sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4" > /dev/null || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4" > /dev/null 2>&1 || true
+  echo "video proof: seeded /sdcard/Pictures/$VIDEO_ALBUM/video-proof.mp4 from $(basename "$video_src")"
+fi
 
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
@@ -1079,6 +1090,81 @@ if grep -qi "$RESTORE_ALBUM" /tmp/ui-restore.xml 2>/dev/null; then
 else
   echo "::warning::could not open the album screen, so 07e is not proof of the album"
 fi
+# A video, deleted and restored the same way. The route each delete took is in
+# the log per file ("bin move by rename" or "bin move by copy (reason)"), so the
+# proof says how it happened, not only that the grid changed.
+if [ -n "${video_src:-}" ]; then
+  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+  sleep 2
+  tap_by_needle "navigation menu" 1 || true
+  sleep 3
+  tap_by_needle "albums" 1 || true
+  sleep 4
+  tap_by_needle "$VIDEO_ALBUM" 1 || true
+  sleep 5
+  shot 07f-video-album
+  adb logcat -c
+  video_before=$(adb shell ls "/sdcard/Pictures/$VIDEO_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
+  echo "video delete: $video_before file(s) in $VIDEO_ALBUM before"
+  adb shell input swipe $((W * 125 / 1000)) $((H * 300 / 1000)) $((W * 125 / 1000)) $((H * 300 / 1000)) 900
+  sleep 4
+  shot 07g-video-selected
+  video_start_ms=$(date +%s%3N)
+  if tap_by_desc "delete"; then
+    sleep 3
+    tap_by_desc "delete" || true
+    video_now="$video_before"
+    video_waited=0
+    while [ "$video_waited" -lt 240 ]; do
+      sleep 0.25
+      video_now=$(adb shell ls "/sdcard/Pictures/$VIDEO_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
+      video_waited=$((video_waited + 1))
+      [ "$video_now" -lt "$video_before" ] && break
+    done
+    video_end_ms=$(date +%s%3N)
+    echo "video delete timing: $((video_end_ms - video_start_ms)) ms, $VIDEO_ALBUM $video_before -> $video_now"
+  else
+    echo "::error::no delete action for the video"
+  fi
+  echo "--- the route each delete took ---"
+  adb logcat -d 2>/dev/null | grep -E "bin move by (rename|copy)" | tail -6 || echo "no bin move line in the log"
+  shot 07h-video-after-delete
+  # The bin must list the video, with a date, and a restore must put it back in
+  # its own album.
+  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+  sleep 2
+  tap_by_needle "navigation menu" 1 || true
+  sleep 3
+  tap_by_needle "recycle bin" 1 || true
+  sleep 5
+  shot 07i-video-in-bin
+  timeout 20 adb shell uiautomator dump /sdcard/ui-vbin.xml > /dev/null 2>&1 || true
+  timeout 15 adb shell cat /sdcard/ui-vbin.xml > /tmp/ui-vbin.xml 2>/dev/null || true
+  if grep -qi "no images" /tmp/ui-vbin.xml 2>/dev/null; then
+    echo "::error::the bin lists nothing after deleting a video"
+  else
+    echo "bin after a video delete: lists at least one item"
+  fi
+  adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
+  sleep 4
+  tap_by_needle "restore" 1 || true
+  sleep 8
+  video_back=$(adb shell ls "/sdcard/Pictures/$VIDEO_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
+  echo "video restore: $VIDEO_ALBUM now holds $video_back file(s)"
+  if [ "$video_back" -ge 1 ]; then
+    echo "video restore origin: the video is back in $VIDEO_ALBUM"
+  else
+    echo "::error::the restored video did not go back to $VIDEO_ALBUM"
+  fi
+  tap_by_needle "navigation menu" 1 || true
+  sleep 3
+  tap_by_needle "albums" 1 || true
+  sleep 4
+  tap_by_needle "$VIDEO_ALBUM" 1 || true
+  sleep 5
+  shot 07j-video-restored-album
+fi
+
 tap_by_needle "navigation menu" 1 || true
 sleep 3
 tap_by_needle "recycle bin" 1 || true
