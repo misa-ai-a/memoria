@@ -26,6 +26,11 @@ if ! adb install -r "$APK"; then
   exit 1
 fi
 echo "installed: $(adb shell pm list packages | grep $PKG | tr -d '\r')"
+# The probe asks for storage access when RUN TEST runs, and the dialog would sit
+# over the report: grant it up front so the report is what gets photographed.
+adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE > /dev/null 2>&1 || true
+adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE > /dev/null 2>&1 || true
+echo "storage granted: $(adb shell dumpsys package $PKG | grep -c 'READ_EXTERNAL_STORAGE: granted')"
 
 adb logcat -c > /dev/null 2>&1 || true
 adb shell am start -n "$PKG/.MainActivity" > /dev/null 2>&1 || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
@@ -62,6 +67,21 @@ sleep 25
 adb exec-out screencap -p > "$OUT/probe-02-report.png"
 echo "report frame bytes: $(stat -c %s "$OUT/probe-02-report.png")"
 # Say whether the report has text in it, instead of leaving it to the frame alone.
+# A permission or system dialog can still land on top; ALLOW is the only button
+# that keeps the report reachable, and it is tapped by its own text.
+adb shell uiautomator dump /sdcard/ui1.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui1.xml > /tmp/ui1.xml 2>/dev/null || true
+if grep -q 'text="ALLOW"' /tmp/ui1.xml 2>/dev/null; then
+  AB=$(tr '>' '\n' < /tmp/ui1.xml | grep 'text="ALLOW"' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+  set -- $(echo "$AB" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
+  if [ -n "${1:-}" ]; then
+    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+    sleep 12
+    adb exec-out screencap -p > "$OUT/probe-02-report.png"
+    echo "report frame after ALLOW: $(stat -c %s "$OUT/probe-02-report.png")"
+  fi
+fi
+
 adb shell uiautomator dump /sdcard/ui2.xml > /dev/null 2>&1 || true
 adb shell cat /sdcard/ui2.xml > /tmp/ui2.xml 2>/dev/null || true
 echo "--- report text nodes ---"
