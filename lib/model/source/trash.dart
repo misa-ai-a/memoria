@@ -48,8 +48,14 @@ mixin TrashMixin on SourceBase {
         entry.uri = Uri.file(trashPath).toString();
       }
     }
-    addEntries(loaded);
-    updateDerivedFilters(loaded);
+    // The mixin is declared on SourceBase, but it is only mixed into a
+    // CollectionSource, which owns adding entries and refreshing the derived
+    // filters.
+    final source = this;
+    if (source is CollectionSource) {
+      source.addEntries(loaded);
+      source.updateDerivedFilters(loaded);
+    }
     debugPrint('bin: re-attached ${loaded.length} trashed entr(y/ies) from the trash table');
     return loaded.length;
   }

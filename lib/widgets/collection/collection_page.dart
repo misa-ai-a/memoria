@@ -108,7 +108,7 @@ class _CollectionPageState extends State<CollectionPage> {
     // The bin is built from the source, and the app's trash folder is not
     // scanned, so its rows can outlive the entries. Opening the bin repairs that
     // before it can show "No images" over a full trash table.
-    if (widget.filters.contains(TrashFilter.instance)) {
+    if (widget.filters?.contains(TrashFilter.instance) ?? false) {
       widget.source.ensureTrashEntriesLoaded();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
