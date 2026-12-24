@@ -228,13 +228,18 @@ ensure_collection() {
   local i
   for i in 1 2 3; do
     ui_dump || true
-    if grep -qi "text=\"Collection\"" /tmp/ui.xml 2>/dev/null && ! grep -qi "Search collection" /tmp/ui.xml 2>/dev/null; then
+    # The grid's title is exposed as a content description, not as text, and the
+    # first version of this checked only text: it decided the Collection was not
+    # on screen while the dump plainly listed it, pressed Back three times, and
+    # walked the app off to the launcher. Everything after that measured a phone
+    # with Memoria behind it.
+    if grep -qiE '(text|content-desc)="Collection"' /tmp/ui.xml 2>/dev/null && ! grep -qi "Search collection" /tmp/ui.xml 2>/dev/null; then
       echo "collection: on screen"
       return 0
     fi
-    echo "collection: not on screen, going back ($i)"
-    adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
-    sleep 3
+    echo "collection: not on screen, bringing the app back ($i)"
+    adb shell am start -n "$PKG/$ACTIVITY" > /dev/null 2>&1 || true
+    sleep 5
   done
   echo "::warning::could not get back to the Collection"
   return 1
