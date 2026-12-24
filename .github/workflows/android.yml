@@ -52,7 +52,7 @@ jobs:
 
   apk:
     needs: analyze
-    if: ${{ github.event.inputs.stage != 'analyze' }}
+    if: ${{ github.event.inputs.stage != 'analyze' && github.event.inputs.stage != 'catcher' && github.event.inputs.stage != 'probe' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -268,6 +268,37 @@ jobs:
           name: probe
           path: screenshots/
 
+  catcher:
+    needs: analyze
+    if: ${{ github.event.inputs.stage == 'catcher' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot emulator and prove the wallpaper catcher catches a change
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1080x2280
+          script: bash scripts/ci-catcher.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catcher
+          path: screenshots/
+
   verify-release:
     if: ${{ github.event.inputs.stage == 'verify' }}
     runs-on: ubuntu-latest
@@ -378,7 +409,7 @@ jobs:
 
   screenshots:
     needs: analyze
-    if: ${{ github.event.inputs.stage != 'analyze' }}
+    if: ${{ github.event.inputs.stage != 'analyze' && github.event.inputs.stage != 'catcher' && github.event.inputs.stage != 'probe' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -509,7 +540,7 @@ jobs:
   # from the running UI instead of from marketing composites.
   compare:
     needs: analyze
-    if: ${{ github.event.inputs.stage != 'analyze' }}
+    if: ${{ github.event.inputs.stage != 'analyze' && github.event.inputs.stage != 'catcher' && github.event.inputs.stage != 'probe' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
