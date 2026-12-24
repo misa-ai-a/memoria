@@ -54,8 +54,20 @@ tr '>' '\n' < /tmp/ui.xml 2>/dev/null | grep -o 'text="[^"]*"' | sed 's/^text="/
 
 # A real crash from another package: am crash is the platform's own way to make
 # one, and the setter APK is already in the repo for the wallpaper gate.
+# `am crash` does nothing for a package that is not debuggable, which is why the
+# first run had an empty crash buffer. A SIGSEGV on a running process is a real
+# native crash the platform records, and it comes from a package that is not the
+# catcher - which is the case the catcher exists for.
 adb install -r ci/wallsetter/wallsetter.apk > /dev/null 2>&1 || true
-adb shell am crash app.wallsetter > /dev/null 2>&1 || adb shell am crash com.android.gallery3d > /dev/null 2>&1 || true
+adb shell am start -n app.wallsetter/.MainActivity > /dev/null 2>&1 || true
+sleep 4
+SETTER_PID=$(adb shell pidof app.wallsetter | tr -d '\r')
+echo "setter pid: ${SETTER_PID:-none}"
+if [ -n "${SETTER_PID:-}" ]; then
+  adb shell kill -11 "$SETTER_PID" > /dev/null 2>&1 || true
+  sleep 3
+  adb shell kill -6 "$SETTER_PID" > /dev/null 2>&1 || true
+fi
 sleep 8
 echo "--- crash buffer ---"
 adb logcat -b crash -d 2>/dev/null | tail -20 || echo "no crash buffer"
