@@ -899,6 +899,35 @@ fi
 
 shot 06-after-delete
 
+# The owner reports delete that works "sometimes". A delete is a move into the
+# bin now, so the evidence is three facts, written down each time rather than
+# looked at once: the file is gone from its original path, it is present in the
+# app's own trash folder, and the grid no longer lists it. Repeated, because an
+# intermittent failure needs more than one sample.
+trash_report() {
+  local label="$1"
+  echo "--- delete check: $label ---"
+  echo "original files left in Pictures: $(adb shell ls /sdcard/Pictures 2>/dev/null | wc -l | tr -d '\r')"
+  echo "trash folder:"
+  adb shell ls -l /sdcard/Android/data/com.anurag008w.memoria.debug/files/trash 2>/dev/null | tr -d '\r' | head -10 || echo "  (no trash folder)"
+  echo "MediaStore rows for Pictures: $(adb shell content query --uri content://media/external/images/media --projection _id --where "_data LIKE '/storage/emulated/0/Pictures/%'" 2>/dev/null | grep -c 'Row:' | tr -d '\r')"
+}
+trash_report "after first delete"
+
+# The same delete again, on the next item, to catch state that is not refreshed
+# between two operations in a row.
+adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
+sleep 3
+shot 06b-second-selection
+if tap_by_desc "delete"; then
+  sleep 3
+  tap_by_desc "delete" || true
+  sleep 8
+fi
+shot 06c-second-delete
+trash_report "after second delete"
+
+
 # Trash: open the drawer, enter Trash, select all and delete permanently.
 adb shell input keyevent KEYCODE_BACK
 sleep 2
