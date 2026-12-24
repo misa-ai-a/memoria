@@ -330,8 +330,8 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
      */
     private fun openLockStyleSettings(call: MethodCall, result: MethodChannel.Result) {
         val candidates = listOf(
-            Intent().setComponent(android.content.ComponentName("com.vivo.settings", "com.vivo.settings.Settings$LockScreenStyleSettingsActivity")),
-            Intent().setComponent(android.content.ComponentName("com.vivo.settings", "com.vivo.settings.Settings$LockScreenSettingsActivity")),
+            Intent().setComponent(android.content.ComponentName("com.vivo.settings", "com.vivo.settings.Settings\$LockScreenStyleSettingsActivity")),
+            Intent().setComponent(android.content.ComponentName("com.vivo.settings", "com.vivo.settings.Settings\$LockScreenSettingsActivity")),
             Intent("com.vivo.settings.LOCK_SCREEN_STYLE"),
             Intent(Settings.ACTION_DISPLAY_SETTINGS),
             Intent(Settings.ACTION_SETTINGS),
@@ -353,7 +353,7 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
      * special access. `lockChangeEnabled` is -1 when the key is absent, which is
      * what every non-BBK phone reports.
      */
-    private fun vendorLockState(): Map<String, Any?> {
+    private fun vendorLockState(): Map<String, Any> {
         val cr = context.contentResolver
         fun intKey(key: String): Int = try {
             Settings.System.getInt(cr, key)
