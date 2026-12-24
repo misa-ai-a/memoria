@@ -1,6 +1,7 @@
 package deckers.thibault.aves.utils
 
 import android.os.Build
+import android.system.Os
 import deckers.thibault.aves.model.PartialTransferException
 import java.io.File
 import java.io.FileInputStream
@@ -49,6 +50,18 @@ object FileUtils {
 
     // move, replacing existing target file, if any
     fun move(sourceFile: File, targetFile: File) {
+        // A rename inside one volume is instant; a byte copy of a large video is
+        // not. Files.move() quietly falls back to copy-and-delete when the
+        // platform refuses the rename, which is why deleting a long video could
+        // sit behind a percentage for minutes. Os.rename is the syscall itself,
+        // so it is tried first and the slower routes are only fallbacks.
+        try {
+            if (targetFile.exists()) targetFile.delete()
+            Os.rename(sourceFile.absolutePath, targetFile.absolutePath)
+            return
+        } catch (e: Exception) {
+            // fall through to the portable routes
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Files.move(
                 Paths.get(sourceFile.absolutePath),
