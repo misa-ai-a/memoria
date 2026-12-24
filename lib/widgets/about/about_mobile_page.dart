@@ -1,5 +1,6 @@
 import 'package:aves/widgets/about/app_ref.dart';
 import 'package:aves/widgets/about/bug_report.dart';
+import 'package:aves/widgets/about/crash_log_row.dart';
 import 'package:aves/widgets/about/credits.dart';
 import 'package:aves/widgets/about/data_usage.dart';
 import 'package:aves/widgets/about/licenses.dart';
@@ -29,6 +30,8 @@ class AboutMobilePage extends StatelessWidget {
                   delegate: SliverChildListDelegate(
                     [
                       const AppReference(),
+                      const Divider(),
+                      const CrashLogRow(),
                       const Divider(),
                       const BugReport(),
                       const Divider(),

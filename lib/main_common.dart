@@ -1,7 +1,9 @@
 import 'dart:isolate';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:aves/app_flavor.dart';
 import 'package:aves/services/common/services.dart';
+import 'package:aves/services/crash_log_service.dart';
 import 'package:aves/widgets/aves_app.dart';
 import 'package:aves/widgets/common/memoria_error_box.dart';
 import 'package:equatable/equatable.dart';
@@ -20,6 +22,19 @@ void mainCommon(AppFlavor flavor, {Map<String, Object?>? debugIntentData}) {
 
   EquatableConfig.stringify = true;
   initPlatformServices();
+
+  // Nothing the app throws may vanish. A crash on a phone we cannot attach to is
+  // a stack trace in a file or it is nothing, so both the framework's errors and
+  // the ones that escape a future land in the crash log before anything else runs.
+  final previousOnError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    crashLogService.record(details.exception, details.stack, source: 'flutter');
+    previousOnError?.call(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    crashLogService.record(error, stack, source: 'uncaught');
+    return true;
+  };
 
   Isolate.current.addErrorListener(
     RawReceivePort((pair) {

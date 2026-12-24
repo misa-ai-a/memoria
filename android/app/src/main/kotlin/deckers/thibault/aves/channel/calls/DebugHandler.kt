@@ -2,6 +2,7 @@ package deckers.thibault.aves.channel.calls
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -61,6 +62,7 @@ class DebugHandler(private val context: Context) : MethodCallHandler {
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getContextDirs" -> ioScope.launch { safe(call, result, ::getContextDirs) }
+            "shareText" -> safe(call, result, ::shareText)
             "getCodecs" -> safe(call, result, ::getCodecs)
             "getEnv" -> safe(call, result, ::getEnv)
 
@@ -75,6 +77,31 @@ class DebugHandler(private val context: Context) : MethodCallHandler {
             "getTiffStructure" -> ioScope.launch { safe(call, result, ::getTiffStructure) }
             "getThumbnail" -> ioScope.launch { safeSuspend(call, result, ::getThumbnail) }
             else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * The share sheet, with text. The crash log is text, and text needs no
+     * provider or grant, so this works on every build the owner has.
+     */
+    private fun shareText(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.argument<String>("text")
+        val subject = call.argument<String>("subject") ?: "Memoria crash log"
+        if (text == null) {
+            result.error("shareText-args", "missing text", null)
+            return
+        }
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(send, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("shareText-failed", e.message, null)
         }
     }
 

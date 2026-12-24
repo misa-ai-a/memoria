@@ -189,4 +189,19 @@ class AndroidDebugService {
   }
 }
 
-enum ThumbnailMethod { resolver, mediaStore, glide }
+enum ThumbnailMethod { resolver, mediaStore, glide 
+  /// Opens the share sheet with plain text, which is how a crash log leaves the
+  /// phone without needing a provider or a grant.
+  static Future<bool> shareText(String text, {String subject = 'Memoria crash log'}) async {
+    try {
+      final result = await _platform.invokeMethod<bool>('shareText', <String, Object?>{
+        'text': text,
+        'subject': subject,
+      });
+      return result ?? false;
+    } on PlatformException catch (e, stack) {
+      await reportService.recordError(e, stack);
+      return false;
+    }
+  }
+}
