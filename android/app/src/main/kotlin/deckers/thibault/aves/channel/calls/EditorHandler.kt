@@ -337,27 +337,30 @@ class EditorHandler(
                 if (isMine && b !== glideOwned) runCatching { b.recycle() }
             }
 
-            // Search quality first, then halve the edges and search again, until
-            // the target is met or the photo is down to [MIN_EDGE] px. A single
-            // halving could not reach the small sizes the size picker offers.
-            var quality = 90
-            var encoded = encodeJpeg(bitmap, quality)
-            while (encoded.size > maxBytes && quality > MIN_QUALITY) {
-                quality -= 5
-                encoded = encodeJpeg(bitmap, quality)
-            }
-            while (encoded.size > maxBytes && maxOf(bitmap.width, bitmap.height) > MIN_EDGE) {
+            // Land as close to the target as the encoder allows, from below. The
+            // old search started at quality 90 and only stepped down, so a photo
+            // that compresses well stopped at 90 and came out at a third of the
+            // target - 178 KB for a 488 KB request - throwing quality away for
+            // nothing. Now the search starts at the top and finds the highest
+            // quality that still fits, and only halves the resolution when even
+            // the lowest usable quality cannot reach the target.
+            var attempt = bestEncode(bitmap, maxBytes)
+            while (attempt == null && maxOf(bitmap.width, bitmap.height) > MIN_EDGE) {
                 val smaller = Bitmap.createScaledBitmap(bitmap, (bitmap.width / 2).coerceAtLeast(1), (bitmap.height / 2).coerceAtLeast(1), true)
                 if (smaller === bitmap) break
                 releaseIfMine(bitmap, mine)
                 bitmap = smaller
                 mine = true
-                quality = 80
-                encoded = encodeJpeg(bitmap, quality)
-                while (encoded.size > maxBytes && quality > MIN_QUALITY) {
-                    quality -= 5
-                    encoded = encodeJpeg(bitmap, quality)
-                }
+                attempt = bestEncode(bitmap, maxBytes)
+            }
+            var encoded: ByteArray
+            var quality: Int
+            if (attempt == null) {
+                encoded = encodeJpeg(bitmap, MIN_QUALITY)
+                quality = MIN_QUALITY
+            } else {
+                encoded = attempt.first
+                quality = attempt.second
             }
             val outWidth = bitmap.width
             val outHeight = bitmap.height
@@ -442,6 +445,35 @@ class EditorHandler(
         if (needMb <= 0) return null
         if (needMb <= haveMb) return null
         return "$what needs about $needMb MB and this phone has $haveMb MB free. Close other apps and try again."
+    }
+
+    /**
+     * The highest JPEG quality whose encoding fits in [maxBytes], or null when
+     * even [MIN_QUALITY] is over. Binary search over the quality range, because
+     * stepping down from a fixed start either overshot the target or wasted
+     * quality.
+     */
+    private fun bestEncode(bitmap: Bitmap, maxBytes: Long): Pair<ByteArray, Int>? {
+        val floor = encodeJpeg(bitmap, MIN_QUALITY)
+        if (floor.size > maxBytes) return null
+        val top = encodeJpeg(bitmap, MAX_QUALITY)
+        if (top.size <= maxBytes) return top to MAX_QUALITY
+        var low = MIN_QUALITY
+        var high = MAX_QUALITY - 1
+        var best = floor
+        var bestQuality = MIN_QUALITY
+        while (low <= high) {
+            val mid = (low + high) / 2
+            val bytes = encodeJpeg(bitmap, mid)
+            if (bytes.size <= maxBytes) {
+                best = bytes
+                bestQuality = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return best to bestQuality
     }
 
     private fun encodeJpeg(bitmap: Bitmap, quality: Int): ByteArray {
@@ -531,6 +563,7 @@ class EditorHandler(
         // Below these the result is no longer a photo worth sending: quality 25
         // and a 320 px long edge is where a JPEG stops being recognisable.
         private const val MIN_QUALITY = 25
+        private const val MAX_QUALITY = 100
         private const val MIN_EDGE = 320
 
         private const val PROBE_TAG = "UpscaleProbe"
