@@ -1791,6 +1791,23 @@ else
   echo "no dump for the failure case"
 fi
 sleep 2
+# The apply can hand the screen to the phone's own wallpaper app, and a frame of
+# that blank window is not a frame of Memoria. Say who is in front, then bring the
+# app back so the frame is of the app.
+foreground=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
+echo "foreground after the forced failure: $foreground"
+case "$foreground" in
+  *"$PKG"*) echo "hand-off: the app is still in front" ;;
+  *wallpaper*) echo "hand-off: the phone's own wallpaper app is in front after the apply" ;;
+  *) echo "hand-off: another window ($foreground) is in front after the apply" ;;
+esac
+adb shell am start -n "$PKG/$ACTIVITY" > /dev/null 2>&1 || true
+sleep 6
+foreground2=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
+case "$foreground2" in
+  *"$PKG"*) echo "hand-off frame: the app is in front" ;;
+  *) walk_error "::error::the app is not in front for the hand-off frame ($foreground2)" ;;
+esac
 shot 58-lock-fail-handoff
 adb shell settings delete global memoria_force_lock_fail > /dev/null 2>&1 || true
 
