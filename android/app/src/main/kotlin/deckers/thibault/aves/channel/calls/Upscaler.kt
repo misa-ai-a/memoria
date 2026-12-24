@@ -30,6 +30,9 @@ object Upscaler {
     /** Pixels of context read around each tile and discarded after inference. */
     private const val HALO = 8
 
+    /** Every tile the model sees is this square, edges included, so it is one shape. */
+    private const val PAD = TILE + 2 * HALO
+
     /** What the bundled model actually does. Every other factor is derived from it. */
     const val NATIVE_SCALE = 4
 
@@ -94,15 +97,28 @@ object Upscaler {
                     val coreW = minOf(TILE, width - coreX)
                     val coreH = minOf(TILE, height - coreY)
 
-                    val readX = maxOf(0, coreX - HALO)
-                    val readY = maxOf(0, coreY - HALO)
-                    val readW = minOf(width, coreX + coreW + HALO) - readX
-                    val readH = minOf(height, coreY + coreH + HALO) - readY
+                    // Every tile is read at exactly [PAD] x [PAD], with the
+                    // window nudged inside the photo and the pixels past its
+                    // edges repeated. Two reasons: the model then sees one input
+                    // shape for the whole run, so the runtime plans and sizes its
+                    // buffers once instead of once per edge case, and the halo
+                    // never runs short on a tile at the border.
+                    val readX = (coreX - HALO).coerceIn(0, maxOf(0, width - PAD))
+                    val readY = (coreY - HALO).coerceIn(0, maxOf(0, height - PAD))
 
-                    val region = IntArray(readW * readH)
-                    source.getPixels(region, 0, readW, readX, readY, readW, readH)
+                    val region = IntArray(PAD * PAD)
+                    for (ry in 0 until PAD) {
+                        val sy = (readY + ry).coerceIn(0, height - 1)
+                        val firstX = maxOf(0, -readX)
+                        val pastX = minOf(PAD, width - readX)
+                        if (pastX > firstX) {
+                            source.getPixels(region, ry * PAD + firstX, PAD, readX + firstX, sy, pastX - firstX, 1)
+                        }
+                        for (rx in 0 until firstX) region[ry * PAD + rx] = region[ry * PAD + firstX]
+                        for (rx in maxOf(pastX, firstX) until PAD) region[ry * PAD + rx] = region[ry * PAD + pastX - 1]
+                    }
 
-                    val plane = readW * readH
+                    val plane = PAD * PAD
                     val input = FloatArray(3 * plane)
                     for (i in 0 until plane) {
                         val pixel = region[i]
@@ -114,14 +130,14 @@ object Upscaler {
                     val tensor = OnnxTensor.createTensor(
                         env,
                         FloatBuffer.wrap(input),
-                        longArrayOf(1, 3, readH.toLong(), readW.toLong()),
+                        longArrayOf(1, 3, PAD.toLong(), PAD.toLong()),
                     )
                     try {
                         session.run(mapOf(inputName to tensor)).use { outputs ->
                             val outputTensor = outputs.get(0) as OnnxTensor
                             val buffer = outputTensor.floatBuffer
-                            val tileW4 = readW * NATIVE_SCALE
-                            val tileH4 = readH * NATIVE_SCALE
+                            val tileW4 = PAD * NATIVE_SCALE
+                            val tileH4 = PAD * NATIVE_SCALE
                             val outPlane = tileW4 * tileH4
 
                             val coreOutW = coreW * targetScale
