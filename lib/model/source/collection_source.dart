@@ -469,6 +469,15 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
           if (entry != null) {
             if (moveType == MoveType.fromBin) {
               newFields[EntryFields.trashed] = false;
+            } else if (moveType == MoveType.toBin) {
+              // The platform reports that the file moved; the app still has to
+              // record that the entry is trashed. Without this the entry is in
+              // neither place: it is gone from its album because its path moved,
+              // and it is missing from the bin because its trashed flag is false.
+              // That is exactly what the owner saw - the file in the trash folder
+              // and an empty Recycle Bin - and the walk reproduced it.
+              newFields[EntryFields.trashed] = true;
+              newFields[EntryFields.trashPath] ??= newFields[EntryFields.path];
             } else {
               fromAlbums.add(entry.directory);
             }
