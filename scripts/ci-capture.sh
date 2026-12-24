@@ -898,8 +898,10 @@ timed_delete() {
   tap_by_desc "delete" || return 1
   now="$before"
   waited=0
-  while [ "$waited" -lt $((limit_s * 10)) ]; do
-    sleep 0.1
+  # A quarter second between polls: every poll is an adb round trip, and a
+  # tighter loop would slow the very operation it is timing.
+  while [ "$waited" -lt $((limit_s * 4)) ]; do
+    sleep 0.25
     now=$(pictures_count)
     waited=$((waited + 1))
     [ "$now" -lt "$before" ] && break
