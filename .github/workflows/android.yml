@@ -10,7 +10,7 @@ on:
       stage:
         description: "analyze runs only the compile gate; all runs the builds and captures"
         type: choice
-        options: [all, analyze, verify, probe]
+        options: [all, analyze, verify, probe, catcher]
         default: all
       night:
         description: "Capture the walk with the system in dark mode"
