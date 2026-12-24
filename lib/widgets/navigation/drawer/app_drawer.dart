@@ -123,10 +123,11 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
       ..._buildTypeLinks(),
       _buildAlbumLinks(context),
       ..._buildPageLinks(context),
-      if (settings.enableBin) ...[
-        const Divider(),
-        binTile(context),
-      ],
+      // The bin is always listed. It used to appear only when the "move to bin"
+      // setting was on, so on a phone where that setting was off the bin simply
+      // did not exist in the app and a delete looked like it went nowhere.
+      const Divider(),
+      binTile(context),
       if (!kReleaseMode) ...[
         const Divider(),
         debugTile,

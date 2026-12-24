@@ -213,7 +213,8 @@ class Settings
     videoControlActions = [];
     videoGestureDoubleTapTogglePlay = false;
     videoGestureSideDoubleTapSeek = false;
-    enableBin = false;
+    // The bin stays on: turning it off for the TV layout also removed the
+    // bin from the drawer on phones that reported a TV-like layout.
     showPinchGestureAlternatives = true;
     resetShowTitleQuery();
   }

@@ -314,7 +314,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
     final entries = _getTargetItems(context);
     final byBinUsage = groupBy<AvesEntry, bool>(entries, (entry) {
       final details = vaults.getVault(entry.directory);
-      return details?.useBin ?? settings.enableBin;
+      return details?.useBin ?? true;
     });
     await Future.forEach(byBinUsage.entries, (kv) async {
       await doDelete(

@@ -397,7 +397,11 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
 
   Future<void> _delete(BuildContext context, AvesEntry targetEntry) async {
     final vault = vaults.getVault(targetEntry.directory);
-    final enableBin = vault?.useBin ?? settings.enableBin;
+    // A delete goes to the bin unless the vault itself is set to delete for
+    // good. It used to follow a global setting that was off on some phones, so
+    // a delete wiped the file and the bin stayed empty - the owner deleted a
+    // photo, found nothing in the bin, and was right to call it a bug.
+    final enableBin = vault?.useBin ?? true;
 
     if (enableBin && !targetEntry.trashed) {
       await _move(context, targetEntry, moveType: MoveType.toBin);
