@@ -150,6 +150,20 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
 
   int _upscaleCostMb(int outPixels, int scale) => _upscaleCost(outPixels, scale).totalMb;
 
+  /// Roughly how many bytes the saved picture will take.
+  ///
+  /// This is not the memory the run needs. It is the source file's own bytes
+  /// scaled by how much the picture grows, which is the only honest estimate
+  /// available without encoding it: a compressed photo keeps roughly its bytes
+  /// per pixel when it is re-encoded at the same quality, and an upscale adds
+  /// pixels, not detail. Zero when the source reports no size.
+  int _estimatedOutputBytes(int outPixels) {
+    final srcBytes = _originalBytes;
+    final srcPixels = _originalWidth * _originalHeight;
+    if (srcBytes <= 0 || srcPixels <= 0 || outPixels <= 0) return 0;
+    return (srcBytes * outPixels / srcPixels).round();
+  }
+
   /// The largest source this phone can upscale at [scale], in megapixels.
   double _upscaleLimitMp(int scale) {
     final px = _maxOutputPixelsFor(scale);
@@ -2027,15 +2041,27 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> with SingleTickerProv
             final tight = fits && costMb > _upscaleBudgetMb * 0.7;
             final selected = scale == _upscaleScale;
             final limitMp = _upscaleLimitMp(scale).toStringAsFixed(1);
+            // What the owner asked for: how big the file will be, not how much
+            // memory the run needs. The number that used to be here was the RAM
+            // cost, shown as if it were a file size - 750 MB for a picture that
+            // encodes to a few megabytes. The file estimate is the source's own
+            // bytes scaled by the pixel growth, and it says it is an estimate.
+            final outW = width > 0 ? width * scale : 0;
+            final outH = height > 0 ? height * scale : 0;
+            final capped = outW > 0 && outH > 0 && outW * outH > _maxOutputPixelsFor(scale);
+            final fileBytes = _estimatedOutputBytes(width * scale * height * scale);
+            final fileLabel = fileBytes > 0 ? 'about ${_sizeLabel(fileBytes)}' : 'size unknown';
             // A refusal has to read as a limit of this phone, with the number
             // that makes it a limit, not as the app being broken.
             final note = width <= 0 || height <= 0
                 ? 'This file reports no dimensions'
                 : !fits
-                    ? '${_dims(width * scale, height * scale)} needs about $costMb MB and this phone can give about ${_upscaleBudgetMb} MB, so at ${scale}× it can do up to $limitMp MP'
-                    : tight
-                        ? '${_dims(width * scale, height * scale)} - $costMb MB, close to this phone\'s ${_upscaleBudgetMb} MB'
-                        : '${_dims(width * scale, height * scale)} - about $costMb MB';
+                    ? '${_dims(outW, outH)} needs about $costMb MB of memory and this phone can give about ${_upscaleBudgetMb} MB, so at ${scale}× it can do up to $limitMp MP'
+                    : capped
+                        ? '${_dims(outW, outH)} - $fileLabel (estimated) - capped by this phone\'s memory at ${limitMp} MP of source'
+                        : tight
+                            ? '${_dims(outW, outH)} - $fileLabel (estimated), close to this phone\'s ${_upscaleBudgetMb} MB of memory'
+                            : '${_dims(outW, outH)} - $fileLabel (estimated)';
             return _choiceRow(
               title: '$scale×',
               reason: note,
