@@ -39,6 +39,7 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
         when (call.method) {
             "setWallpaper" -> ioScope.launch { safe(call, result, ::setWallpaper) }
             "openWallpaperChooser" -> ioScope.launch { safe(call, result, ::openWallpaperChooser) }
+            "openLockStyleSettings" -> ioScope.launch { safe(call, result, ::openLockStyleSettings) }
             else -> result.notImplemented()
         }
     }
@@ -101,7 +102,19 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
             applied["homeOk"] = if (changed) 1 else 0
         }
 
-        if (lock) {
+        // A downloaded lock-screen style draws its own picture and its own clock,
+        // and it overrides anything set through the framework or through the
+        // cropper. Setting it would be a call that cannot win, so the lock part is
+        // skipped and the owner is told which style to switch off instead. The
+        // keys are read here, at the moment of the tap, because the style can
+        // change while the app is open.
+        val lockStyle = downloadedLockStyle()
+        if (lock && lockStyle != null) {
+            applied["lockStyleBlocked"] = 1
+            applied["lockStyle"] = lockStyle
+        }
+
+        if (lock && lockStyle == null) {
             val before = wallpaperId(manager, FLAG_LOCK)
             // The lock attempt gets the picture at the size the lock screen
             // itself asks for, with an explicit crop covering all of it. A
@@ -162,7 +175,33 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
             val emptySlot = before == -1 && after == -1
             applied["lockEmptySlot"] = if (emptySlot) 1 else 0
             applied["lockLost"] = if (before != -1 && after == -1) 1 else 0
-            applied["lockOk"] = if (!emptySlot && changed && after != -1 && !forcedLockFailure()) 1 else 0
+
+            // Three independent facts, instead of one id: the id moved, the lock
+            // wallpaper file exists, and the phone's own record names this package.
+            // Vivo keeps that record in Settings.System lockscreen_wallpaper_res as
+            // "<package>,<path>", so it can confirm who set the lock picture - and
+            // can contradict us when another app did. Unreadable is unknown, never
+            // failure.
+            val lockFilePresent = try {
+                manager.getWallpaperFile(FLAG_LOCK) != null
+            } catch (e: Exception) {
+                false
+            }
+            val res = try {
+                Settings.System.getString(context.contentResolver, "lockscreen_wallpaper_res") ?: ""
+            } catch (e: Exception) {
+                ""
+            }
+            val resPackage = res.substringBefore(',')
+            val resKnown = resPackage.isNotBlank()
+            val resOurs = resKnown && resPackage == context.packageName
+            applied["lockFile"] = if (lockFilePresent) 1 else 0
+            applied["lockResKnown"] = if (resKnown) 1 else 0
+            applied["lockResOurs"] = if (resOurs) 1 else 0
+            applied["lockResPackage"] = resPackage
+
+            val verified = !emptySlot && changed && after != -1 && (!resKnown || resOurs)
+            applied["lockOk"] = if (verified && !forcedLockFailure()) 1 else 0
             applied["lockOverridden"] = if (lockScreenKeepsOwnWallpaper()) 1 else 0
             applied.putAll(vendorLockState())
         }
@@ -259,6 +298,56 @@ class WallpaperHandler(private val context: Context) : MethodCallHandler {
      * showed FLAG_LOCK accepted three times in a row - LOCK id 141, then 142,
      * 143, 144 - so a make-based blocklist was rejecting phones that work.
      */
+    /**
+     * The name of a downloaded lock-screen style, when the phone reports one.
+     * A null, an empty value, a bare id or anything without a path is treated as
+     * "no style", so a phone that does not expose these keys still gets a normal
+     * attempt instead of being told it has a style it cannot see.
+     */
+    private fun downloadedLockStyle(): String? {
+        val cr = context.contentResolver
+        val candidates = listOf("lock_screen_theme_id_2", "lock_screen_zip_id", "lock_screen_theme_id_3")
+        for (key in candidates) {
+            val value = try {
+                Settings.System.getString(cr, key)
+            } catch (e: Exception) {
+                null
+            } ?: continue
+            if (!value.contains('/')) continue
+            val file = value.substringAfterLast('/')
+            if (file.isBlank()) continue
+            val name = if (file.endsWith(".zip")) file.dropLast(4) else file
+            if (name.isNotBlank()) return name
+        }
+        return null
+    }
+
+    /**
+     * Opens the screen where the owner switches the lock-screen style. There is no
+     * public intent for it, so this tries the phone's own settings activities in
+     * turn and falls back to the settings root, reporting which one opened rather
+     * than pretending it landed on the right screen.
+     */
+    private fun openLockStyleSettings(call: MethodCall, result: MethodChannel.Result) {
+        val candidates = listOf(
+            Intent().setComponent(android.content.ComponentName("com.vivo.settings", "com.vivo.settings.Settings$LockScreenStyleSettingsActivity")),
+            Intent().setComponent(android.content.ComponentName("com.vivo.settings", "com.vivo.settings.Settings$LockScreenSettingsActivity")),
+            Intent("com.vivo.settings.LOCK_SCREEN_STYLE"),
+            Intent(Settings.ACTION_DISPLAY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                result.success(intent.component?.className ?: intent.action ?: "settings")
+                return
+            } catch (ignored: Exception) {
+            }
+        }
+        result.success("")
+    }
+
     /**
      * The phone's own lock-screen state, as far as it can be read without any
      * special access. `lockChangeEnabled` is -1 when the key is absent, which is

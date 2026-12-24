@@ -71,25 +71,26 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
   final lockTheme = (applied['lockTheme'] as String?) ?? '';
 
   final lockEmptySlot = (applied['lockEmptySlot'] as int? ?? 0) > 0;
-  final lockStyle = _lockStyleName(lockTheme);
+  final lockStyleBlocked = (applied['lockStyleBlocked'] as int? ?? 0) > 0;
+  final blockedStyleName = (applied['lockStyle'] as String?) ?? '';
 
-  if (wantedLock && !lockOk && lockStyle != null) {
-    // A downloaded lock-screen style draws its own picture and its own clock.
-    // Anything the framework sets - and anything the cropper sets, because the
-    // cropper goes through the same slot - is overridden by that style. So the
-    // honest, actionable message names the style and the two taps that fix it,
-    // instead of opening an app that cannot win.
+  if (wantedLock && lockStyleBlocked) {
+    // A downloaded lock-screen style draws its own picture and its own clock, and
+    // it overrides both the framework call and the cropper. Nothing was set, so
+    // nothing is claimed: the message names the style and opens the screen where
+    // the owner switches it, because that is the only thing that will work.
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
-          duration: const Duration(seconds: 8),
+          duration: const Duration(seconds: 10),
           content: Text(
-            'Your lock screen is using the "$lockStyle" style, which keeps its own picture. '
-            'Open Lock screen style, switch to Light, then set this photo again.',
+            blockedStyleName.isEmpty
+                ? 'Your lock screen is using a downloaded style, which keeps its own picture. Open Lock screen style, pick Light, then set this photo again.'
+                : 'Your lock screen is using the "$blockedStyleName" style, which keeps its own picture. Open Lock screen style, pick Light, then set this photo again.',
           ),
           action: SnackBarAction(
-            label: 'Try anyway',
-            onPressed: () => WallpaperService.openChooser(entry.uri.toString()),
+            label: 'Open',
+            onPressed: () => WallpaperService.openLockStyleSettings(),
           ),
         ),
       );
@@ -133,6 +134,22 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
               ? 'Home screen wallpaper set. Open your phone\'s own wallpaper app with this photo and $nextSteps'
               : 'This phone keeps lock wallpapers in its own app. Open it with this photo and $nextSteps');
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+    }
+    return;
+  }
+
+  final lockResKnown = (applied['lockResKnown'] as int? ?? 0) > 0;
+  final lockResOurs = (applied['lockResOurs'] as int? ?? 0) > 0;
+  final lockResPackage = (applied['lockResPackage'] as String?) ?? '';
+  if (wantedLock && lockOk && lockResKnown && !lockResOurs) {
+    // The id moved, but the phone's own record says another package set the lock
+    // wallpaper. That contradiction is reported, not smoothed over.
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('The lock screen changed, but this phone records $lockResPackage as the app that set it.'),
+        ),
+      );
     }
     return;
   }

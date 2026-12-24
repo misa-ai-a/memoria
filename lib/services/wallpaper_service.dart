@@ -48,6 +48,19 @@ class WallpaperService {
   /// Hands the photo to the phone's own wallpaper app. Used when the lock screen
   /// cannot be set through the framework, which is the case on several OEM
   /// builds (Vivo/Funtouch among them) where FLAG_LOCK is silently ignored.
+  /// Opens the screen where the lock-screen style is switched. There is no public
+  /// intent for it, so the platform side tries the phone's own settings screens in
+  /// turn and reports which one opened, rather than pretending it landed right.
+  static Future<String> openLockStyleSettings() async {
+    try {
+      final result = await _platform.invokeMethod<String>('openLockStyleSettings');
+      return result ?? '';
+    } on PlatformException catch (e, stack) {
+      await reportService.recordError(e, stack);
+      return '';
+    }
+  }
+
   static Future<bool> openChooser(String uri) async {
     try {
       final opened = await _platform.invokeMethod<bool>('openWallpaperChooser', <String, Object?>{'uri': uri});
