@@ -99,7 +99,40 @@ else
   echo "::warning::no captured row on screen to open"
 fi
 
+# A deterministic way to open the first row, without depending on a tap
+# coordinate: the app takes an `openfirst` extra for exactly this.
+adb shell am start -n "$ACT" --ez openfirst true 2>&1 | tr -d '\r' || true
+sleep 6
+shot logcatcher-04-openfirst
+
+# The import path is a real folder: drop a crash-shaped text file in it, rescan,
+# and see whether it becomes an entry.
+adb shell mkdir -p "$LOG/import" > /dev/null 2>&1 || true
+cat > /tmp/import-sample.txt <<'SAMPLE'
+FATAL EXCEPTION: main
+Process: com.example.importsample, PID: 1234
+java.lang.RuntimeException: imported sample crash
+	at com.example.importsample.Main.run(Main.java:42)
+SAMPLE
+adb push /tmp/import-sample.txt "$LOG/import/import-sample.txt" > /dev/null 2>&1 || true
+adb shell am start -n "$ACT" > /dev/null 2>&1 || true
+sleep 4
+adb shell uiautomator dump /sdcard/ui3.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui3.xml > /tmp/ui3.xml 2>/dev/null || true
+SCAN_BOUNDS=$(tr '>' '\n' < /tmp/ui3.xml 2>/dev/null | grep -i "scan now" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
+if [ -n "$SCAN_BOUNDS" ]; then
+  set -- $(echo "$SCAN_BOUNDS" | sed -n 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/p')
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 6
+fi
+shot logcatcher-05-import
+adb shell uiautomator dump /sdcard/ui4.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui4.xml > /tmp/ui4.xml 2>/dev/null || true
+echo "--- screen text after import ---"
+tr '>' '\n' < /tmp/ui4.xml 2>/dev/null | grep -o 'text="[^"]*"' | sed 's/^text="//;s/"$//' | grep -v '^$' | head -30 || echo "none"
+
 adb shell ls -l "$LOG" > "$OUT/logcatcher-files.txt" 2>/dev/null || true
+adb shell ls -l "$LOG/import" > "$OUT/logcatcher-import.txt" 2>/dev/null || true
 adb pull "$LOG" "$OUT/logcatcher-files" > /dev/null 2>&1 || true
 echo "--- captured files ---"
 cat "$OUT/logcatcher-files.txt" 2>/dev/null || echo "no directory at $LOG"
