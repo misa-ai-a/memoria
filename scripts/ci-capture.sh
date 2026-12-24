@@ -108,6 +108,18 @@ model_installed() {
   adb shell ls "/data/user/0/$PKG/files/models" 2>/dev/null | grep -q onnx
 }
 
+# A distinct album for the restore proof. A restore has to put an item back in
+# the folder it came from, and a proof inside Pictures cannot tell "back where it
+# was" from "back in Pictures", so the item deleted first lives in its own album.
+RESTORE_ALBUM=MemoriaRestoreAlbum
+adb shell mkdir -p "/sdcard/Pictures/$RESTORE_ALBUM"
+restore_src=$(ls /tmp/samples/*.jpg 2>/dev/null | head -1)
+if [ -n "$restore_src" ]; then
+  adb push "$restore_src" "/sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null 2>&1 || true
+  echo "restore proof: seeded /sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg"
+fi
+
 adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
 adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE || true
 
@@ -940,6 +952,8 @@ trash_report() {
   echo "MediaStore rows for Pictures: $(adb shell content query --uri content://media/external/images/media --projection _id --where "_data LIKE '/storage/emulated/0/Pictures/%'" 2>/dev/null | grep -c 'Row:' | tr -d '\r')"
 }
 trash_report "after first delete"
+echo "--- restore origin check: after delete ---"
+echo "files left in $RESTORE_ALBUM: $(adb shell ls "/sdcard/Pictures/$RESTORE_ALBUM" 2>/dev/null | wc -l | tr -d '\r')"
 
 # The same delete again, on the next item, to catch state that is not refreshed
 # between two operations in a row.
@@ -1017,6 +1031,31 @@ shot 07d-collection-after-restore
 echo "--- delete check: after restore ---"
 adb shell ls /sdcard/Pictures 2>/dev/null | wc -l | tr -d '\r'
 adb shell ls /sdcard/Android/data/com.anurag008w.memoria.debug/files/trash 2>/dev/null | tr -d '\r' | head -5
+# The proof the owner asked for: back in the album it came from, not merely back
+# in Pictures. Checked on the filesystem, then shown on screen.
+echo "--- restore origin check: after restore ---"
+origin_count=$(adb shell ls "/sdcard/Pictures/$RESTORE_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
+echo "files in $RESTORE_ALBUM after restore: $origin_count"
+if [ "$origin_count" -ge 1 ]; then
+  echo "restore origin: the item is back in $RESTORE_ALBUM"
+else
+  echo "::error::restore did not put the item back in $RESTORE_ALBUM - it went somewhere else"
+fi
+echo "MediaStore rows naming $RESTORE_ALBUM: $(adb shell content query --uri content://media/external/images/media --projection relative_path --where "_data LIKE '%$RESTORE_ALBUM%'" 2>/dev/null | grep -c 'Row:' | tr -d '\r')"
+tap_by_needle "navigation menu" 1 || true
+sleep 3
+tap_by_needle "albums" 1 || true
+sleep 4
+tap_by_needle "$RESTORE_ALBUM" 1 || true
+sleep 5
+shot 07e-restored-album
+timeout 20 adb shell uiautomator dump /sdcard/ui-restore.xml > /dev/null 2>&1 || true
+timeout 15 adb shell cat /sdcard/ui-restore.xml > /tmp/ui-restore.xml 2>/dev/null || true
+if grep -qi "$RESTORE_ALBUM" /tmp/ui-restore.xml 2>/dev/null; then
+  echo "restore origin: the album screen is open for the frame"
+else
+  echo "::warning::could not open the album screen, so 07e is not proof of the album"
+fi
 tap_by_needle "navigation menu" 1 || true
 sleep 3
 tap_by_needle "recycle bin" 1 || true

@@ -60,6 +60,8 @@ class LocalMediaDbUpgrader {
           await _upgradeFrom16(db);
         case 17:
           await _upgradeFrom17(db);
+        case 18:
+          await _upgradeFrom18(db);
       }
       oldVersion++;
     }
@@ -597,6 +599,13 @@ class LocalMediaDbUpgrader {
 
     await db.execute('ALTER TABLE $dateTakenTable ADD COLUMN timeZoneOffsetMinutes INTEGER;');
     await db.execute('ALTER TABLE $metadataTable ADD COLUMN timeZoneOffsetMinutes INTEGER;');
+  }
+
+  static Future<void> _upgradeFrom18(Database db) async {
+    debugPrint('upgrading DB from v18');
+
+    // the folder an item came from, so a restore can go back there
+    await db.execute('ALTER TABLE $trashTable ADD COLUMN originDir TEXT;');
   }
 
   static Future<void> _upgradeFrom17(Database db) async {

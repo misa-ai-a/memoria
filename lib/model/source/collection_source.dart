@@ -307,6 +307,9 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
   }
 
   Future<void> _moveEntry(AvesEntry entry, Map newFields, {required bool persist}) async {
+    // Where the entry lived before this move. Once the path field is applied it
+    // is the trash folder, and the restore needs the folder it came from.
+    final priorPath = entry.path;
     newFields.keys.forEach((key) {
       final newValue = newFields[key];
       switch (key) {
@@ -328,6 +331,7 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
                   id: entry.id,
                   path: newFields[EntryFields.trashPath] as String,
                   dateMillis: DateTime.now().millisecondsSinceEpoch,
+                  originDir: priorPath != null ? pContext.dirname(priorPath) : null,
                 )
               : null;
         case EntryFields.uri:

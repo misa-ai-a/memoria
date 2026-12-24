@@ -124,6 +124,7 @@ class SqfliteLocalMediaDbSchema {
           'id INTEGER PRIMARY KEY'
           ', path TEXT'
           ', dateMillis INTEGER'
+          ', originDir TEXT'
           ')',
         );
       case videoPlaybackTable:

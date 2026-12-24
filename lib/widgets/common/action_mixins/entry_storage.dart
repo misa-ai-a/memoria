@@ -446,7 +446,14 @@ mixin EntryStorageMixin on FeedbackMixin, PermissionAwareMixin, SizeAwareMixin, 
       case .toBin:
         entriesByDestination[AndroidFileUtils.trashDirPath] = entries;
       case .fromBin:
-        groupBy<AvesEntry, String?>(entries, (entry) => entry.directory).forEach((originAlbum, dirEntries) {
+        // The folder the item came from, recorded when it was deleted. Using
+        // the entry's current directory pointed at the trash folder itself,
+        // which the app cannot write to, so every restore was redirected to the
+        // recovery folder: that is the "it comes back somewhere else" report.
+        groupBy<AvesEntry, String?>(
+          entries,
+          (entry) => entry.trashDetails?.originDir ?? entry.directory,
+        ).forEach((originAlbum, dirEntries) {
           if (originAlbum != null) {
             entriesByDestination[originAlbum] = dirEntries.toSet();
           }
