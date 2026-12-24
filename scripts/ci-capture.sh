@@ -1013,10 +1013,21 @@ if tap_by_desc "select all"; then
   shot 06d-select-all
   if tap_by_desc "delete"; then
     sleep 3
+    # The confirm dialog has to be up before the second tap, or that tap lands
+    # on whatever is behind it: the previous run kept seventeen tiles selected
+    # and timed a delete that never happened.
+    timeout 20 adb shell uiautomator dump /sdcard/ui-confirm.xml > /dev/null 2>&1 || true
+    timeout 15 adb shell cat /sdcard/ui-confirm.xml > /tmp/ui-confirm.xml 2>/dev/null || true
+    if grep -qiE "bin|delete" /tmp/ui-confirm.xml 2>/dev/null; then
+      echo "twenty delete: the confirmation is up"
+    else
+      walk_error "::error::twenty delete: no confirmation dialog after the delete action"
+    fi
     # The loop in timed_delete stops at the first file that leaves, which for a
     # batch is when it starts, not when it ends. This waits for the count to
     # settle, so the number is the whole batch.
     twenty_start_ms=$(date +%s%3N)
+    tap_by_desc "delete" > /dev/null || true
     twenty_now="$before20"
     twenty_waited=0
     while [ "$twenty_waited" -lt 480 ]; do
@@ -1052,10 +1063,14 @@ shot 07-trash
 # and that it lists something, before this frame is called proof.
 timeout 20 adb shell uiautomator dump /sdcard/ui-bin.xml > /dev/null 2>&1 || true
 timeout 15 adb shell cat /sdcard/ui-bin.xml > /tmp/ui-bin.xml 2>/dev/null || true
-if grep -qi "recycle bin" /tmp/ui-bin.xml 2>/dev/null; then
+# The bin's own subtitle, not just the words "recycle bin": the previous check
+# passed on a dump that still had the drawer's row in it while the frame showed
+# the collection in selection mode.
+if grep -qi "recycle bin" /tmp/ui-bin.xml 2>/dev/null && grep -qi "deleted permanently after" /tmp/ui-bin.xml 2>/dev/null; then
   echo "bin screen: opened"
 else
   walk_error "::error::the Recycle Bin screen did not open - this frame is not the bin"
+  grep -o 'text="[^"]*"' /tmp/ui-bin.xml 2>/dev/null | sort -u | head -10 || true
 fi
 if grep -qi "no images" /tmp/ui-bin.xml 2>/dev/null; then
   walk_error "::error::the Recycle Bin lists no images after a delete - the bin is empty"
@@ -1164,10 +1179,14 @@ if [ -n "${video_src:-}" ]; then
   else
     echo "bin after a video delete: lists at least one item"
   fi
+  # Restore everything in the bin, not just the first tile: the first tile was
+  # the photo, so the video never left the bin and the album stayed empty.
   adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
   sleep 4
+  tap_by_desc "select all" || tap_by_needle "select all" 1 || true
+  sleep 3
   tap_by_needle "restore" 1 || true
-  sleep 8
+  sleep 10
   video_back=$(adb shell ls "/sdcard/Pictures/$VIDEO_ALBUM" 2>/dev/null | wc -l | tr -d '\r')
   echo "video restore: $VIDEO_ALBUM now holds $video_back file(s)"
   if [ "$video_back" -ge 1 ]; then
