@@ -111,14 +111,11 @@ model_installed() {
 # A distinct album for the restore proof. A restore has to put an item back in
 # the folder it came from, and a proof inside Pictures cannot tell "back where it
 # was" from "back in Pictures", so the item deleted first lives in its own album.
+# Seeded right before the delete, not here: seeded early it was not the newest
+# tile, the walk deleted a different photo, and the restore check then looked at
+# this album and found nothing.
 RESTORE_ALBUM=MemoriaRestoreAlbum
-adb shell mkdir -p "/sdcard/Pictures/$RESTORE_ALBUM"
 restore_src=$(ls /tmp/samples/*.jpg 2>/dev/null | head -1)
-if [ -n "$restore_src" ]; then
-  adb push "$restore_src" "/sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null || true
-  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null 2>&1 || true
-  echo "restore proof: seeded /sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg"
-fi
 # A video, in its own album. The owner's complaint is about videos, and a
 # photo-only proof is not a proof of delete. The video is seeded later, right before its own proof: seeding it here meant
 # the select-all delete took it with the photos, and the video proof then ran
@@ -894,6 +891,16 @@ sleep 3
 # the job's deadline.
 shot 04-home-again
 
+# The restore proof's file goes in last, so it is the newest tile and the one the
+# first delete takes.
+adb shell mkdir -p "/sdcard/Pictures/$RESTORE_ALBUM"
+if [ -n "${restore_src:-}" ]; then
+  adb push "$restore_src" "/sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg" > /dev/null 2>&1 || true
+  echo "restore proof: seeded /sdcard/Pictures/$RESTORE_ALBUM/restore-me.jpg"
+  sleep 4
+fi
+
 # Delete reproduction: long-press a tile, find the delete action, tap it.
 # The log is not cleared here: clearing it erased the per-file move lines the
 # delete proof needs, and the artifact then had no route for either file.
@@ -1033,7 +1040,9 @@ if tap_by_desc "select all"; then
     # batch is when it starts, not when it ends. This waits for the count to
     # settle, so the number is the whole batch.
     twenty_start_ms=$(date +%s%3N)
-    tap_by_desc "delete" > /dev/null || true
+    # By label first: the content description "delete" also matches the toolbar
+    # icon, and the earlier runs tapped something that left the selection intact.
+    tap_by_needle "delete" 1 || tap_by_desc "delete" || true
     twenty_now="$before20"
     twenty_waited=0
     while [ "$twenty_waited" -lt 480 ]; do
@@ -1046,6 +1055,11 @@ if tap_by_desc "select all"; then
     done
     twenty_end_ms=$(date +%s%3N)
     echo "delete timing (twenty photos): $((twenty_end_ms - twenty_start_ms)) ms, Pictures $before20 -> $twenty_now"
+    if [ "$twenty_now" -ge "$before20" ]; then
+      walk_error "::error::twenty delete: nothing left Pictures, so there is no batch timing"
+    fi
+    echo "--- route and move duration (twenty photos) ---"
+    adb logcat -d 2>/dev/null | grep -E "bin move by|moved via" | tail -8 || true
     shot 06e-twenty-deleted
     trash_report "after twenty delete"
   else
