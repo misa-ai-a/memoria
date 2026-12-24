@@ -1122,8 +1122,13 @@ fi
 adb shell input swipe $((W * 125 / 1000)) $((H * 245 / 1000)) $((W * 125 / 1000)) $((H * 245 / 1000)) 900
 sleep 4
 shot 07b-trash-selected
+# Everything in the bin, not just the first tile: the first tile is whichever
+# item is newest, and after the batch delete that was not the photo this check is
+# about. Restoring the lot makes the check about the file, not about tile order.
+tap_by_desc "select all" || tap_by_needle "select all" 1 || true
+sleep 2
 tap_by_needle "restore" 1 || true
-sleep 8
+sleep 10
 shot 07c-trash-after-restore
 adb shell input keyevent KEYCODE_BACK
 sleep 3
