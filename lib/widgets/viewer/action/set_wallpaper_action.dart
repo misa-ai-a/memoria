@@ -56,74 +56,34 @@ Future<void> setEntryAsWallpaper(BuildContext context, AvesEntry entry, {bool ex
 
   final applied = bytes == null ? const <String, Object?>{} : await WallpaperService.set(bytes, target, uri: entry.uri.toString());
   unawaited(reportController.close());
+  // What the platform read back, in the app's own log: the ids, whether the lock
+  // wallpaper file holds this photo (lockPicture is a percentage), and who the
+  // phone records as the setter.
+  debugPrint('wallpaper applied=$applied');
 
   // Say which screens took the picture, and when the lock screen did not, hand
   // the photo to the phone's own wallpaper app instead of claiming the phone
-  // cannot do it. The lock id is the test: on several OEM builds (Vivo/Funtouch,
-  // Xiaomi, Huawei) the framework ignores FLAG_LOCK without an error, so the id
-  // never moves even though the call "succeeded".
+  // cannot do it. `lockOk` is not the call's return value: the platform side
+  // reads the lock wallpaper back and only reports it when that file holds this
+  // photo, because on several OEM builds (Vivo/Funtouch, Xiaomi, Huawei) the
+  // framework takes a FLAG_LOCK call without showing the picture.
   final wantedLock = target != WallpaperTarget.home;
   final homeOk = (applied['homeOk'] as int? ?? 0) > 0;
   final lockOk = (applied['lockOk'] as int? ?? 0) > 0;
 
-  // What the phone itself says about its lock screen, when it says anything.
-  final lockChangeEnabled = applied['lockChangeEnabled'] as int? ?? -1;
-  final lockTheme = (applied['lockTheme'] as String?) ?? '';
-
-  final lockEmptySlot = (applied['lockEmptySlot'] as int? ?? 0) > 0;
-  final lockStyleBlocked = (applied['lockStyleBlocked'] as int? ?? 0) > 0;
-  final blockedStyleName = (applied['lockStyle'] as String?) ?? '';
-
-  if (wantedLock && lockStyleBlocked) {
-    // A downloaded lock-screen style draws its own picture and its own clock, and
-    // it overrides both the framework call and the cropper. Nothing was set, so
-    // nothing is claimed: the message names the style and opens the screen where
-    // the owner switches it, because that is the only thing that will work.
-    if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 10),
-          content: Text(
-            blockedStyleName.isEmpty
-                ? 'Your lock screen is using a downloaded style, which keeps its own picture. Open Lock screen style, pick Light, then set this photo again.'
-                : 'Your lock screen is using the "$blockedStyleName" style, which keeps its own picture. Open Lock screen style, pick Light, then set this photo again.',
-          ),
-          action: SnackBarAction(
-            label: 'Open',
-            onPressed: () => WallpaperService.openLockStyleSettings(),
-          ),
-        ),
-      );
-    }
-    return;
-  }
-
-  if (wantedLock && !lockOk && lockEmptySlot) {
-    // The phone had no framework lock wallpaper before we ran, so there was
-    // nothing to change and nothing we did removed it. This is the state where
-    // the phone's own wallpaper app is the only route, and the message says so
-    // instead of blaming the call.
-    final opened = await WallpaperService.openChooser(entry.uri.toString());
-    if (context.mounted) {
-      final String reason;
-      if (lockChangeEnabled == 0) {
-        reason = 'Lock-screen wallpaper changes are turned off on this phone';
-      } else {
-        reason = 'This phone has no framework lock wallpaper to set';
-      }
-      final message = opened
-          ? '$reason. Its own wallpaper app is open with your photo: tap Set wallpaper, then choose Lock screen.'
-          : '$reason. Open its own wallpaper app with this photo and choose Lock screen.';
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
-    }
-    return;
-  }
-
+  // Nothing here refuses the call on the strength of what the phone stores. This
+  // Vivo keeps naming a downloaded lock-screen style in its settings after the
+  // owner switched back to Light, so the check that used to live here stopped a
+  // call the phone would have taken and told him to pick a style he already had.
+  // The platform side makes the call, reads the lock wallpaper back, and reports
+  // whether the picture is really there. When it is not, the photo goes to the
+  // phone's own wallpaper app and the message says so.
   if (wantedLock && !lockOk) {
-    // This phone did not take the lock wallpaper from us, so nothing here may
-    // say it did. Hand the photo to the phone's own wallpaper app and say what
-    // actually happened, including the home screen when that one did take it.
-    final opened = await WallpaperService.openChooser(entry.uri.toString());
+    // The read-back did not find this photo in the lock wallpaper slot, so
+    // nothing here may say it was set. Hand the photo to the phone's own
+    // wallpaper app and say what actually happened, including the home screen
+    // when that one did take it.
+    final opened = await WallpaperService.openChooser(entry.uri.toString(), bytes: bytes);
     if (context.mounted) {
       const nextSteps = 'tap Set wallpaper, then choose Lock screen.';
       final message = opened
@@ -330,17 +290,4 @@ Future<Uint8List?> _getBytes(BuildContext context, AvesEntry entry, Rect display
   final imageData = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   return imageData?.buffer.asUint8List();
-}
-
-/// The name of a downloaded lock-screen style, when the phone reports one.
-///
-/// BBK phones report it as a path such as
-/// `/data/bbkcore/unlock/Romantic promise.zip`; a bare id or an empty value is
-/// not a style the owner can switch off, so it returns null.
-String? _lockStyleName(String theme) {
-  if (!theme.contains('/')) return null;
-  final name = theme.split('/').last;
-  final withoutExtension = name.endsWith('.zip') ? name.substring(0, name.length - 4) : name;
-  final trimmed = withoutExtension.trim();
-  return trimmed.isEmpty ? null : trimmed;
 }

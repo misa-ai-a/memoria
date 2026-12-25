@@ -1750,6 +1750,16 @@ tap_by_needle "apply" 1 || true
 sleep 2
 shot 52-wallpaper-lock-only-applied
 same_as 51-wallpaper-dialog 52-wallpaper-lock-only-applied
+# The emulator's framework does take a lock wallpaper, and the app now decides
+# that by reading the lock wallpaper back. If the read-back did not find this
+# photo there, the app hands the photo to the phone's own wallpaper app instead
+# of saying it was set, and that app would be in front here.
+foreground_lock=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
+echo "foreground after the Lock only apply: $foreground_lock"
+case "$foreground_lock" in
+  *"$PKG"*) echo "lock only: the app kept the screen, so the read-back found the picture: ok" ;;
+  *) walk_error "::error::Lock only handed off to another window ($foreground_lock), so the read-back did not find the picture the framework took" ;;
+esac
 lock_shot 53-lock-screen-after-lock-only
 differs_from 49-lock-screen-before 53-lock-screen-after-lock-only "Lock only"
 echo "--- wallpaper ids after lock only ---"
@@ -1816,10 +1826,13 @@ if ui_dump; then
   if grep -qi "did not take" /tmp/ui.xml; then
     walk_error "::error::the app told the owner the phone did not take a lock wallpaper"
   fi
-  if grep -qi "wallpaper app" /tmp/ui.xml; then
+  if grep -qi "its own app" /tmp/ui.xml; then
     echo "the app handed the photo to the phone's own wallpaper app: ok"
   else
     echo "::warning::no hand-off wording on screen after the forced failure"
+  fi
+  if grep -qi "pick Light" /tmp/ui.xml; then
+    walk_error "::error::the app told the owner to change a lock-screen style it cannot see"
   fi
 else
   echo "no dump for the failure case"

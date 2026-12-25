@@ -61,9 +61,15 @@ class WallpaperService {
     }
   }
 
-  static Future<bool> openChooser(String uri) async {
+  /// The bytes travel with the URI: the platform side writes them into the app's
+  /// cache and shares that copy through the app's file provider when the
+  /// original URI is one the crop activity cannot read.
+  static Future<bool> openChooser(String uri, {Uint8List? bytes}) async {
     try {
-      final opened = await _platform.invokeMethod<bool>('openWallpaperChooser', <String, Object?>{'uri': uri});
+      final opened = await _platform.invokeMethod<bool>('openWallpaperChooser', <String, Object?>{
+        'uri': uri,
+        'bytes': bytes,
+      });
       return opened ?? false;
     } on PlatformException catch (e, stack) {
       await reportService.recordError(e, stack);
