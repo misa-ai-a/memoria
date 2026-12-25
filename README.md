@@ -78,6 +78,9 @@ A capture run is never started on a commit that has not passed `analyze` first.
 states crossed with the three styles, 153 rows. Three consecutive passes with
 zero failures is what "done" means here, and a single defect resets the count.
 
+Every change here follows the four rules in `coding-guidelines/SKILL.md`, taken
+from github.com/multica-ai/andrej-karpathy-skills.
+
 ## Releases
 
 Releases are GitHub releases with an APK asset. Every release installs over the
